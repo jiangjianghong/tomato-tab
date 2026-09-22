@@ -90,7 +90,7 @@ serve(async (req) => {
             headers: {
               ...corsHeaders,
               'Content-Type': detectedContentType,
-              'Cache-Control': 'public, max-age=86400', // 1天缓存
+              'Cache-Control': 'public, max-age=2592000', // 30天缓存
             },
           })
         }
@@ -154,7 +154,7 @@ serve(async (req) => {
         .from('favicons')
         .upload(cacheKey, faviconData, {
           contentType,
-          cacheControl: '86400', // 1天缓存
+          cacheControl: '2592000', // 30天缓存
           upsert: true, // 如果存在则覆盖
         })
 
@@ -172,7 +172,7 @@ serve(async (req) => {
       headers: {
         ...corsHeaders,
         'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=86400', // 1天缓存
+        'Cache-Control': 'public, max-age=2592000', // 30天缓存
         'X-Favicon-Source': successUrl,
         'X-Favicon-Size': faviconData.byteLength.toString(),
       },

@@ -29,6 +29,7 @@ export const uploadFaviconToStorage = async (
     // 3. 上传到Supabase Storage
     const { error: uploadError } = await supabase.storage.from('favicons').upload(filePath, blob, {
       contentType: blob.type || 'image/png',
+      cacheControl: '2592000', // 30天缓存
     });
 
     if (uploadError) {
