@@ -32,7 +32,8 @@ export function useLazyFavicon(
     // Blob url 的引用所有权由下方“认领”effect 在挂载时统一获取，与卸载配对。
     const cached = faviconCache.getCachedFavicon(originalUrl);
     if (cached && !isDefaultIcon(cached)) {
-      return cached;
+      // 元数据中的 originalUrl 是远程源地址，不代表图标文件已在内存中可用。
+      return cached.startsWith('blob:') ? cached : '/icon/favicon.png';
     }
     return processFaviconUrl(faviconUrl, originalUrl, faviconUrl);
   });
@@ -97,7 +98,7 @@ export function useLazyFavicon(
 
     const checkImmediateCache = async () => {
       const cached = faviconCache.getCachedFavicon(originalUrl);
-      if (cached && !isDefaultIcon(cached) && cached !== currentFaviconUrl) {
+      if (cached?.startsWith('blob:') && !isDefaultIcon(cached) && cached !== currentFaviconUrl) {
         const processedUrl = processFaviconUrl(cached, originalUrl, faviconUrl);
         cleanupCurrentBlobUrl();
         setCurrentFaviconUrl(processedUrl);
@@ -124,8 +125,10 @@ export function useLazyFavicon(
       const processedFaviconUrl = processFaviconUrl(faviconUrl, originalUrl, faviconUrl);
       const isDefaultIconUrl = isDefaultIcon(faviconUrl);
       const cached = faviconCache.getCachedFavicon(originalUrl);
+      const hasMetadataOnlyCache =
+        !!cached && !cached.startsWith('blob:') && !isDefaultIcon(cached);
 
-      if (cached && !isDefaultIcon(cached)) {
+      if (cached?.startsWith('blob:') && !isDefaultIcon(cached)) {
         const cachedProcessedUrl = processFaviconUrl(cached, originalUrl, faviconUrl);
         if (currentFaviconUrl !== cachedProcessedUrl) {
           cleanupCurrentBlobUrl();
@@ -157,7 +160,7 @@ export function useLazyFavicon(
       setError(false);
       setIsLoading(false);
 
-      if (isDefaultIconUrl && !cached) {
+      if ((isDefaultIconUrl && !cached) || hasMetadataOnlyCache) {
         setIsLoading(true);
         faviconCache
           // acquire=true：本 hook 会持有返回的 Blob url 并在卸载时 release，

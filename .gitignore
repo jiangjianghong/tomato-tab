@@ -100,4 +100,4 @@ supabase/.temp/
 # ai
 .claude/
 .kiro/
-
+.taste-skill/

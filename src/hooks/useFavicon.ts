@@ -16,6 +16,9 @@ export function useFavicon(originalUrl: string, faviconUrl: string) {
     // 该 Blob url 的引用所有权由下方“认领”effect 在挂载时统一获取，确保与卸载配对。
     const cached = faviconCache.getCachedFavicon(originalUrl);
     if (cached && !isDefaultIcon(cached)) {
+      if (!cached.startsWith('blob:')) {
+        return '/icon/favicon.png';
+      }
       console.log(`🚀 初始化使用缓存图标: ${originalUrl} -> ${cached.substring(0, 50)}...`);
       return cached;
     }
@@ -57,7 +60,7 @@ export function useFavicon(originalUrl: string, faviconUrl: string) {
     const checkImmediateCache = async () => {
       // 探测（不加引用）判断是否有更优缓存
       const cached = faviconCache.getCachedFavicon(originalUrl);
-      if (cached && !isDefaultIcon(cached) && cached !== currentFaviconUrl) {
+      if (cached?.startsWith('blob:') && !isDefaultIcon(cached) && cached !== currentFaviconUrl) {
         console.log(`⚡ 立即使用缓存图标: ${originalUrl}`);
         const processedUrl = processFaviconUrl(cached, originalUrl, faviconUrl);
         // 先释放旧引用，再为新展示的 Blob url 获取一份引用（+1），与卸载配对
@@ -90,8 +93,10 @@ export function useFavicon(originalUrl: string, faviconUrl: string) {
 
       // 先检查是否有缓存（探测，不加引用）
       const cached = faviconCache.getCachedFavicon(originalUrl);
+      const hasMetadataOnlyCache =
+        !!cached && !cached.startsWith('blob:') && !isDefaultIcon(cached);
 
-      if (cached && !isDefaultIcon(cached)) {
+      if (cached?.startsWith('blob:') && !isDefaultIcon(cached)) {
         // 有有效缓存，直接使用
         console.log('📦 使用缓存图标:', originalUrl);
         const cachedProcessedUrl = processFaviconUrl(cached, originalUrl, faviconUrl);
@@ -127,8 +132,8 @@ export function useFavicon(originalUrl: string, faviconUrl: string) {
       setError(false);
       setIsLoading(false);
 
-      // 只有默认图标才尝试异步获取更好的图标（避免过度请求）
-      if (isDefaultIconUrl && !cached) {
+      // 默认图标需要补取；仅有元数据时则从 IndexedDB 恢复实际图片文件。
+      if ((isDefaultIconUrl && !cached) || hasMetadataOnlyCache) {
         setIsLoading(true);
         faviconCache
           // acquire=true：本 hook 会持有返回的 Blob url 并在卸载时 release，
