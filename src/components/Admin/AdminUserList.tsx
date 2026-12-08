@@ -1,287 +1,531 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
-import { logAdminAction, formatRelativeTime } from '@/lib/adminUtils';
-import ConfirmModal from '@/components/ConfirmModal';
+import { formatRelativeTime, logAdminAction } from '@/lib/adminUtils';
+import {
+  formatClockTime,
+  formatInt,
+  formatIsoDate,
+  getErrorMessage,
+} from './adminFormatters';
+import { RefreshIcon, SearchIcon, ShieldIcon } from './AdminIcons';
+import {
+  AdminAvatar,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminErrorPanel,
+  AdminPageHeader,
+  AdminPanel,
+  AdminPill,
+  AdminSkeletonBlock,
+  AdminTabs,
+  type TabOption,
+} from './AdminUI';
 import AdminUserDetail from './AdminUserDetail';
 
 interface UserProfile {
-    id: string;
-    email: string;
-    display_name: string | null;
-    role: string;
-    created_at: string;
+  id: string;
+  email: string;
+  display_name: string | null;
+  role: string;
+  created_at: string;
 }
 
 interface UserWithStats extends UserProfile {
-    last_visit_date: string | null;
-    last_active_at: string | null;
-    total_searches: number;
-    total_site_visits: number;
-    is_banned: boolean;
+  last_visit_date: string | null;
+  last_active_at: string | null;
+  total_searches: number;
+  total_site_visits: number;
+  is_banned: boolean;
+}
+
+type StatusFilter = 'all' | 'active' | 'admin' | 'banned';
+type SortKey = 'newest' | 'recent_active' | 'most_searches' | 'most_visits';
+
+function getRoleMeta(role: string): { label: string; tone: 'negative' | 'warning' | 'neutral' } {
+  if (role === 'super_admin') return { label: '超管', tone: 'negative' };
+  if (role === 'admin') return { label: '管理员', tone: 'warning' };
+  return { label: '用户', tone: 'neutral' };
 }
 
 export default function AdminUserList() {
-    const [users, setUsers] = useState<UserWithStats[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-    const [confirmModal, setConfirmModal] = useState<{
-        isOpen: boolean;
-        title: string;
-        message: string;
-        onConfirm: () => void;
-    } | null>(null);
+  const [users, setUsers] = useState<UserWithStats[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-    useEffect(() => {
-        loadUsers();
-    }, []);
+  const [statusTab, setStatusTab] = useState<StatusFilter>('all');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [sortBy, setSortBy] = useState<SortKey>('newest');
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
-    const loadUsers = async () => {
-        try {
-            setLoading(true);
+  const [banTarget, setBanTarget] = useState<UserWithStats | null>(null);
+  const [banBusy, setBanBusy] = useState(false);
 
-            // 获取用户基本信息（不包含个人数据如 user_websites）
-            const { data: profiles, error: profilesError } = await supabase
-                .from('user_profiles')
-                .select('id, email, display_name, role, created_at')
-                .order('created_at', { ascending: false });
+  const loadUsers = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
 
-            if (profilesError) throw profilesError;
+      const [profilesRes, statsRes, bansRes] = await Promise.all([
+        supabase
+          .from('user_profiles')
+          .select('id, email, display_name, role, created_at')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('user_stats')
+          .select('id, last_visit_date, last_active_at, total_searches, total_site_visits'),
+        supabase.from('user_bans').select('user_id'),
+      ]);
 
-            // 获取用户统计（聚合数据）
-            const { data: stats, error: statsError } = await supabase
-                .from('user_stats')
-                .select('id, last_visit_date, last_active_at, total_searches, total_site_visits');
+      if (profilesRes.error) throw profilesRes.error;
+      if (statsRes.error) throw statsRes.error;
 
-            if (statsError) throw statsError;
+      const statsMap = new Map((statsRes.data || []).map((s) => [s.id, s]));
+      const bannedIds = new Set((bansRes.data || []).map((b) => b.user_id));
 
-            // 获取禁用状态
-            const { data: bans, error: bansError } = await supabase
-                .from('user_bans')
-                .select('user_id');
+      const merged: UserWithStats[] = (profilesRes.data || []).map((profile) => {
+        const s = statsMap.get(profile.id);
+        return {
+          ...profile,
+          last_visit_date: s?.last_visit_date || null,
+          last_active_at: s?.last_active_at || null,
+          total_searches: s?.total_searches || 0,
+          total_site_visits: s?.total_site_visits || 0,
+          is_banned: bannedIds.has(profile.id),
+        };
+      });
 
-            if (bansError) console.warn('Failed to load bans:', bansError);
+      setUsers(merged);
+      setLastUpdated(new Date());
+    } catch (err: unknown) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-            const bannedIds = new Set((bans || []).map((b) => b.user_id));
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
 
-            // 合并数据
-            const usersWithStats: UserWithStats[] = (profiles || []).map((profile) => {
-                const userStats = stats?.find((s) => s.id === profile.id);
-                return {
-                    ...profile,
-                    last_visit_date: userStats?.last_visit_date || null,
-                    last_active_at: userStats?.last_active_at || null,
-                    total_searches: userStats?.total_searches || 0,
-                    total_site_visits: userStats?.total_site_visits || 0,
-                    is_banned: bannedIds.has(profile.id),
-                };
-            });
-
-            setUsers(usersWithStats);
-        } catch (err: any) {
-            console.error('Failed to load users:', err);
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
+  const counts = useMemo(() => {
+    const banned = users.filter((u) => u.is_banned).length;
+    const admins = users.filter((u) => u.role === 'admin' || u.role === 'super_admin').length;
+    return {
+      all: users.length,
+      active: users.length - banned,
+      admin: admins,
+      banned,
     };
+  }, [users]);
 
-    const handleBanUser = async (userId: string, currentlyBanned: boolean, userEmail: string) => {
-        const action = currentlyBanned ? '解禁' : '禁用';
+  const tabOptions = useMemo<TabOption<StatusFilter>[]>(
+    () => [
+      { id: 'all', label: '全部用户', count: counts.all },
+      { id: 'active', label: '正常', count: counts.active },
+      { id: 'admin', label: '管理员', count: counts.admin },
+      { id: 'banned', label: '已禁用', count: counts.banned },
+    ],
+    [counts]
+  );
 
-        setConfirmModal({
-            isOpen: true,
-            title: `确认${action}用户`,
-            message: `确定要${action}此用户吗？${!currentlyBanned ? '禁用后该用户将无法登录。' : ''}`,
-            onConfirm: async () => {
-                try {
-                    if (currentlyBanned) {
-                        // 解禁
-                        await supabase.from('user_bans').delete().eq('user_id', userId);
-                        // 记录日志
-                        await logAdminAction('unban_user', userId, 'user', { email: userEmail });
-                    } else {
-                        // 禁用
-                        await supabase.from('user_bans').insert({
-                            user_id: userId,
-                            reason: '管理员手动禁用',
-                        });
-                        // 记录日志
-                        await logAdminAction('ban_user', userId, 'user', { email: userEmail, reason: '管理员手动禁用' });
-                    }
-                    await loadUsers();
-                } catch (err: any) {
-                    console.error('Failed to ban/unban user:', err);
-                    setError(err.message);
-                }
-                setConfirmModal(null);
-            },
+  const filteredUsers = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    const list = users.filter((u) => {
+      if (statusTab === 'active' && u.is_banned) return false;
+      if (statusTab === 'banned' && !u.is_banned) return false;
+      if (statusTab === 'admin' && u.role !== 'admin' && u.role !== 'super_admin') return false;
+      if (!q) return true;
+      return (
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.display_name || '').toLowerCase().includes(q) ||
+        u.id.toLowerCase().includes(q)
+      );
+    });
+
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      if (sortBy === 'most_searches') return b.total_searches - a.total_searches;
+      if (sortBy === 'most_visits') return b.total_site_visits - a.total_site_visits;
+      if (sortBy === 'recent_active') {
+        const ta = a.last_active_at ? new Date(a.last_active_at).getTime() : 0;
+        const tb = b.last_active_at ? new Date(b.last_active_at).getTime() : 0;
+        return tb - ta;
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+    return sorted;
+  }, [users, statusTab, searchTerm, sortBy]);
+
+  const handleConfirmBanToggle = async () => {
+    if (!banTarget) return;
+    try {
+      setBanBusy(true);
+      if (banTarget.is_banned) {
+        const { error: delError } = await supabase
+          .from('user_bans')
+          .delete()
+          .eq('user_id', banTarget.id);
+        if (delError) throw delError;
+        await logAdminAction('unban_user', banTarget.id, 'user', { email: banTarget.email });
+        toast.success(`已解禁用户 ${banTarget.email}`);
+      } else {
+        const { error: insError } = await supabase.from('user_bans').insert({
+          user_id: banTarget.id,
+          reason: '管理员手动禁用',
         });
-    };
-
-    const filteredUsers = users.filter(
-        (user) =>
-            user.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            user.display_name?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
-            </div>
-        );
+        if (insError) throw insError;
+        await logAdminAction('ban_user', banTarget.id, 'user', {
+          email: banTarget.email,
+          reason: '管理员手动禁用',
+        });
+        toast.success(`已禁用用户 ${banTarget.email}`);
+      }
+      setBanTarget(null);
+      await loadUsers();
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error(`操作失败：${msg}`);
+    } finally {
+      setBanBusy(false);
     }
+  };
 
-    if (error) {
-        return (
-            <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4 text-red-400">
-                加载失败: {error}
-            </div>
-        );
-    }
-
+  if (loading && users.length === 0) {
     return (
-        <div className="space-y-6">
-            <div className="flex items-center justify-between">
-                <h2 className="text-2xl font-bold text-white">👥 用户管理</h2>
-                <div className="text-white/60 text-sm">
-                    共 {users.length} 位用户
-                </div>
+      <div className="admin-stack">
+        <AdminPageHeader title="用户管理" finding="正在读取注册用户目录与活跃统计..." />
+        <div className="admin-panel">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} style={{ padding: '12px 0', borderBottom: '1px solid var(--a-rule)' }}>
+              <AdminSkeletonBlock height={20} width={i % 2 === 0 ? '72%' : '58%'} />
             </div>
-
-            {/* Search */}
-            <div className="relative">
-                <input
-                    type="text"
-                    placeholder="搜索邮箱或昵称..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white placeholder:text-white/40 focus:outline-none focus:border-white/30"
-                />
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-white/40">
-                    🔍
-                </span>
-            </div>
-
-            {/* User Table */}
-            <div className="bg-white/5 rounded-xl border border-white/10 overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="text-white/60 border-b border-white/10 bg-white/5">
-                                <th className="text-left py-3 px-4">用户</th>
-                                <th className="text-left py-3 px-4">角色</th>
-                                <th className="text-right py-3 px-4">搜索次数</th>
-                                <th className="text-right py-3 px-4">访问次数</th>
-                                <th className="text-left py-3 px-4">最后活跃</th>
-                                <th className="text-left py-3 px-4">注册时间</th>
-                                <th className="text-center py-3 px-4">状态</th>
-                                <th className="text-center py-3 px-4">操作</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {filteredUsers.map((user) => (
-                                <tr key={user.id} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                                    <td className="py-3 px-4">
-                                        <div>
-                                            <div className="text-white font-medium">
-                                                {user.display_name || '未设置'}
-                                            </div>
-                                            <div className="text-white/40 text-xs">{user.email}</div>
-                                        </div>
-                                    </td>
-                                    <td className="py-3 px-4">
-                                        <span className={`px-2 py-1 rounded-full text-xs ${user.role === 'super_admin'
-                                            ? 'bg-red-500/20 text-red-400'
-                                            : user.role === 'admin'
-                                                ? 'bg-orange-500/20 text-orange-400'
-                                                : 'bg-gray-500/20 text-gray-400'
-                                            }`}>
-                                            {user.role === 'super_admin' ? '超管' : user.role === 'admin' ? '管理员' : '用户'}
-                                        </span>
-                                    </td>
-                                    <td className="py-3 px-4 text-right text-white/80">
-                                        {user.total_searches.toLocaleString()}
-                                    </td>
-                                    <td className="py-3 px-4 text-right text-white/80">
-                                        {user.total_site_visits.toLocaleString()}
-                                    </td>
-                                    <td className="py-3 px-4 text-white/60" title={user.last_active_at || user.last_visit_date || ''}>
-                                        {formatRelativeTime(user.last_active_at) !== '-'
-                                            ? formatRelativeTime(user.last_active_at)
-                                            : user.last_visit_date || '-'}
-                                    </td>
-                                    <td className="py-3 px-4 text-white/60">
-                                        {new Date(user.created_at).toLocaleDateString('zh-CN')}
-                                    </td>
-                                    <td className="py-3 px-4 text-center">
-                                        {user.is_banned ? (
-                                            <span className="px-2 py-1 bg-red-500/20 text-red-400 rounded-full text-xs">
-                                                已禁用
-                                            </span>
-                                        ) : (
-                                            <span className="px-2 py-1 bg-green-500/20 text-green-400 rounded-full text-xs">
-                                                正常
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td className="py-3 px-4 text-center">
-                                        <div className="flex items-center justify-center gap-2">
-                                            <button
-                                                onClick={() => setSelectedUserId(user.id)}
-                                                className="px-3 py-1 bg-blue-600/20 text-blue-400 hover:bg-blue-600/30 rounded text-xs transition-colors"
-                                            >
-                                                详情
-                                            </button>
-                                            <button
-                                                onClick={() => handleBanUser(user.id, user.is_banned, user.email)}
-                                                className={`px-3 py-1 rounded text-xs transition-colors ${user.is_banned
-                                                    ? 'bg-green-600/20 text-green-400 hover:bg-green-600/30'
-                                                    : 'bg-red-600/20 text-red-400 hover:bg-red-600/30'
-                                                    }`}
-                                            >
-                                                {user.is_banned ? '解禁' : '禁用'}
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-
-                {filteredUsers.length === 0 && (
-                    <div className="text-center py-8 text-white/40">
-                        {searchTerm ? '未找到匹配的用户' : '暂无用户'}
-                    </div>
-                )}
-            </div>
-
-            {/* Privacy Notice */}
-            <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4 text-blue-300 text-sm">
-                💡 <strong>隐私保护：</strong> 用户列表仅显示基本信息和聚合统计，不包含用户的网站列表、收藏夹等个人数据。
-            </div>
-
-            {/* User Detail Modal */}
-            {selectedUserId && (
-                <AdminUserDetail
-                    userId={selectedUserId}
-                    onClose={() => setSelectedUserId(null)}
-                />
-            )}
-
-            {/* Confirm Modal */}
-            {confirmModal && (
-                <ConfirmModal
-                    isOpen={confirmModal.isOpen}
-                    title={confirmModal.title}
-                    message={confirmModal.message}
-                    onConfirm={confirmModal.onConfirm}
-                    onClose={() => setConfirmModal(null)}
-                />
-            )}
+          ))}
         </div>
+      </div>
     );
+  }
+
+  return (
+    <div className="admin-stack">
+      <AdminPageHeader
+        title="用户管理"
+        finding={`共 ${formatInt(counts.all)} 位注册用户，其中正常 ${formatInt(counts.active)} 位、管理员 ${formatInt(counts.admin)} 位、已禁用 ${formatInt(counts.banned)} 位`}
+        stamp={lastUpdated ? `更新于 ${formatClockTime(lastUpdated)}` : undefined}
+        actions={
+          <button type="button" onClick={loadUsers} className="admin-btn">
+            <RefreshIcon size={14} />
+            <span>刷新列表</span>
+          </button>
+        }
+      />
+
+      {error && <AdminErrorPanel message={error} onRetry={loadUsers} />}
+
+      <div>
+        <AdminTabs
+          options={tabOptions}
+          value={statusTab}
+          onChange={setStatusTab}
+          ariaLabel="用户状态筛选"
+        />
+
+        {/* Toolbar */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+            marginBottom: 16,
+          }}
+        >
+          <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: 340 }}>
+            <SearchIcon
+              size={14}
+              style={{
+                position: 'absolute',
+                left: 11,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: 'var(--a-faint)',
+                pointerEvents: 'none',
+              }}
+            />
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="搜索邮箱、昵称或用户 ID..."
+              aria-label="搜索用户"
+              className="admin-input"
+              style={{ width: '100%', paddingLeft: 32 }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="admin-stamp">
+              显示 {formatInt(filteredUsers.length)} / {formatInt(users.length)} 位
+            </span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              aria-label="排序方式"
+              className="admin-select"
+            >
+              <option value="newest">最新注册</option>
+              <option value="recent_active">最近活跃</option>
+              <option value="most_searches">搜索次数最多</option>
+              <option value="most_visits">访问次数最多</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Desktop Table */}
+        <AdminPanel className="admin-desktop-table">
+          {filteredUsers.length > 0 ? (
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: '34%' }}>用户</th>
+                    <th>角色</th>
+                    <th className="is-num">搜索</th>
+                    <th className="is-num">访问</th>
+                    <th>最后活跃</th>
+                    <th className="is-num">注册日期</th>
+                    <th>状态</th>
+                    <th className="is-num">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredUsers.map((user) => {
+                    const roleMeta = getRoleMeta(user.role);
+                    const lastActiveLabel =
+                      formatRelativeTime(user.last_active_at) !== '-'
+                        ? formatRelativeTime(user.last_active_at)
+                        : user.last_visit_date || '–';
+                    return (
+                      <tr key={user.id}>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                            <AdminAvatar
+                              name={user.display_name}
+                              email={user.email}
+                              seed={user.id}
+                              size={30}
+                            />
+                            <div style={{ minWidth: 0 }}>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedUserId(user.id)}
+                                style={{
+                                  padding: 0,
+                                  border: 0,
+                                  background: 'transparent',
+                                  color: 'var(--a-text)',
+                                  fontWeight: 500,
+                                  fontSize: 14,
+                                  cursor: 'pointer',
+                                  textAlign: 'left',
+                                  display: 'block',
+                                  maxWidth: '28ch',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {user.display_name || '未设置昵称'}
+                              </button>
+                              <span
+                                className="admin-table-sub"
+                                style={{
+                                  maxWidth: '30ch',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                                title={user.email}
+                              >
+                                {user.email}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <AdminPill tone={roleMeta.tone}>{roleMeta.label}</AdminPill>
+                        </td>
+                        <td className="is-num">{formatInt(user.total_searches)}</td>
+                        <td className="is-num">{formatInt(user.total_site_visits)}</td>
+                        <td
+                          style={{ color: 'var(--a-muted)', whiteSpace: 'nowrap' }}
+                          title={user.last_active_at || user.last_visit_date || ''}
+                        >
+                          {lastActiveLabel}
+                        </td>
+                        <td className="is-num" style={{ color: 'var(--a-muted)', whiteSpace: 'nowrap' }}>
+                          {formatIsoDate(user.created_at)}
+                        </td>
+                        <td>
+                          <AdminPill tone={user.is_banned ? 'negative' : 'positive'} dot>
+                            {user.is_banned ? '已禁用' : '正常'}
+                          </AdminPill>
+                        </td>
+                        <td className="is-num">
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedUserId(user.id)}
+                              className="admin-btn admin-btn-sm"
+                            >
+                              详情
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setBanTarget(user)}
+                              className={`admin-btn admin-btn-sm ${
+                                user.is_banned ? '' : 'admin-btn-danger'
+                              }`}
+                            >
+                              {user.is_banned ? '解禁' : '禁用'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <AdminEmptyState
+              message={searchTerm ? '没有匹配的用户记录' : '当前筛选下暂无用户'}
+              detail={searchTerm ? '尝试更换邮箱、昵称关键词或切换上方状态标签' : undefined}
+              action={
+                searchTerm ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    className="admin-btn admin-btn-sm"
+                  >
+                    清空搜索词
+                  </button>
+                ) : undefined
+              }
+            />
+          )}
+        </AdminPanel>
+
+        {/* Mobile two-line list rows (<= 640px) */}
+        <AdminPanel className="admin-mobile-only">
+          {filteredUsers.length > 0 ? (
+            <div className="admin-kv-list">
+              {filteredUsers.map((user) => {
+                const roleMeta = getRoleMeta(user.role);
+                const lastActiveLabel =
+                  formatRelativeTime(user.last_active_at) !== '-'
+                    ? formatRelativeTime(user.last_active_at)
+                    : user.last_visit_date || '–';
+                return (
+                  <div
+                    key={user.id}
+                    className="admin-kv-row"
+                    style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '12px 0' }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <AdminAvatar
+                          name={user.display_name}
+                          email={user.email}
+                          seed={user.id}
+                          size={32}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 14, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {user.display_name || '未设置昵称'}
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--a-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {user.email}
+                          </div>
+                        </div>
+                      </div>
+                      <AdminPill tone={user.is_banned ? 'negative' : 'positive'} dot>
+                        {user.is_banned ? '已禁用' : '正常'}
+                      </AdminPill>
+                    </div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        fontSize: 12,
+                        color: 'var(--a-muted)',
+                      }}
+                    >
+                      <span className="admin-num">
+                        {roleMeta.label} · 搜索 {formatInt(user.total_searches)} · 访问{' '}
+                        {formatInt(user.total_site_visits)} · {lastActiveLabel}
+                      </span>
+                      <div style={{ display: 'inline-flex', gap: 6, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedUserId(user.id)}
+                          className="admin-btn admin-btn-sm"
+                        >
+                          详情
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBanTarget(user)}
+                          className={`admin-btn admin-btn-sm ${
+                            user.is_banned ? '' : 'admin-btn-danger'
+                          }`}
+                        >
+                          {user.is_banned ? '解禁' : '禁用'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <AdminEmptyState message={searchTerm ? '没有匹配的用户记录' : '暂无用户'} />
+          )}
+        </AdminPanel>
+      </div>
+
+      <div className="admin-notice-line">
+        <ShieldIcon size={14} style={{ flexShrink: 0, color: 'var(--a-faint)' }} />
+        <span>
+          隐私保护：用户目录仅展示基础账号信息与汇总使用次数，不含书签、收藏夹或搜索原文。
+        </span>
+      </div>
+
+      {selectedUserId && (
+        <AdminUserDetail userId={selectedUserId} onClose={() => setSelectedUserId(null)} />
+      )}
+
+      <AdminConfirmDialog
+        open={Boolean(banTarget)}
+        title={banTarget?.is_banned ? '解禁用户账号' : '禁用用户账号'}
+        description={
+          banTarget
+            ? banTarget.is_banned
+              ? `确认解除对 ${banTarget.email} 的禁用限制？解禁后该用户可立即恢复正常登录与云同步。`
+              : `确认禁用用户 ${banTarget.email}？禁用后该用户将被强制登出且无法再次登录，操作将写入审计日志。`
+            : ''
+        }
+        confirmLabel={banTarget?.is_banned ? '确认解禁' : '确认禁用'}
+        danger={!banTarget?.is_banned}
+        busy={banBusy}
+        onConfirm={handleConfirmBanToggle}
+        onClose={() => setBanTarget(null)}
+      />
+    </div>
+  );
 }

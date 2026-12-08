@@ -1,412 +1,549 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import {
-    LineChart,
-    Line,
-    BarChart,
-    Bar,
-    XAxis,
-    YAxis,
-    CartesianGrid,
-    Tooltip,
-    ResponsiveContainer,
-    Legend,
-} from 'recharts';
+  formatClockTime,
+  formatInt,
+  formatPercent,
+  formatShortDate,
+  getBeijingDateString,
+  getErrorMessage,
+} from './adminFormatters';
+import type { AdminTabId } from './adminTypes';
+import { ChevronRightIcon, RefreshIcon, ShieldIcon } from './AdminIcons';
+import {
+  AdminEmptyState,
+  AdminErrorPanel,
+  AdminKpiStrip,
+  AdminPageHeader,
+  AdminPanel,
+  AdminSegmented,
+  AdminSkeletonBlock,
+  type KpiItem,
+} from './AdminUI';
+import { AdminBarChart, AdminLineChart, AdminProgressRing } from './AdminCharts';
 
 interface Stats {
-    totalUsers: number;
-    newUsersToday: number;
-    activeUsersToday: number;
-    totalSearches: number;
-    totalSiteVisits: number;
+  totalUsers: number;
+  newUsersToday: number;
+  activeUsersToday: number;
+  totalSearches: number;
+  totalSiteVisits: number;
 }
 
 interface DailyData {
-    date: string;
-    total_users: number;
-    new_users: number;
-    active_users: number;
+  date: string;
+  total_users: number;
+  new_users: number;
+  active_users: number;
 }
 
-export default function AdminDashboard() {
-    const [stats, setStats] = useState<Stats | null>(null);
-    const [dailyData, setDailyData] = useState<DailyData[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [chartView, setChartView] = useState<'line' | 'bar'>('line');
+type TrendMetric = 'active_users' | 'total_users' | 'new_users';
 
-    useEffect(() => {
-        loadStats();
-        loadDailyAnalytics();
-    }, []);
+interface AdminDashboardProps {
+  onNavigateTab?: (tab: AdminTabId) => void;
+}
 
-    const loadStats = async () => {
-        try {
-            // 获取用户总数
-            const { count: totalUsers, error: usersError } = await supabase
-                .from('user_profiles')
-                .select('*', { count: 'exact', head: true });
+const METRIC_META: Record<TrendMetric, { label: string; unit: string }> = {
+  active_users: { label: '日活跃用户', unit: ' 人' },
+  total_users: { label: '累计注册用户', unit: ' 人' },
+  new_users: { label: '每日新增用户', unit: ' 人' },
+};
 
-            if (usersError) throw usersError;
+export default function AdminDashboard({ onNavigateTab }: AdminDashboardProps) {
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [dailyData, setDailyData] = useState<DailyData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [aggregating, setAggregating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [selectedMetric, setSelectedMetric] = useState<TrendMetric>('active_users');
+  const [chartMode, setChartMode] = useState<'line' | 'bar'>('line');
 
-            // 获取北京时间(Asia/Shanghai)的今日日期字符串，与服务端 aggregate_daily_stats 对齐
-            const beijingDate = (d: Date) =>
-                new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(d); // YYYY-MM-DD
-            const today = beijingDate(new Date());
-            const { count: newUsersToday, error: newUsersError } = await supabase
-                .from('user_profiles')
-                .select('*', { count: 'exact', head: true })
-                .gte('created_at', `${today}T00:00:00+08:00`);
+  const loadAll = useCallback(async () => {
+    try {
+      setError(null);
+      const today = getBeijingDateString();
 
-            if (newUsersError) throw newUsersError;
+      const [totalRes, newRes, statsRes, dailyRes] = await Promise.all([
+        supabase.from('user_profiles').select('*', { count: 'exact', head: true }),
+        supabase
+          .from('user_profiles')
+          .select('*', { count: 'exact', head: true })
+          .gte('created_at', `${today}T00:00:00+08:00`),
+        supabase
+          .from('user_stats')
+          .select('total_searches, total_site_visits, last_visit_date, last_active_at'),
+        supabase
+          .from('analytics_daily')
+          .select('date, total_users, new_users, active_users')
+          .order('date', { ascending: false })
+          .limit(30),
+      ]);
 
-            // 获取统计汇总（聚合数据，不含个人信息）
-            const { data: statsData, error: statsError } = await supabase
-                .from('user_stats')
-                .select('total_searches, total_site_visits, last_visit_date, last_active_at');
+      if (totalRes.error) throw totalRes.error;
+      if (newRes.error) throw newRes.error;
+      if (statsRes.error) throw statsRes.error;
 
-            if (statsError) throw statsError;
-
-            // 今日活跃：判断 last_active_at 是否在今天（北京时间），或回退到 last_visit_date
-            const activeUsersToday = statsData?.filter((s) => {
-                if (s.last_active_at) {
-                    return beijingDate(new Date(s.last_active_at)) === today;
-                }
-                return s.last_visit_date === today;
-            }).length || 0;
-
-            const totalSearches = statsData?.reduce(
-                (sum, s) => sum + (s.total_searches || 0),
-                0
-            ) || 0;
-
-            const totalSiteVisits = statsData?.reduce(
-                (sum, s) => sum + (s.total_site_visits || 0),
-                0
-            ) || 0;
-
-            setStats({
-                totalUsers: totalUsers || 0,
-                newUsersToday: newUsersToday || 0,
-                activeUsersToday,
-                totalSearches,
-                totalSiteVisits,
-            });
-        } catch (err: any) {
-            console.error('Failed to load stats:', err);
-            setError(err.message);
-        } finally {
-            setLoading(false);
+      const statsRows = statsRes.data || [];
+      const activeUsersToday = statsRows.filter((s) => {
+        if (s.last_active_at) {
+          return getBeijingDateString(new Date(s.last_active_at)) === today;
         }
-    };
+        return s.last_visit_date === today;
+      }).length;
 
-    const loadDailyAnalytics = async () => {
-        try {
-            const { data, error } = await supabase
-                .from('analytics_daily')
-                .select('date, total_users, new_users, active_users')
-                .order('date', { ascending: true })
-                .limit(30);
+      const totalSearches = statsRows.reduce((sum, s) => sum + (s.total_searches || 0), 0);
+      const totalSiteVisits = statsRows.reduce((sum, s) => sum + (s.total_site_visits || 0), 0);
 
-            if (error) throw error;
-            setDailyData(data || []);
-        } catch (err: any) {
-            console.error('Failed to load daily analytics:', err);
-        }
-    };
+      setStats({
+        totalUsers: totalRes.count || 0,
+        newUsersToday: newRes.count || 0,
+        activeUsersToday,
+        totalSearches,
+        totalSiteVisits,
+      });
 
-    // 触发聚合统计
-    const handleAggregateStats = async () => {
-        try {
-            const { error } = await supabase.rpc('aggregate_daily_stats');
-            if (error) throw error;
-            await loadDailyAnalytics();
-        } catch (err: any) {
-            console.error('Failed to aggregate stats:', err);
-            setError(err.message);
-        }
-    };
-
-    // 格式化日期用于显示
-    const formatDate = (dateStr: string) => {
-        const date = new Date(dateStr);
-        return `${date.getMonth() + 1}/${date.getDate()}`;
-    };
-
-    // 准备图表数据
-    const chartData = dailyData.map((row) => ({
-        ...row,
-        displayDate: formatDate(row.date),
-    }));
-
-    if (loading) {
-        return (
-            <div className="flex items-center justify-center h-64">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
-            </div>
-        );
+      if (!dailyRes.error && dailyRes.data) {
+        // 查询取最新 30 条（降序），反转为正序供趋势图渲染
+        setDailyData([...dailyRes.data].reverse());
+      }
+      setLastUpdated(new Date());
+    } catch (err: unknown) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
     }
+  }, []);
 
-    if (error) {
-        return (
-            <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4 text-red-400">
-                加载失败: {error}
-            </div>
-        );
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const handleAggregateStats = async () => {
+    try {
+      setAggregating(true);
+      const { error: rpcError } = await supabase.rpc('aggregate_daily_stats');
+      if (rpcError) throw rpcError;
+      await loadAll();
+      toast.success('今日统计快照已聚合更新');
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error(`聚合失败：${msg}`);
+    } finally {
+      setAggregating(false);
     }
+  };
 
+  // 从真实数据集派生对照指标（严格自洽，无虚构增长率）
+  const derived = useMemo(() => {
+    const todayStr = getBeijingDateString();
+    const historyWithoutToday = dailyData.filter((d) => d.date !== todayStr);
+    const yesterday = historyWithoutToday.length
+      ? historyWithoutToday[historyWithoutToday.length - 1]
+      : null;
+
+    const recent7 = dailyData.slice(-7);
+    const avgActive7d = recent7.length
+      ? Math.round(recent7.reduce((s, r) => s + r.active_users, 0) / recent7.length)
+      : 0;
+    const sumNew30d = dailyData.reduce((s, r) => s + r.new_users, 0);
+
+    const activeDiff =
+      stats && yesterday ? stats.activeUsersToday - yesterday.active_users : null;
+    const activeRate =
+      stats && stats.totalUsers > 0 ? stats.activeUsersToday / stats.totalUsers : 0;
+    const avgSearchesPerUser =
+      stats && stats.totalUsers > 0 ? stats.totalSearches / stats.totalUsers : 0;
+    const avgVisitsPerUser =
+      stats && stats.totalUsers > 0 ? stats.totalSiteVisits / stats.totalUsers : 0;
+
+    return {
+      yesterday,
+      avgActive7d,
+      sumNew30d,
+      activeDiff,
+      activeRate,
+      avgSearchesPerUser,
+      avgVisitsPerUser,
+    };
+  }, [stats, dailyData]);
+
+  const kpiItems = useMemo<KpiItem[]>(() => {
+    if (!stats) return [];
+
+    const activeDelta =
+      derived.activeDiff === null
+        ? undefined
+        : derived.activeDiff > 0
+          ? `+${formatInt(derived.activeDiff)}`
+          : derived.activeDiff < 0
+            ? `−${formatInt(Math.abs(derived.activeDiff))}`
+            : '持平';
+
+    const activeDeltaTone: KpiItem['deltaTone'] =
+      derived.activeDiff === null || derived.activeDiff === 0
+        ? 'flat'
+        : derived.activeDiff > 0
+          ? 'positive'
+          : 'negative';
+
+    return [
+      {
+        id: 'active_users',
+        label: '今日活跃',
+        value: formatInt(stats.activeUsersToday),
+        unit: '人',
+        delta: activeDelta,
+        deltaTone: activeDeltaTone,
+        caption: derived.yesterday ? `较 ${formatShortDate(derived.yesterday.date)}` : '北京时间今日',
+        interactive: true,
+      },
+      {
+        id: 'total_users',
+        label: '累计用户',
+        value: formatInt(stats.totalUsers),
+        unit: '人',
+        caption: dailyData.length ? `近 ${dailyData.length} 日新增 ${formatInt(derived.sumNew30d)}` : '全部注册账号',
+        interactive: true,
+      },
+      {
+        id: 'new_users',
+        label: '今日新增',
+        value: formatInt(stats.newUsersToday),
+        unit: '人',
+        delta: stats.newUsersToday > 0 ? `+${formatInt(stats.newUsersToday)}` : undefined,
+        deltaTone: stats.newUsersToday > 0 ? 'positive' : 'flat',
+        caption: '00:00 起注册',
+        interactive: true,
+      },
+      {
+        id: 'total_searches',
+        label: '累计搜索',
+        value: formatInt(stats.totalSearches),
+        unit: '次',
+        caption: `人均 ${derived.avgSearchesPerUser.toFixed(1)} 次`,
+        interactive: false,
+      },
+      {
+        id: 'total_visits',
+        label: '站点访问',
+        value: formatInt(stats.totalSiteVisits),
+        unit: '次',
+        caption: `人均 ${derived.avgVisitsPerUser.toFixed(1)} 次`,
+        interactive: false,
+      },
+    ];
+  }, [stats, dailyData.length, derived]);
+
+  const seriesPoints = useMemo(
+    () =>
+      dailyData.map((row) => ({
+        label: formatShortDate(row.date),
+        fullLabel: row.date,
+        value: row[selectedMetric],
+      })),
+    [dailyData, selectedMetric]
+  );
+
+  const findingText = useMemo(() => {
+    if (!stats) return '正在读取北京时间口径的实时运营指标';
+    const rateStr = formatPercent(derived.activeRate, 1);
+    if (dailyData.length === 0) {
+      return `当前共 ${formatInt(stats.totalUsers)} 位注册用户，今日活跃 ${formatInt(stats.activeUsersToday)} 人（${rateStr}）；尚未生成历史趋势快照`;
+    }
+    const diffClause =
+      derived.activeDiff === null
+        ? ''
+        : derived.activeDiff > 0
+          ? `，较昨日 +${formatInt(derived.activeDiff)} 人`
+          : derived.activeDiff < 0
+            ? `，较昨日 −${formatInt(Math.abs(derived.activeDiff))} 人`
+            : '，与昨日持平';
+    return `今日活跃 ${formatInt(stats.activeUsersToday)} 人（占总用户 ${rateStr}${diffClause}），近 ${dailyData.length} 日累计新增 ${formatInt(derived.sumNew30d)} 人`;
+  }, [stats, dailyData.length, derived]);
+
+  if (loading) {
     return (
-        <div className="space-y-6">
-            <div className="flex items-center justify-between">
-                <h2 className="text-2xl font-bold text-white">📊 仪表盘</h2>
+      <div className="admin-stack">
+        <AdminPageHeader title="运营概览" finding="正在汇总用户活跃与近 30 日快照..." />
+        <div className="admin-kpis">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="admin-kpi">
+              <AdminSkeletonBlock height={16} width={72} />
+              <div style={{ marginTop: 10 }}>
+                <AdminSkeletonBlock height={28} width={96} />
+              </div>
+              <div style={{ marginTop: 8 }}>
+                <AdminSkeletonBlock height={14} width={84} />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="admin-grid">
+          <div className="admin-panel admin-col-8">
+            <AdminSkeletonBlock height={20} width={160} />
+            <div style={{ marginTop: 16 }}>
+              <AdminSkeletonBlock height={224} />
+            </div>
+          </div>
+          <div className="admin-panel admin-col-4">
+            <AdminSkeletonBlock height={20} width={120} />
+            <div style={{ marginTop: 16 }}>
+              <AdminSkeletonBlock height={224} />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="admin-stack">
+      <AdminPageHeader
+        title="运营概览"
+        finding={findingText}
+        stamp={lastUpdated ? `更新于 ${formatClockTime(lastUpdated)}` : undefined}
+        actions={
+          <>
+            <button type="button" onClick={loadAll} className="admin-btn">
+              <RefreshIcon size={14} />
+              <span>刷新</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleAggregateStats}
+              disabled={aggregating}
+              className="admin-btn admin-btn-primary"
+            >
+              {aggregating ? '聚合中...' : '聚合今日数据'}
+            </button>
+          </>
+        }
+      />
+
+      {error && <AdminErrorPanel message={error} onRetry={loadAll} />}
+
+      {/* Divided 5-cell KPI strip — first 3 switch the primary chart metric */}
+      <AdminKpiStrip
+        items={kpiItems}
+        activeId={selectedMetric}
+        onSelect={(id) => {
+          if (id === 'active_users' || id === 'total_users' || id === 'new_users') {
+            setSelectedMetric(id);
+          }
+        }}
+      />
+
+      {/* Balanced 8 + 4 main visual row */}
+      <div className="admin-grid">
+        <AdminPanel
+          className="admin-col-8"
+          title={`${METRIC_META[selectedMetric].label}趋势`}
+          subtitle={
+            dailyData.length > 0
+              ? `近 ${dailyData.length} 日快照（${dailyData[0].date} 至 ${dailyData[dailyData.length - 1].date}），点击上方前三项指标可切换序列`
+              : '最近 30 日历史趋势'
+          }
+          action={
+            <AdminSegmented
+              value={chartMode}
+              onChange={setChartMode}
+              ariaLabel="图表类型"
+              options={[
+                { value: 'line', label: '折线' },
+                { value: 'bar', label: '柱状' },
+              ]}
+            />
+          }
+        >
+          {seriesPoints.length > 0 ? (
+            chartMode === 'line' ? (
+              <AdminLineChart
+                data={seriesPoints}
+                seriesName={METRIC_META[selectedMetric].label}
+                unit={METRIC_META[selectedMetric].unit}
+                height={232}
+                showArea
+                annotatePeak
+                ariaLabel={`${METRIC_META[selectedMetric].label}近${dailyData.length}日折线图`}
+              />
+            ) : (
+              <AdminBarChart
+                data={seriesPoints}
+                seriesName={METRIC_META[selectedMetric].label}
+                unit={METRIC_META[selectedMetric].unit}
+                height={232}
+                ariaLabel={`${METRIC_META[selectedMetric].label}近${dailyData.length}日柱状图`}
+              />
+            )
+          ) : (
+            <AdminEmptyState
+              message="暂无历史趋势快照"
+              detail="点击右上角「聚合今日数据」将当前统计写入 analytics_daily 表"
+              action={
                 <button
-                    onClick={handleAggregateStats}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm transition-colors"
+                  type="button"
+                  onClick={handleAggregateStats}
+                  disabled={aggregating}
+                  className="admin-btn admin-btn-sm"
                 >
-                    更新统计数据
+                  立即生成今日快照
                 </button>
+              }
+            />
+          )}
+        </AdminPanel>
+
+        {/* Right 4-column Activity Pulse & Engagement card — shares bottom edge with chart */}
+        <AdminPanel
+          className="admin-col-4"
+          title="活跃健康度"
+          subtitle="基于北京时间今日与近 7 日基线"
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 18, paddingBottom: 16 }}>
+            <AdminProgressRing
+              ratio={derived.activeRate}
+              label={formatPercent(derived.activeRate, 1)}
+              sub="日活占比"
+              size={98}
+              stroke={6}
+            />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 13, color: 'var(--a-muted)' }}>今日活跃 / 总注册</div>
+              <div
+                className="admin-num"
+                style={{ fontSize: 18, fontWeight: 600, color: 'var(--a-text)', marginTop: 4 }}
+              >
+                {formatInt(stats?.activeUsersToday)}
+                <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--a-faint)' }}>
+                  {' '}
+                  / {formatInt(stats?.totalUsers)}
+                </span>
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--a-faint)', marginTop: 4 }}>
+                近 7 日日均活跃 {formatInt(derived.avgActive7d)} 人
+              </div>
             </div>
+          </div>
 
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                <StatCard
-                    title="总用户数"
-                    value={stats?.totalUsers || 0}
-                    icon="👥"
-                    color="blue"
-                />
-                <StatCard
-                    title="今日新用户"
-                    value={stats?.newUsersToday || 0}
-                    icon="🆕"
-                    color="green"
-                />
-                <StatCard
-                    title="今日活跃"
-                    value={stats?.activeUsersToday || 0}
-                    icon="⚡"
-                    color="yellow"
-                />
-                <StatCard
-                    title="总搜索次数"
-                    value={stats?.totalSearches || 0}
-                    icon="🔍"
-                    color="purple"
-                />
-                <StatCard
-                    title="总访问次数"
-                    value={stats?.totalSiteVisits || 0}
-                    icon="📈"
-                    color="indigo"
-                />
+          <div className="admin-kv-list" style={{ borderTop: '1px solid var(--a-rule)', paddingTop: 10 }}>
+            <div className="admin-kv-row" style={{ padding: '7px 0' }}>
+              <span style={{ fontSize: 13, color: 'var(--a-muted)' }}>搜索 / 访问比</span>
+              <span className="admin-num" style={{ fontSize: 13, fontWeight: 500 }}>
+                {stats && stats.totalSiteVisits > 0
+                  ? (stats.totalSearches / stats.totalSiteVisits).toFixed(2)
+                  : '–'}
+              </span>
             </div>
-
-            {/* Charts Section */}
-            {dailyData.length > 0 && (
-                <div className="bg-white/5 rounded-xl p-6 border border-white/10">
-                    <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-lg font-semibold text-white">📈 趋势图表（最近30天）</h3>
-                        <div className="flex gap-2">
-                            <button
-                                onClick={() => setChartView('line')}
-                                className={`px-3 py-1 rounded text-sm transition-colors ${chartView === 'line'
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-white/10 text-white/60 hover:bg-white/20'
-                                    }`}
-                            >
-                                折线图
-                            </button>
-                            <button
-                                onClick={() => setChartView('bar')}
-                                className={`px-3 py-1 rounded text-sm transition-colors ${chartView === 'bar'
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-white/10 text-white/60 hover:bg-white/20'
-                                    }`}
-                            >
-                                柱状图
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* User Growth Chart */}
-                    <div className="mb-6">
-                        <h4 className="text-sm text-white/60 mb-3">用户增长</h4>
-                        <div className="h-64">
-                            <ResponsiveContainer width="100%" height="100%">
-                                {chartView === 'line' ? (
-                                    <LineChart data={chartData}>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                                        <XAxis
-                                            dataKey="displayDate"
-                                            stroke="rgba(255,255,255,0.5)"
-                                            tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 12 }}
-                                        />
-                                        <YAxis
-                                            stroke="rgba(255,255,255,0.5)"
-                                            tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 12 }}
-                                        />
-                                        <Tooltip
-                                            contentStyle={{
-                                                backgroundColor: 'rgba(0,0,0,0.8)',
-                                                border: '1px solid rgba(255,255,255,0.2)',
-                                                borderRadius: '8px',
-                                            }}
-                                            labelStyle={{ color: 'white' }}
-                                        />
-                                        <Legend />
-                                        <Line
-                                            type="monotone"
-                                            dataKey="total_users"
-                                            name="总用户"
-                                            stroke="#3b82f6"
-                                            strokeWidth={2}
-                                            dot={{ fill: '#3b82f6', strokeWidth: 2, r: 3 }}
-                                        />
-                                        <Line
-                                            type="monotone"
-                                            dataKey="new_users"
-                                            name="新用户"
-                                            stroke="#10b981"
-                                            strokeWidth={2}
-                                            dot={{ fill: '#10b981', strokeWidth: 2, r: 3 }}
-                                        />
-                                    </LineChart>
-                                ) : (
-                                    <BarChart data={chartData}>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                                        <XAxis
-                                            dataKey="displayDate"
-                                            stroke="rgba(255,255,255,0.5)"
-                                            tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 12 }}
-                                        />
-                                        <YAxis
-                                            stroke="rgba(255,255,255,0.5)"
-                                            tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 12 }}
-                                        />
-                                        <Tooltip
-                                            contentStyle={{
-                                                backgroundColor: 'rgba(0,0,0,0.8)',
-                                                border: '1px solid rgba(255,255,255,0.2)',
-                                                borderRadius: '8px',
-                                            }}
-                                            labelStyle={{ color: 'white' }}
-                                        />
-                                        <Legend />
-                                        <Bar dataKey="new_users" name="新用户" fill="#10b981" radius={[4, 4, 0, 0]} />
-                                        <Bar dataKey="active_users" name="活跃用户" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                                    </BarChart>
-                                )}
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
-
-                    {/* Active Users Chart */}
-                    <div>
-                        <h4 className="text-sm text-white/60 mb-3">活跃用户趋势</h4>
-                        <div className="h-48">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={chartData}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                                    <XAxis
-                                        dataKey="displayDate"
-                                        stroke="rgba(255,255,255,0.5)"
-                                        tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 12 }}
-                                    />
-                                    <YAxis
-                                        stroke="rgba(255,255,255,0.5)"
-                                        tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 12 }}
-                                    />
-                                    <Tooltip
-                                        contentStyle={{
-                                            backgroundColor: 'rgba(0,0,0,0.8)',
-                                            border: '1px solid rgba(255,255,255,0.2)',
-                                            borderRadius: '8px',
-                                        }}
-                                        labelStyle={{ color: 'white' }}
-                                    />
-                                    <Bar
-                                        dataKey="active_users"
-                                        name="活跃用户"
-                                        fill="url(#colorActive)"
-                                        radius={[4, 4, 0, 0]}
-                                    />
-                                    <defs>
-                                        <linearGradient id="colorActive" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.8} />
-                                            <stop offset="100%" stopColor="#f59e0b" stopOpacity={0.3} />
-                                        </linearGradient>
-                                    </defs>
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Data Table */}
-            <div className="bg-white/5 rounded-xl p-6 border border-white/10">
-                <h3 className="text-lg font-semibold text-white mb-4">📋 详细数据</h3>
-                {dailyData.length > 0 ? (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead>
-                                <tr className="text-white/60 border-b border-white/10">
-                                    <th className="text-left py-2 px-3">日期</th>
-                                    <th className="text-right py-2 px-3">总用户</th>
-                                    <th className="text-right py-2 px-3">新用户</th>
-                                    <th className="text-right py-2 px-3">活跃用户</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {[...dailyData].reverse().slice(0, 10).map((row) => (
-                                    <tr key={row.date} className="border-b border-white/5 text-white/80">
-                                        <td className="py-2 px-3">{row.date}</td>
-                                        <td className="text-right py-2 px-3">{row.total_users}</td>
-                                        <td className="text-right py-2 px-3 text-green-400">+{row.new_users}</td>
-                                        <td className="text-right py-2 px-3">{row.active_users}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                ) : (
-                    <p className="text-white/40 text-center py-8">
-                        暂无历史数据，请点击"更新统计数据"生成
-                    </p>
-                )}
+            <div className="admin-kv-row" style={{ padding: '7px 0' }}>
+              <span style={{ fontSize: 13, color: 'var(--a-muted)' }}>累计交互总量</span>
+              <span className="admin-num" style={{ fontSize: 13, fontWeight: 500 }}>
+                {formatInt((stats?.totalSearches || 0) + (stats?.totalSiteVisits || 0))} 次
+              </span>
             </div>
+          </div>
 
-            {/* Privacy Notice */}
-            <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4 text-blue-300 text-sm">
-                💡 <strong>隐私说明：</strong> 此页面仅显示聚合统计数据，管理员无法查看用户的具体网站列表、收藏夹等个人数据。
+          {onNavigateTab && (
+            <div
+              style={{
+                marginTop: 'auto',
+                paddingTop: 14,
+                borderTop: '1px solid var(--a-rule)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => onNavigateTab('realtime')}
+                className="admin-card-link"
+              >
+                <span>查看实时在线</span>
+                <ChevronRightIcon size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('users')}
+                className="admin-card-link"
+              >
+                <span>用户目录</span>
+                <ChevronRightIcon size={13} />
+              </button>
             </div>
-        </div>
-    );
-}
+          )}
+        </AdminPanel>
+      </div>
 
-interface StatCardProps {
-    title: string;
-    value: number;
-    icon: string;
-    color: 'blue' | 'green' | 'yellow' | 'purple' | 'indigo';
-}
+      {/* Recent 10 days ledger table */}
+      <AdminPanel
+        title="近 10 日趋势台账"
+        subtitle="按北京时间 (Asia/Shanghai) 归档的每日用户快照"
+        action={
+          <span className="admin-stamp">
+            共 {dailyData.length} 天记录
+          </span>
+        }
+      >
+        {dailyData.length > 0 ? (
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th className="is-num">累计用户</th>
+                  <th className="is-num">当日新增</th>
+                  <th className="is-num">当日活跃</th>
+                  <th className="is-num">日活率</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...dailyData]
+                  .reverse()
+                  .slice(0, 10)
+                  .map((row) => {
+                    const rate = row.total_users > 0 ? row.active_users / row.total_users : 0;
+                    return (
+                      <tr key={row.date}>
+                        <td className="admin-num" style={{ fontWeight: 500 }}>
+                          {row.date}
+                        </td>
+                        <td className="is-num">{formatInt(row.total_users)}</td>
+                        <td className="is-num">
+                          {row.new_users > 0 ? (
+                            <span className="admin-delta-pos">+{formatInt(row.new_users)}</span>
+                          ) : (
+                            <span style={{ color: 'var(--a-faint)' }}>0</span>
+                          )}
+                        </td>
+                        <td className="is-num">{formatInt(row.active_users)}</td>
+                        <td className="is-num" style={{ color: 'var(--a-muted)' }}>
+                          {formatPercent(rate, 1)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <AdminEmptyState
+            message="暂无历史台账记录"
+            detail="执行一次「聚合今日数据」后即可在此处查看逐日变化"
+          />
+        )}
+      </AdminPanel>
 
-function StatCard({ title, value, icon, color }: StatCardProps) {
-    const colorClasses = {
-        blue: 'from-blue-600/20 to-blue-600/5 border-blue-500/30',
-        green: 'from-emerald-600/20 to-emerald-600/5 border-emerald-500/30',
-        yellow: 'from-yellow-600/20 to-yellow-600/5 border-yellow-500/30',
-        purple: 'from-purple-600/20 to-purple-600/5 border-purple-500/30',
-        indigo: 'from-indigo-600/20 to-indigo-600/5 border-indigo-500/30',
-    };
-
-    return (
-        <div className={`bg-gradient-to-br ${colorClasses[color]} border rounded-xl p-5`}>
-            <div className="flex items-center justify-between">
-                <span className="text-3xl">{icon}</span>
-                <span className="text-3xl font-bold text-white">{value.toLocaleString()}</span>
-            </div>
-            <p className="text-white/60 mt-2 text-sm">{title}</p>
-        </div>
-    );
+      {/* Quiet privacy scope notice */}
+      <div className="admin-notice-line">
+        <ShieldIcon size={14} style={{ flexShrink: 0, color: 'var(--a-faint)' }} />
+        <span>
+          数据隐私边界：控制台仅读取匿名聚合指标与基础账号资料，无法访问任何用户的私人书签列表或收藏夹内容。
+        </span>
+      </div>
+    </div>
+  );
 }

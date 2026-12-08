@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useAdmin } from '@/contexts/AdminContext';
+import versionInfo from '@/version.json';
 import AdminDashboard from '@/components/Admin/AdminDashboard';
 import AdminUserList from '@/components/Admin/AdminUserList';
 import AdminAnnouncements from '@/components/Admin/AdminAnnouncements';
@@ -10,145 +10,352 @@ import AdminSystem from '@/components/Admin/AdminSystem';
 import AdminAnalytics from '@/components/Admin/AdminAnalytics';
 import AdminRealtime from '@/components/Admin/AdminRealtime';
 import AdminLogs from '@/components/Admin/AdminLogs';
+import AdminCommandPalette from '@/components/Admin/AdminCommandPalette';
+import { AdminAvatar } from '@/components/Admin/AdminUI';
+import {
+  ArrowLeftIcon,
+  CloseIcon,
+  MenuIcon,
+  MoonIcon,
+  NavTabIcon,
+  SearchIcon,
+  SunIcon,
+  TomatoBrandMark,
+} from '@/components/Admin/AdminIcons';
+import {
+  ADMIN_NAV_GROUPS,
+  ADMIN_NAV_ITEMS,
+  type AdminTabId,
+  type AdminTheme,
+} from '@/components/Admin/adminTypes';
+import '@/components/Admin/admin.css';
 
-type TabType = 'dashboard' | 'users' | 'analytics' | 'realtime' | 'content' | 'logs' | 'system';
+const VALID_TABS = new Set<AdminTabId>(ADMIN_NAV_ITEMS.map((item) => item.id));
+const THEME_STORAGE_KEY = 'tomato-admin-theme';
 
-interface TabConfig {
-    id: TabType;
-    label: string;
-    icon: string;
+function readInitialTab(): AdminTabId {
+  const hash = window.location.hash.replace(/^#/, '') as AdminTabId;
+  return VALID_TABS.has(hash) ? hash : 'dashboard';
 }
 
-const TABS: TabConfig[] = [
-    { id: 'dashboard', label: '仪表盘', icon: '📊' },
-    { id: 'users', label: '用户管理', icon: '👥' },
-    { id: 'analytics', label: '行为分析', icon: '📈' },
-    { id: 'realtime', label: '实时监控', icon: '⚡' },
-    { id: 'content', label: '公告管理', icon: '📢' },
-    { id: 'logs', label: '操作日志', icon: '📋' },
-    { id: 'system', label: '系统监控', icon: '⚙️' },
-];
+function readInitialTheme(): AdminTheme {
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === 'dark' || stored === 'light') return stored;
+  } catch {
+    // ignore storage errors
+  }
+  return 'light';
+}
 
 export default function Admin() {
-    const navigate = useNavigate();
-    const { currentUser, loading: authLoading } = useAuth();
-    const { isAdmin, adminLoading } = useAdmin();
-    const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+  const navigate = useNavigate();
+  const { currentUser, loading: authLoading } = useAuth();
+  const { isAdmin, isSuperAdmin, adminLoading } = useAdmin();
 
-    // 检查权限，非管理员重定向到首页
-    useEffect(() => {
-        if (!authLoading && !adminLoading) {
-            if (!currentUser) {
-                navigate('/');
-                return;
-            }
-            if (!isAdmin) {
-                navigate('/');
-                return;
-            }
-        }
-    }, [currentUser, isAdmin, authLoading, adminLoading, navigate]);
+  const [activeTab, setActiveTab] = useState<AdminTabId>(readInitialTab);
+  const [theme, setTheme] = useState<AdminTheme>(readInitialTheme);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
 
-    // 加载中状态
-    if (authLoading || adminLoading) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 flex items-center justify-center">
-                <div className="text-center">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-4"></div>
-                    <p className="text-white/80">验证管理员权限...</p>
-                </div>
-            </div>
-        );
+  const gPrefixRef = useRef<number>(0);
+
+  // 严格权限守卫：非管理员立即重定向首页
+  useEffect(() => {
+    if (!authLoading && !adminLoading) {
+      if (!currentUser || !isAdmin) {
+        navigate('/');
+      }
     }
+  }, [currentUser, isAdmin, authLoading, adminLoading, navigate]);
 
-    // 未授权
-    if (!isAdmin) {
-        return null;
+  // 同步 hash 与浏览器前进后退
+  useEffect(() => {
+    const handleHashChange = () => {
+      const next = window.location.hash.replace(/^#/, '') as AdminTabId;
+      if (VALID_TABS.has(next)) {
+        setActiveTab(next);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  const handleSelectTab = useCallback((tab: AdminTabId) => {
+    setActiveTab(tab);
+    setMobileNavOpen(false);
+    if (window.location.hash !== `#${tab}`) {
+      window.history.replaceState(null, '', `#${tab}`);
     }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
-    const renderTabContent = () => {
-        switch (activeTab) {
-            case 'dashboard':
-                return <AdminDashboard />;
-            case 'users':
-                return <AdminUserList />;
-            case 'analytics':
-                return <AdminAnalytics />;
-            case 'realtime':
-                return <AdminRealtime />;
-            case 'content':
-                return <AdminAnnouncements />;
-            case 'logs':
-                return <AdminLogs />;
-            case 'system':
-                return <AdminSystem />;
-            default:
-                return <AdminDashboard />;
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: AdminTheme = prev === 'light' ? 'dark' : 'light';
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  // 全局快捷键：Ctrl/⌘+K 呼出命令面板，G + 字母快速切页
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const isEditing =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (isEditing || commandOpen || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const now = Date.now();
+      const key = e.key.toLowerCase();
+      if (key === 'g') {
+        gPrefixRef.current = now;
+        return;
+      }
+
+      if (now - gPrefixRef.current < 800) {
+        const map: Record<string, AdminTabId> = {
+          d: 'dashboard',
+          a: 'analytics',
+          r: 'realtime',
+          u: 'users',
+          c: 'content',
+          l: 'logs',
+          s: 'system',
+        };
+        if (map[key]) {
+          e.preventDefault();
+          gPrefixRef.current = 0;
+          handleSelectTab(map[key]);
         }
+      }
     };
 
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [commandOpen, handleSelectTab]);
+
+  // 权限验证加载态
+  if (authLoading || adminLoading) {
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-            {/* Header */}
-            <header className="bg-slate-800/50 backdrop-blur-xl border-b border-white/10 sticky top-0 z-50">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="flex items-center justify-between h-16">
-                        <div className="flex items-center gap-3">
-                            <button
-                                onClick={() => navigate('/')}
-                                className="text-white/60 hover:text-white transition-colors"
-                            >
-                                ← 返回首页
-                            </button>
-                            <span className="text-white/40">|</span>
-                            <h1 className="text-xl font-semibold text-white">🍅 管理后台</h1>
-                        </div>
-                        <div className="flex items-center gap-4">
-                            <span className="text-white/60 text-sm">
-                                {currentUser?.email}
-                            </span>
-                            <span className="px-2 py-1 bg-emerald-500/20 text-emerald-400 text-xs rounded-full">
-                                管理员
-                            </span>
-                        </div>
-                    </div>
-                </div>
-            </header>
-
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                <div className="flex gap-8">
-                    {/* Sidebar */}
-                    <aside className="w-64 flex-shrink-0">
-                        <nav className="space-y-1">
-                            {TABS.map((tab) => (
-                                <button
-                                    key={tab.id}
-                                    onClick={() => setActiveTab(tab.id)}
-                                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${activeTab === tab.id
-                                        ? 'bg-white/10 text-white'
-                                        : 'text-white/60 hover:bg-white/5 hover:text-white'
-                                        }`}
-                                >
-                                    <span className="text-lg">{tab.icon}</span>
-                                    <span>{tab.label}</span>
-                                </button>
-                            ))}
-                        </nav>
-                    </aside>
-
-                    {/* Main Content */}
-                    <main className="flex-1 min-w-0">
-                        <motion.div
-                            key={activeTab}
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.2 }}
-                        >
-                            {renderTabContent()}
-                        </motion.div>
-                    </main>
-                </div>
-            </div>
+      <div className="admin-root" data-admin-theme={theme}>
+        <div
+          style={{
+            minHeight: '100svh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+            color: 'var(--a-muted)',
+            fontSize: 14,
+          }}
+        >
+          <TomatoBrandMark size={20} />
+          <span>正在验证管理员权限...</span>
         </div>
+      </div>
     );
+  }
+
+  if (!isAdmin) {
+    return null;
+  }
+
+  const renderTabContent = () => {
+    switch (activeTab) {
+      case 'dashboard':
+        return <AdminDashboard onNavigateTab={handleSelectTab} />;
+      case 'users':
+        return <AdminUserList />;
+      case 'analytics':
+        return <AdminAnalytics />;
+      case 'realtime':
+        return <AdminRealtime />;
+      case 'content':
+        return <AdminAnnouncements />;
+      case 'logs':
+        return <AdminLogs />;
+      case 'system':
+        return <AdminSystem />;
+    }
+  };
+
+  const roleLabel = isSuperAdmin ? '超级管理员' : '管理员';
+  const currentTabMeta = ADMIN_NAV_ITEMS.find((item) => item.id === activeTab);
+
+  return (
+    <div className="admin-root" data-admin-theme={theme}>
+      <div className="admin-shell">
+        {/* Top Bar (48px, shares L-frame ground with sidebar, no divider rule) */}
+        <header className="admin-topbar">
+          <div className="admin-topbar-brand">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="打开导航菜单"
+              className="admin-btn admin-btn-ghost admin-btn-icon admin-menu-btn"
+            >
+              <MenuIcon size={18} />
+            </button>
+            <TomatoBrandMark size={20} />
+            <span className="admin-brand-name">西红柿标签页</span>
+            <span className="admin-brand-ver">v{versionInfo.version}</span>
+          </div>
+
+          <div className="admin-topbar-center">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              className="admin-cmd-trigger"
+              aria-label="打开快捷导航与命令面板"
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <SearchIcon size={14} style={{ flexShrink: 0 }} />
+                <span className="admin-cmd-placeholder" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  跳转模块或执行快捷命令...（当前：{currentTabMeta?.label}）
+                </span>
+              </span>
+              <span className="admin-kbd">Ctrl K</span>
+            </button>
+          </div>
+
+          <div className="admin-topbar-right">
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              aria-label={theme === 'light' ? '切换深色外观' : '切换浅色外观'}
+              title={theme === 'light' ? '切换深色外观' : '切换浅色外观'}
+              className="admin-btn admin-btn-ghost admin-btn-icon"
+            >
+              {theme === 'light' ? <MoonIcon size={15} /> : <SunIcon size={15} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="admin-btn admin-btn-sm"
+            >
+              <ArrowLeftIcon size={14} />
+              <span>返回起始页</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Mobile sidebar backdrop */}
+        {mobileNavOpen && (
+          <div
+            className="admin-backdrop"
+            style={{ zIndex: 65 }}
+            onClick={() => setMobileNavOpen(false)}
+          />
+        )}
+
+        {/* Sidebar (228px on desktop, slide-over sheet on tablet/mobile) */}
+        <aside
+          className={`admin-sidebar ${mobileNavOpen ? 'is-open' : ''}`}
+          aria-label="管理控制台导航"
+        >
+          {mobileNavOpen && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingBottom: 12,
+                marginBottom: 8,
+                borderBottom: '1px solid var(--a-border)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <TomatoBrandMark size={18} />
+                <span className="admin-brand-name">管理控制台</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="关闭导航菜单"
+                className="admin-btn admin-btn-ghost admin-btn-icon"
+              >
+                <CloseIcon size={16} />
+              </button>
+            </div>
+          )}
+
+          <nav aria-label="主导航">
+            {ADMIN_NAV_GROUPS.map((group) => {
+              const groupItems = ADMIN_NAV_ITEMS.filter((item) => item.group === group.id);
+              return (
+                <div key={group.id}>
+                  <div className="admin-nav-group">{group.label}</div>
+                  <div className="admin-nav-list">
+                    {groupItems.map((item) => {
+                      const active = activeTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => handleSelectTab(item.id)}
+                          className="admin-nav-item"
+                        >
+                          <span className="admin-nav-item-main">
+                            <NavTabIcon tab={item.id} size={16} className="admin-nav-icon" />
+                            <span>{item.label}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </nav>
+
+          <div className="admin-sidebar-footer">
+            <div className="admin-account-card">
+              <AdminAvatar
+                email={currentUser?.email}
+                seed={currentUser?.id || 'admin'}
+                size={28}
+              />
+              <div className="admin-account-info">
+                <div className="admin-account-email" title={currentUser?.email || ''}>
+                  {currentUser?.email || '未登录'}
+                </div>
+                <div className="admin-account-role">{roleLabel} · 控制台</div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* Inset White Work Sheet */}
+        <div className="admin-sheet-wrap">
+          <main className="admin-sheet">{renderTabContent()}</main>
+        </div>
+      </div>
+
+      {/* Global Command Palette */}
+      <AdminCommandPalette
+        open={commandOpen}
+        theme={theme}
+        onClose={() => setCommandOpen(false)}
+        onNavigateTab={handleSelectTab}
+        onToggleTheme={handleToggleTheme}
+        onGoHome={() => navigate('/')}
+      />
+    </div>
+  );
 }

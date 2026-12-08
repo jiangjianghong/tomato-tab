@@ -284,10 +284,10 @@ function AppContent() {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/admin" element={
           <Suspense fallback={
-            <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 flex items-center justify-center">
-              <div className="text-center">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-4"></div>
-                <p className="text-white/80">加载管理后台...</p>
+            <div className="min-h-[100svh] bg-[#f3f5f4] text-[#131416] flex items-center justify-center">
+              <div className="flex items-center gap-3 text-sm text-[#55595a]">
+                <span className="inline-block w-4 h-4 rounded-full border-2 border-[#d4d8d7] border-t-[#186b68] animate-spin" />
+                <span>正在载入管理控制台...</span>
               </div>
             </div>
           }>
