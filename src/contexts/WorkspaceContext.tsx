@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback, useDeferredValue, useRef } from 'react';
 import { workspaceManager } from '@/lib/notionClient';
 import { getNotionOAuthToken, hasNotionAuth } from '@/lib/notionOAuthHelper';
 import { supabase } from '@/lib/supabase';
@@ -32,7 +32,7 @@ export type ViewType = 'list' | 'card';
 export type SortType = 'title' | 'category' | 'created_time' | 'last_edited';
 
 // 分类信息
-interface CategoryInfo {
+export interface CategoryInfo {
   name: string;
   count: number;
   icon: string;
@@ -64,13 +64,17 @@ interface WorkspaceContextType {
   selectedCategory: string; // 'all' 或具体分类名
   searchQuery: string;
   searchSuggestions: SearchSuggestion[];
+  onlyWithCredentials: boolean;
 
   // 派生状态
   filteredItems: WorkspaceItem[];
   categories: CategoryInfo[];
+  credentialCount: number;
 
-  // 键盘导航状态
+  // 键盘导航与行内凭据/轻提示状态
   focusedItemIndex: number;
+  expandedCredentialId: string | null;
+  copyToast: string | null;
 
   // 基础操作
   setIsWorkspaceOpen: (open: boolean) => void;
@@ -82,7 +86,7 @@ interface WorkspaceContextType {
   refreshItems: () => Promise<void>;
   getConfiguration: () => WorkspaceConfig | null;
   hasNotionOAuth: () => Promise<boolean>;
-  searchDatabases: () => Promise<Array<{ id: string; title: string; url: string }>>;
+  searchDatabases: () => Promise<Array<{ id: string; title: string; url: string; type?: 'database' | 'page' }>>;
 
   // 视图操作
   setViewType: (type: ViewType) => void;
@@ -90,12 +94,15 @@ interface WorkspaceContextType {
   // 筛选操作
   setSelectedCategory: (category: string) => void;
   setSearchQuery: (query: string) => void;
+  setOnlyWithCredentials: (value: boolean) => void;
   clearFilters: () => void;
 
-  // 键盘导航操作
+  // 键盘导航与行内凭据/提示操作
   setFocusedItemIndex: (index: number) => void;
   moveFocusUp: () => void;
   moveFocusDown: () => void;
+  toggleCredentialExpanded: (id: string | null) => void;
+  showCopyToast: (message: string) => void;
 
   // 工具方法
   openItem: (item: WorkspaceItem) => void;
@@ -127,12 +134,57 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // 筛选状态
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const [onlyWithCredentials, setOnlyWithCredentials] = useState<boolean>(false);
   const [searchSuggestions, setSearchSuggestions] = useState<SearchSuggestion[]>([]);
 
-  // 键盘导航状态
+  // 键盘导航与行内凭据/轻提示状态
   const [focusedItemIndex, setFocusedItemIndex] = useState<number>(-1);
+  const [expandedCredentialId, setExpandedCredentialId] = useState<string | null>(null);
+  const [copyToast, setCopyToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
-  // 生成分类信息
+  const showCopyToast = useCallback((message: string) => {
+    setCopyToast(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setCopyToast(null);
+      toastTimerRef.current = null;
+    }, 1800);
+  }, []);
+
+  const toggleCredentialExpanded = useCallback((id: string | null) => {
+    if (id === null) {
+      setExpandedCredentialId(null);
+      return;
+    }
+    setExpandedCredentialId(prev => (prev === id ? null : id));
+  }, []);
+
+  // 清理定时器 & 弹窗关闭时重置展开凭据态
+  useEffect(() => {
+    if (!isWorkspaceOpen) {
+      setExpandedCredentialId(null);
+    }
+  }, [isWorkspaceOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // 含凭据条目统计
+  const credentialCount = useMemo(
+    () => workspaceItems.filter(item => Boolean(item.username || item.password)).length,
+    [workspaceItems]
+  );
+
+  // 生成分类信息（icon 使用语义键）
   const categories: CategoryInfo[] = useMemo(() => {
     const categoryMap = new Map<string, number>();
 
@@ -145,33 +197,43 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       {
         name: 'all',
         count: workspaceItems.length,
-        icon: '📁'
+        icon: 'all'
       }
     ];
 
     categoryMap.forEach((count, name) => {
+      const iconKey =
+        name === '工作链接' ? 'work' :
+        name === '工具链接' ? 'tools' :
+        name === 'Default' ? 'default' :
+        'folder';
       result.push({
         name,
         count,
-        icon: name === '工作链接' ? '🏢' : name === '工具链接' ? '🛠️' : '📄'
+        icon: iconKey
       });
     });
 
     return result;
   }, [workspaceItems]);
 
-  // 过滤后的数据（移除排序）
+  // 过滤后的数据（使用 useDeferredValue 保持高速输入无卡顿）
   const filteredItems = useMemo(() => {
     let filtered = workspaceItems;
 
     // 分类过滤
     if (selectedCategory !== 'all') {
-      filtered = filtered.filter(item => item.category === selectedCategory);
+      filtered = filtered.filter(item => (item.category || 'Default') === selectedCategory);
+    }
+
+    // 仅看含登录凭据过滤
+    if (onlyWithCredentials) {
+      filtered = filtered.filter(item => Boolean(item.username || item.password));
     }
 
     // 搜索过滤
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase().trim();
+    if (deferredSearchQuery.trim()) {
+      const query = deferredSearchQuery.toLowerCase().trim();
       filtered = filtered.filter(item =>
         item.title.toLowerCase().includes(query) ||
         item.description?.toLowerCase().includes(query) ||
@@ -180,7 +242,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
 
     return filtered;
-  }, [workspaceItems, selectedCategory, searchQuery]);
+  }, [workspaceItems, selectedCategory, onlyWithCredentials, deferredSearchQuery]);
 
   // 更新搜索建议
   useEffect(() => {
@@ -281,8 +343,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       // 当用户通过 OAuth 登录后首次调用时，workspaceManager.notionClient 可能为空
       const hasOAuth = await hasNotionAuth();
       if (hasOAuth) {
-        // 临时初始化客户端用于搜索（使用空的 databaseId，因为我们只是要搜索数据库列表）
-        workspaceManager.configureWithOAuth(getNotionOAuthToken, '', undefined);
+        // 保留已配置的 databaseId，避免搜索/刷新列表时把已有数据源绑定覆盖为空
+        const existingConfig = workspaceManager.getConfig();
+        workspaceManager.configureWithOAuth(
+          getNotionOAuthToken,
+          existingConfig?.databaseId || '',
+          existingConfig?.corsProxy
+        );
       }
       return await workspaceManager.searchDatabases();
     } catch (error) {
@@ -402,8 +469,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       console.error('清除 Notion token 时出错:', error);
     }
 
-    // 清除本地配置
+    // 清除本地配置与数据源列表缓存
     workspaceManager.clearAll();
+    try {
+      sessionStorage.removeItem('workspace-notion-databases-cache');
+    } catch {
+      // 忽略存储异常
+    }
     setIsConfigured(false);
     setWorkspaceItems([]);
     setError(null);
@@ -419,7 +491,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const clearFilters = useCallback(() => {
     setSelectedCategory('all');
     setSearchQuery('');
+    setOnlyWithCredentials(false);
     setFocusedItemIndex(-1);
+    setExpandedCredentialId(null);
   }, []);
 
   // 键盘导航操作
@@ -439,23 +513,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const copyItemUrl = useCallback(async (item: WorkspaceItem) => {
     try {
       await navigator.clipboard.writeText(item.url);
-      console.log('URL 已复制到剪贴板');
+      showCopyToast(`已复制「${item.title}」链接`);
     } catch (error) {
       console.error('复制 URL 失败:', error);
     }
-  }, []);
+  }, [showCopyToast]);
 
   const copyItemCredentials = useCallback(async (item: WorkspaceItem, type: 'username' | 'password') => {
     try {
       const value = type === 'username' ? item.username : item.password;
       if (value) {
         await navigator.clipboard.writeText(value);
-        console.log(`${type === 'username' ? '账号' : '密码'} 已复制到剪贴板`);
+        showCopyToast(`已复制${type === 'username' ? '账号' : '密码'}`);
       }
     } catch (error) {
       console.error(`复制${type === 'username' ? '账号' : '密码'}失败:`, error);
     }
-  }, []);
+  }, [showCopyToast]);
 
   // 获取当前配置
   const getConfiguration = useCallback(() => workspaceManager.getConfig(), []);
@@ -476,13 +550,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     selectedCategory,
     searchQuery,
     searchSuggestions,
+    onlyWithCredentials,
 
     // 派生状态
     filteredItems,
     categories,
+    credentialCount,
 
-    // 键盘导航状态
+    // 键盘导航与行内凭据/轻提示状态
     focusedItemIndex,
+    expandedCredentialId,
+    copyToast,
 
     // 基础操作
     setIsWorkspaceOpen,
@@ -502,12 +580,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // 筛选操作
     setSelectedCategory,
     setSearchQuery,
+    setOnlyWithCredentials,
     clearFilters,
 
-    // 键盘导航操作
+    // 键盘导航与行内凭据/提示操作
     setFocusedItemIndex,
     moveFocusUp,
     moveFocusDown,
+    toggleCredentialExpanded,
+    showCopyToast,
 
     // 工具方法
     openItem,
@@ -527,11 +608,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     selectedCategory,
     searchQuery,
     searchSuggestions,
+    onlyWithCredentials,
     // 派生状态
     filteredItems,
     categories,
-    // 键盘导航状态
+    credentialCount,
+    // 键盘导航与行内凭据/提示状态
     focusedItemIndex,
+    expandedCredentialId,
+    copyToast,
     // 方法（已 useCallback 稳定化）
     syncWorkspaceData,
     configureNotion,
@@ -545,6 +630,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     clearFilters,
     moveFocusUp,
     moveFocusDown,
+    toggleCredentialExpanded,
+    showCopyToast,
     openItem,
     copyItemUrl,
     copyItemCredentials,

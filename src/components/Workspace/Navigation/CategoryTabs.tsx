@@ -1,27 +1,33 @@
-import { motion } from 'framer-motion';
+import { memo, useRef, useEffect, useState } from 'react';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
-import { useRef, useEffect, useState } from 'react';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { CategoryIcon, KeyIcon, getCategoryDisplayName } from '../WorkspaceIcons';
 
 interface CategoryTabsProps {
   className?: string;
+  variant?: 'sidebar' | 'horizontal';
+  onSelect?: () => void;
 }
 
-export default function CategoryTabs({ className = '' }: CategoryTabsProps) {
+function CategoryTabsComponent({
+  className = '',
+  variant = 'horizontal',
+  onSelect,
+}: CategoryTabsProps) {
   const {
     categories,
     selectedCategory,
     setSelectedCategory,
-    setFocusedItemIndex
+    setFocusedItemIndex,
+    onlyWithCredentials,
+    setOnlyWithCredentials,
+    credentialCount,
   } = useWorkspace();
 
-  const { isMobile } = useResponsiveLayout();
   const [activeIndex, setActiveIndex] = useState(0);
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // 更新激活索引
   useEffect(() => {
-    const index = categories.findIndex(cat => cat.name === selectedCategory);
+    const index = categories.findIndex((cat) => cat.name === selectedCategory);
     if (index >= 0) {
       setActiveIndex(index);
     }
@@ -30,127 +36,212 @@ export default function CategoryTabs({ className = '' }: CategoryTabsProps) {
   const handleCategoryClick = (categoryName: string, index: number) => {
     setSelectedCategory(categoryName);
     setActiveIndex(index);
-    setFocusedItemIndex(-1); // 重置焦点
+    setFocusedItemIndex(-1);
+    onSelect?.();
   };
 
   const handleButtonKeyDown = (e: React.KeyboardEvent, index: number) => {
-    switch (e.key) {
-      case 'Enter':
-      case ' ':
-        e.preventDefault();
-        handleCategoryClick(categories[index].name, index);
-        break;
-      case 'ArrowLeft':
-        e.preventDefault();
-        e.stopPropagation();
-        // 移动到前一个分类，第一个不循环
-        if (activeIndex > 0) {
-          const newIndex = activeIndex - 1;
-          setSelectedCategory(categories[newIndex].name);
-          setActiveIndex(newIndex);
-          setFocusedItemIndex(-1);
-          // Focus the previous button
-          setTimeout(() => {
-            buttonRefs.current[newIndex]?.focus();
-          }, 0);
-        }
-        break;
-      case 'ArrowRight':
-        e.preventDefault();
-        e.stopPropagation();
-        // 移动到下一个分类，最后一个不循环
-        if (activeIndex < categories.length - 1) {
-          const newIndex = activeIndex + 1;
-          setSelectedCategory(categories[newIndex].name);
-          setActiveIndex(newIndex);
-          setFocusedItemIndex(-1);
-          // Focus the next button
-          setTimeout(() => {
-            buttonRefs.current[newIndex]?.focus();
-          }, 0);
-        }
-        break;
-      case 'ArrowDown':
-        e.preventDefault();
-        e.stopPropagation();
-        // 下移到搜索框
-        const searchInput = document.querySelector('.search-bar input');
-        if (searchInput) {
-          (searchInput as HTMLElement).focus();
-        }
-        break;
+    const isSidebar = variant === 'sidebar';
+    const prevKey = isSidebar ? 'ArrowUp' : 'ArrowLeft';
+    const nextKey = isSidebar ? 'ArrowDown' : 'ArrowRight';
+
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleCategoryClick(categories[index].name, index);
+      return;
+    }
+
+    if (e.key === prevKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (index > 0) {
+        const nextIdx = index - 1;
+        setSelectedCategory(categories[nextIdx].name);
+        setActiveIndex(nextIdx);
+        setFocusedItemIndex(-1);
+        buttonRefs.current[nextIdx]?.focus();
+      }
+      return;
+    }
+
+    if (e.key === nextKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (index < categories.length - 1) {
+        const nextIdx = index + 1;
+        setSelectedCategory(categories[nextIdx].name);
+        setActiveIndex(nextIdx);
+        setFocusedItemIndex(-1);
+        buttonRefs.current[nextIdx]?.focus();
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowRight' && isSidebar) {
+      e.preventDefault();
+      e.stopPropagation();
+      const searchInput = document.querySelector('.search-bar input') as HTMLElement | null;
+      searchInput?.focus();
+    } else if (e.key === 'ArrowDown' && !isSidebar) {
+      e.preventDefault();
+      e.stopPropagation();
+      const searchInput = document.querySelector('.search-bar input') as HTMLElement | null;
+      searchInput?.focus();
     }
   };
 
-  return (
-    <div className={`category-tabs ${className}`}>
-      <div
-        className={`
-          ${isMobile
-            ? 'flex overflow-x-auto gap-1.5 px-3 py-2 scrollbar-hide'
-            : 'flex flex-wrap gap-2 p-4'
-          }
-          bg-transparent border-b border-white/30 dark:border-white/10 select-none
-        `}
-        style={{ userSelect: 'none' }}
-      >
-        {categories.map((category, index) => {
-          const isActive = activeIndex === index;
-          const displayName = category.name === 'all' ? '全部' : category.name;
+  if (variant === 'sidebar') {
+    return (
+      <nav className={`category-tabs select-none ${className}`} aria-label="分类导航">
+        <div className="px-2.5 mb-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 tracking-wide">
+          分类目录
+        </div>
+        <div className="space-y-0.5">
+          {categories.map((category, index) => {
+            const isActive = activeIndex === index;
+            const displayName = getCategoryDisplayName(category.name);
 
-          return (
-            <motion.button
-              key={category.name}
-              ref={el => buttonRefs.current[index] = el}
-              onClick={() => handleCategoryClick(category.name, index)}
-              onKeyDown={(e) => handleButtonKeyDown(e, index)}
-              className={`category-tab-button relative flex items-center gap-1.5 ${isMobile ? 'px-2.5 py-1.5 flex-shrink-0' : 'px-3 py-2'} rounded-xl font-medium transition-all duration-200 focus:outline-none overflow-hidden
-                ${isActive ? 'ring-2 ring-blue-300 ring-offset-1' : ''}
-              `}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              tabIndex={0}
-            >
-              {/* 滑动背景 - 仅在选中时显示 */}
-              {isActive && (
-                <motion.div
-                  className="absolute inset-0 bg-gradient-to-r from-blue-500 to-blue-600 rounded-xl"
-                  layoutId="activeTab"
-                  initial={false}
-                  transition={{
-                    type: "spring",
-                    stiffness: 150,
-                    damping: 25,
-                    mass: 1
-                  }}
-                />
-              )}
-
-              {/* 内容层 - 始终在最上层 */}
-              <div className={`relative z-10 flex items-center gap-1.5 ${isActive ? 'text-white' : 'text-slate-700 dark:text-slate-200'}`}>
-                <span className={isMobile ? 'text-sm' : 'text-base'}>{category.icon}</span>
-                <span className={`${isMobile ? 'text-xs' : 'text-sm'} font-medium whitespace-nowrap`}>{displayName}</span>
+            return (
+              <button
+                key={category.name}
+                type="button"
+                ref={(el) => {
+                  buttonRefs.current[index] = el;
+                }}
+                onClick={() => handleCategoryClick(category.name, index)}
+                onKeyDown={(e) => handleButtonKeyDown(e, index)}
+                className={`category-tab-button relative w-full h-9 pl-3.5 pr-2.5 rounded-xl flex items-center justify-between gap-2 text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
+                  isActive
+                    ? 'bg-white/80 dark:bg-white/[0.11] text-slate-900 dark:text-white font-medium border border-slate-900/[0.06] dark:border-white/[0.10] shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white border border-transparent'
+                }`}
+                tabIndex={0}
+              >
+                {isActive && <span className="ws-nav-indicator" />}
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <CategoryIcon
+                    name={category.name}
+                    className={`w-4 h-4 flex-shrink-0 ${
+                      isActive
+                        ? 'text-blue-600 dark:text-blue-400'
+                        : 'text-slate-400 dark:text-slate-400'
+                    }`}
+                  />
+                  <span className="truncate">{displayName}</span>
+                </span>
                 <span
-                  className={`
-                    inline-flex items-center justify-center ${isMobile ? 'min-w-[16px] h-4 px-1 text-[10px]' : 'min-w-[20px] h-5 px-1.5 text-xs'} font-bold rounded-full
-                    ${isActive
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-900/5 dark:bg-white/10 text-slate-700 dark:text-slate-200'
-                    }
-                  `}
+                  className={`text-[11px] tabular-nums px-1.5 py-0.5 rounded-md flex-shrink-0 ${
+                    isActive
+                      ? 'bg-blue-500/12 text-blue-700 dark:bg-blue-400/18 dark:text-blue-300 font-medium'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }`}
                 >
                   {category.count}
                 </span>
-              </div>
+              </button>
+            );
+          })}
+        </div>
 
-              {/* 非激活状态的背景 */}
-              {!isActive && (
-                <div className="absolute inset-0 acrylic-btn rounded-xl" />
-              )}
-            </motion.button>
+        {/* 快捷筛选：仅看含登录凭据 */}
+        {credentialCount > 0 && (
+          <div className="mt-4 pt-3.5 border-t border-slate-900/[0.06] dark:border-white/[0.07]">
+            <div className="px-2.5 mb-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 tracking-wide">
+              快捷筛选
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyWithCredentials(!onlyWithCredentials);
+                setFocusedItemIndex(-1);
+                onSelect?.();
+              }}
+              aria-pressed={onlyWithCredentials}
+              className={`relative w-full h-9 pl-3.5 pr-2.5 rounded-xl flex items-center justify-between gap-2 text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
+                onlyWithCredentials
+                  ? 'bg-emerald-500/12 dark:bg-emerald-400/15 text-emerald-800 dark:text-emerald-200 font-medium border border-emerald-500/25 dark:border-emerald-400/25'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-white/[0.06] border border-transparent'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <KeyIcon
+                  className={`w-4 h-4 flex-shrink-0 ${
+                    onlyWithCredentials
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-slate-400 dark:text-slate-400'
+                  }`}
+                />
+                <span className="truncate">含登录凭据</span>
+              </span>
+              <span
+                className={`text-[11px] tabular-nums px-1.5 py-0.5 rounded-md flex-shrink-0 ${
+                  onlyWithCredentials
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-medium'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                {credentialCount}
+              </span>
+            </button>
+          </div>
+        )}
+      </nav>
+    );
+  }
+
+  return (
+    <nav className={`category-tabs select-none ${className}`} aria-label="分类导航">
+      <div className="flex items-center overflow-x-auto gap-1.5 px-3 py-2 scrollbar-hide">
+        {categories.map((category, index) => {
+          const isActive = activeIndex === index;
+          const displayName = getCategoryDisplayName(category.name);
+
+          return (
+            <button
+              key={category.name}
+              type="button"
+              ref={(el) => {
+                buttonRefs.current[index] = el;
+              }}
+              onClick={() => handleCategoryClick(category.name, index)}
+              onKeyDown={(e) => handleButtonKeyDown(e, index)}
+              className={`category-tab-button flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium flex-shrink-0 transition-colors focus:outline-none ${
+                isActive
+                  ? 'bg-white/85 dark:bg-white/[0.14] text-blue-700 dark:text-blue-300 border border-blue-500/30 shadow-xs'
+                  : 'acrylic-btn text-slate-600 dark:text-slate-300'
+              }`}
+              tabIndex={0}
+            >
+              <CategoryIcon name={category.name} className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="whitespace-nowrap">{displayName}</span>
+              <span className="text-[11px] opacity-70 tabular-nums">{category.count}</span>
+            </button>
           );
         })}
+
+        {credentialCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setOnlyWithCredentials(!onlyWithCredentials);
+              setFocusedItemIndex(-1);
+            }}
+            aria-pressed={onlyWithCredentials}
+            className={`flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-medium flex-shrink-0 transition-colors ${
+              onlyWithCredentials
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                : 'acrylic-btn text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <KeyIcon className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="whitespace-nowrap">凭据</span>
+            <span className="text-[11px] opacity-70 tabular-nums">{credentialCount}</span>
+          </button>
+        )}
       </div>
-    </div>
+    </nav>
   );
 }
+
+const CategoryTabs = memo(CategoryTabsComponent);
+export default CategoryTabs;

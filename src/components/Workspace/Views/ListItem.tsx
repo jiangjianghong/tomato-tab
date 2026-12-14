@@ -1,79 +1,89 @@
-import { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
-import { useWorkspace } from '@/contexts/WorkspaceContext';
-
-interface WorkspaceItem {
-  id: string;
-  title: string;
-  url: string;
-  description?: string;
-  icon?: string;
-  category: string;
-  isActive: boolean;
-  lastSync: string;
-  notionId: string;
-  username?: string;
-  password?: string;
-}
+import { memo, useState, useEffect, useRef } from 'react';
+import { useWorkspace, WorkspaceItem } from '@/contexts/WorkspaceContext';
+import { WorkspaceFavicon, extractHostname } from '../WorkspaceFavicon';
+import {
+  CategoryIcon,
+  getCategoryDisplayName,
+  highlightMatch,
+  KeyIcon,
+  CopyIcon,
+  CheckIcon,
+  ExternalLinkIcon,
+  UserIcon,
+  EyeIcon,
+  EyeOffIcon,
+} from '../WorkspaceIcons';
 
 interface ListItemProps {
   item: WorkspaceItem;
   index: number;
   isFocused: boolean;
+  isCredExpanded: boolean;
   searchQuery?: string;
 }
 
-export default function ListItem({ item, index, isFocused, searchQuery = '' }: ListItemProps) {
-  const { openItem, copyItemUrl, copyItemCredentials, setFocusedItemIndex } = useWorkspace();
-  const [showCredentials, setShowCredentials] = useState(false);
-  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+function getCategoryPillClass(category: string): string {
+  if (category === '工作链接') {
+    return 'bg-blue-500/10 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300 border-blue-500/15 dark:border-blue-400/20';
+  }
+  if (category === '工具链接') {
+    return 'bg-amber-500/10 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300 border-amber-500/15 dark:border-amber-400/20';
+  }
+  return 'bg-slate-500/10 text-slate-600 dark:bg-white/[0.08] dark:text-slate-300 border-slate-900/[0.06] dark:border-white/[0.1]';
+}
+
+function ListItemComponent({
+  item,
+  index,
+  isFocused,
+  isCredExpanded,
+  searchQuery = '',
+}: ListItemProps) {
+  const {
+    openItem,
+    copyItemUrl,
+    copyItemCredentials,
+    setFocusedItemIndex,
+    toggleCredentialExpanded,
+  } = useWorkspace();
+
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedField, setCopiedField] = useState<'username' | 'password' | null>(null);
+  const [showPlainPassword, setShowPlainPassword] = useState(false);
   const itemRef = useRef<HTMLDivElement>(null);
 
-  // 焦点时滚动到视图
   useEffect(() => {
     if (isFocused && itemRef.current) {
       itemRef.current.scrollIntoView({
         behavior: 'smooth',
-        block: 'nearest'
+        block: 'nearest',
       });
     }
   }, [isFocused]);
 
-  // 生成简单图标颜色
-  const getIconColor = () => {
-    const colors = [
-      'bg-blue-500', 'bg-green-500', 'bg-purple-500', 'bg-red-500',
-      'bg-yellow-500', 'bg-indigo-500', 'bg-pink-500', 'bg-teal-500'
-    ];
-    return colors[item.title.charCodeAt(0) % colors.length];
+  useEffect(() => {
+    if (!isCredExpanded) {
+      setShowPlainPassword(false);
+    }
+  }, [isCredExpanded]);
+
+  const hasCredentials = Boolean(item.username || item.password);
+  const hostname = extractHostname(item.url);
+
+  const handleCopyUrl = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    await copyItemUrl(item);
+    setCopiedUrl(true);
+    window.setTimeout(() => setCopiedUrl(false), 1400);
   };
 
-  // 高亮搜索文本
-  const highlightText = (text: string, query: string) => {
-    if (!query.trim()) return text;
-
-    const regex = new RegExp(`(${query})`, 'gi');
-    const parts = text.split(regex);
-
-    return parts.map((part, i) =>
-      regex.test(part) ? (
-        <mark key={i} className="bg-yellow-200 dark:bg-yellow-700 text-yellow-900 dark:text-yellow-100 px-0.5 rounded">
-          {part}
-        </mark>
-      ) : part
-    );
+  const handleCopyCred = async (e: React.MouseEvent, type: 'username' | 'password') => {
+    e.stopPropagation();
+    await copyItemCredentials(item, type);
+    setCopiedField(type);
+    window.setTimeout(() => setCopiedField(null), 1400);
   };
 
-  // 检查是否有登录信息
-  const hasCredentials = item.username || item.password;
-
-  // 处理点击
-  const handleClick = () => {
-    setFocusedItemIndex(index);
-    openItem(item);
-  };
-
-  // 处理键盘事件
   const handleKeyDown = (e: React.KeyboardEvent) => {
     switch (e.key) {
       case 'Enter':
@@ -84,229 +94,209 @@ export default function ListItem({ item, index, isFocused, searchQuery = '' }: L
       case 'C':
         if (!e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          handleCopyUrl();
+          copyItemUrl(item);
+          setCopiedUrl(true);
+          window.setTimeout(() => setCopiedUrl(false), 1400);
         }
         break;
       case 'd':
       case 'D':
-        e.preventDefault();
-        setShowCredentials(!showCredentials);
-        break;
       case ' ':
-        e.preventDefault();
-        setShowCredentials(!showCredentials);
+        if (hasCredentials) {
+          e.preventDefault();
+          toggleCredentialExpanded(item.id);
+        }
         break;
     }
   };
 
-  // 复制操作
-  const handleCopyUrl = async () => {
-    await copyItemUrl(item);
-    showCopyFeedback('链接已复制');
-  };
-
-  const handleCopyCredentials = async (type: 'username' | 'password') => {
-    await copyItemCredentials(item, type);
-    showCopyFeedback(`${type === 'username' ? '账号' : '密码'}已复制`);
-  };
-
-  const showCopyFeedback = (message: string) => {
-    setCopyFeedback(message);
-    setTimeout(() => setCopyFeedback(null), 2000);
-  };
-
   return (
-    <motion.div
+    <div
       ref={itemRef}
-      className={`
-        relative group cursor-pointer select-none
-        acrylic-subpanel rounded-xl p-4
-        transition-all duration-200 hover:bg-white/75 dark:hover:bg-white/10
-      `}
-      style={{ userSelect: 'none' }}
-      onClick={handleClick}
+      onClick={() => {
+        setFocusedItemIndex(index);
+        openItem(item);
+      }}
       onKeyDown={handleKeyDown}
       tabIndex={0}
-      initial={{ opacity: 0, y: 20 }}
-      animate={{
-        opacity: 1,
-        y: 0,
-        transition: {
-          duration: 0.3,
-          delay: index * 0.05,
-          ease: [0.4, 0, 0.2, 1]
-        }
-      }}
+      className={`ws-row-perf group relative rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors duration-150 focus:outline-none border ${
+        isFocused
+          ? 'bg-white/90 dark:bg-white/[0.12] border-blue-500/60 dark:border-blue-400/60 ring-2 ring-blue-500/25'
+          : 'ws-item-surface'
+      }`}
     >
-      {/* 主要内容区域 */}
-      <div className="flex items-start space-x-4">
-        {/* 图标 */}
-        <div className="flex-shrink-0">
-          <div
-            className={`w-12 h-12 rounded-xl ${getIconColor()} flex items-center justify-center shadow-lg transform transition-transform group-hover:scale-105`}
-          >
-            <span className="text-white font-bold text-lg">
-              {item.title.charAt(0).toUpperCase()}
-            </span>
+      {/* 主内容行 */}
+      <div className="flex items-center gap-3 min-w-0">
+        {/* 1. 站点图标 */}
+        <WorkspaceFavicon url={item.url} title={item.title} size="md" />
+
+        {/* 2. 主信息列 */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <h3 className="text-[13.5px] font-medium text-slate-900 dark:text-slate-100 truncate">
+              {highlightMatch(item.title, searchQuery)}
+            </h3>
+            {hostname && (
+              <span className="hidden sm:inline text-[11.5px] font-mono text-slate-400 dark:text-slate-500 truncate flex-shrink-0 max-w-[240px]">
+                {highlightMatch(hostname, searchQuery)}
+              </span>
+            )}
           </div>
+
+          {item.description ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5 leading-snug">
+              {highlightMatch(item.description, searchQuery)}
+            </p>
+          ) : (
+            hostname && (
+              <p className="sm:hidden text-[11px] font-mono text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                {highlightMatch(hostname, searchQuery)}
+              </p>
+            )
+          )}
         </div>
 
-        {/* 内容区域 */}
-        <div className="flex-1 min-w-0">
-          {/* 标题和分类 */}
-          <div className="flex items-start justify-between mb-2">
-            <div className="flex-1 min-w-0">
-              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
-                {highlightText(item.title, searchQuery)}
-              </h3>
-              <div className="flex items-center space-x-2 mt-1">
-                <span className={`
-                  inline-flex items-center px-2 py-1 rounded-full text-xs font-medium
-                  ${item.category === '工作链接'
-                    ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                    : 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
-                  }
-                `}>
-                  {item.category === '工作链接' ? '🏢' : '🛠️'} {item.category}
-                </span>
-                {hasCredentials && (
-                  <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-500/15 text-green-700 dark:text-green-300">
-                    🔐 有登录信息
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* 操作按钮 */}
-            <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleCopyUrl();
-                }}
-                className="p-1.5 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg transition-colors"
-                title="复制链接 (C)"
-              >
-                <i className="fa-solid fa-copy text-xs"></i>
-              </button>
-
-              {hasCredentials && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowCredentials(!showCredentials);
-                  }}
-                  className="p-1.5 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg transition-colors"
-                  title="显示登录信息 (D)"
-                >
-                  <i className={`fa-solid ${showCredentials ? 'fa-eye-slash' : 'fa-eye'} text-xs`}></i>
-                </button>
-              )}
-
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openItem(item);
-                }}
-                className="p-1.5 text-blue-500 hover:text-blue-600 rounded-lg transition-colors"
-                title="打开链接 (Enter)"
-              >
-                <i className="fa-solid fa-external-link-alt text-xs"></i>
-              </button>
-            </div>
-          </div>
-
-          {/* URL */}
-          <div className="mb-2">
-            <a
-              href={item.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline truncate block select-text"
-              style={{ userSelect: 'text' }}
+        {/* 3. 元信息列：分类标签 + 凭据胶囊 */}
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {hasCredentials && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleCredentialExpanded(item.id);
+              }}
+              className={`h-6 px-2 rounded-md border text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                isCredExpanded
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/15 hover:bg-emerald-500/18'
+              }`}
+              title="展开/收起登录凭据 (D)"
             >
-              {highlightText(item.url, searchQuery)}
-            </a>
-          </div>
-
-          {/* 描述 */}
-          {item.description && (
-            <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
-              {highlightText(item.description, searchQuery)}
-            </p>
+              <KeyIcon className="w-3 h-3" />
+              <span className="hidden md:inline">凭据</span>
+            </button>
           )}
 
-          {/* 登录信息（展开时显示） */}
-          {showCredentials && hasCredentials && (
-            <motion.div
-              className="mt-3 p-3 acrylic-subpanel rounded-lg"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.2 }}
-            >
-              <div className="space-y-2">
-                {item.username && (
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                      <i className="fa-solid fa-user text-blue-600 dark:text-blue-400 text-sm"></i>
-                      <span className="text-sm font-medium text-slate-700 dark:text-slate-200">账号:</span>
-                      <code className="text-sm text-slate-900 dark:text-slate-100 acrylic-input px-2 py-1 rounded select-text" style={{ userSelect: 'text' }}>
-                        {item.username}
-                      </code>
-                    </div>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleCopyCredentials('username');
-                      }}
-                      className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 acrylic-btn rounded transition-colors"
-                      title="复制账号"
-                    >
-                      <i className="fa-solid fa-copy text-xs"></i>
-                    </button>
-                  </div>
-                )}
+          <span
+            className={`h-6 px-2 rounded-md border text-[11px] font-medium inline-flex items-center gap-1 ${getCategoryPillClass(
+              item.category
+            )}`}
+          >
+            <CategoryIcon name={item.category} className="w-3 h-3 flex-shrink-0" />
+            <span className="hidden sm:inline">{getCategoryDisplayName(item.category)}</span>
+          </span>
+        </div>
 
-                {item.password && (
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                      <i className="fa-solid fa-key text-amber-600 dark:text-amber-400 text-sm"></i>
-                      <span className="text-sm font-medium text-slate-700 dark:text-slate-200">密码:</span>
-                      <code className="text-sm text-slate-900 dark:text-slate-100 acrylic-input px-2 py-1 rounded select-text" style={{ userSelect: 'text' }}>
-                        {'●'.repeat(Math.min(item.password.length, 12))}
-                      </code>
-                    </div>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleCopyCredentials('password');
-                      }}
-                      className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 acrylic-btn rounded transition-colors"
-                      title="复制密码"
-                    >
-                      <i className="fa-solid fa-copy text-xs"></i>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          )}
+        {/* 4. 快捷操作列 */}
+        <div className="flex items-center gap-1 flex-shrink-0 opacity-65 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+          <button
+            type="button"
+            onClick={handleCopyUrl}
+            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+              copiedUrl
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.09]'
+            }`}
+            title="复制链接 (C)"
+            aria-label="复制链接"
+          >
+            {copiedUrl ? <CheckIcon className="w-3.5 h-3.5" /> : <CopyIcon className="w-3.5 h-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openItem(item);
+            }}
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-500/10 transition-colors"
+            title="在新标签页打开 (Enter)"
+            aria-label="打开链接"
+          >
+            <ExternalLinkIcon className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 
-      {/* 复制反馈 */}
-      {copyFeedback && (
-        <motion.div
-          className="absolute top-2 right-2 bg-green-500 text-white text-xs px-2 py-1 rounded-lg shadow-lg"
-          initial={{ opacity: 0, scale: 0.8, y: -10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.8, y: -10 }}
+      {/* 行内凭据抽屉 */}
+      {isCredExpanded && hasCredentials && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="mt-2.5 pt-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.08] flex flex-wrap items-center gap-2.5 pl-12"
         >
-          {copyFeedback}
-        </motion.div>
+          {item.username && (
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.06] border border-slate-900/[0.06] dark:border-white/[0.08] max-w-full">
+              <UserIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 flex-shrink-0">账号</span>
+              <code className="text-xs font-mono text-slate-800 dark:text-slate-100 select-text truncate max-w-[200px]">
+                {item.username}
+              </code>
+              <button
+                type="button"
+                onClick={(e) => handleCopyCred(e, 'username')}
+                className={`p-1 rounded transition-colors ${
+                  copiedField === 'username'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-slate-400 hover:text-slate-800 dark:hover:text-white'
+                }`}
+                title="复制账号"
+              >
+                {copiedField === 'username' ? (
+                  <CheckIcon className="w-3.5 h-3.5" />
+                ) : (
+                  <CopyIcon className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          )}
+
+          {item.password && (
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.06] border border-slate-900/[0.06] dark:border-white/[0.08] max-w-full">
+              <KeyIcon className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 flex-shrink-0">密码</span>
+              <code className="text-xs font-mono text-slate-800 dark:text-slate-100 select-text truncate max-w-[180px]">
+                {showPlainPassword
+                  ? item.password
+                  : '•'.repeat(Math.min(item.password.length, 10))}
+              </code>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowPlainPassword((prev) => !prev);
+                }}
+                className="p-1 rounded text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors"
+                title={showPlainPassword ? '隐藏密码' : '显示密码'}
+              >
+                {showPlainPassword ? (
+                  <EyeOffIcon className="w-3.5 h-3.5" />
+                ) : (
+                  <EyeIcon className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => handleCopyCred(e, 'password')}
+                className={`p-1 rounded transition-colors ${
+                  copiedField === 'password'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-slate-400 hover:text-slate-800 dark:hover:text-white'
+                }`}
+                title="复制密码"
+              >
+                {copiedField === 'password' ? (
+                  <CheckIcon className="w-3.5 h-3.5" />
+                ) : (
+                  <CopyIcon className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          )}
+        </div>
       )}
-    </motion.div>
+    </div>
   );
 }
+
+const ListItem = memo(ListItemComponent);
+export default ListItem;

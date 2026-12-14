@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useKeyboardNavigation } from './hooks/useKeyboardNavigation';
+import './workspace.css';
 
 // 导航组件
 import CategoryTabs from './Navigation/CategoryTabs';
@@ -13,8 +14,17 @@ import ViewSwitcher from './Navigation/ViewSwitcher';
 import ListView from './Views/ListView';
 import CardView from './Views/CardView';
 
-// 其他组件
+// 设置与图标
 import WorkspaceSettings from './WorkspaceSettings';
+import {
+  WorkspaceLogoIcon,
+  RefreshIcon,
+  SlidersIcon,
+  CloseIcon,
+  CheckIcon,
+  AlertCircleIcon,
+  getCategoryDisplayName,
+} from './WorkspaceIcons';
 
 interface WorkspaceModalProps {
   isOpen: boolean;
@@ -31,7 +41,8 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
     viewType,
     selectedCategory,
     filteredItems,
-    refreshItems
+    refreshItems,
+    copyToast,
   } = useWorkspace();
 
   const { isMobile } = useResponsiveLayout();
@@ -40,302 +51,345 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
   // 键盘导航
   useKeyboardNavigation({
     isEnabled: isOpen && !showSettings,
-    onEscape: onClose
+    onEscape: onClose,
   });
 
   // 如果未配置，默认显示设置
   useEffect(() => {
     if (isOpen && !isConfigured) {
       setShowSettings(true);
+    } else if (!isOpen) {
+      setShowSettings(false);
     }
   }, [isOpen, isConfigured]);
 
   // 格式化同步时间
   const formatSyncTime = (isoString: string | null) => {
-    if (!isoString) return '从未同步';
+    if (!isoString) return '未同步';
     const date = new Date(isoString);
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
     const diffMins = Math.floor(diffMs / (1000 * 60));
 
     if (diffMins < 1) return '刚刚同步';
-    if (diffMins < 60) return `${diffMins}分钟前`;
-    if (diffMins < 1440) return `${Math.floor(diffMins / 60)}小时前`;
+    if (diffMins < 60) return `${diffMins} 分钟前`;
+    if (diffMins < 1440) return `${Math.floor(diffMins / 60)} 小时前`;
     return date.toLocaleDateString();
   };
 
-  const containerClasses = isMobile
-    ? 'fixed inset-0'
-    : 'w-full max-w-7xl max-h-[90vh]';
-
   return (
-    <AnimatePresence mode="wait">
+    <AnimatePresence>
       {isOpen && (
         <>
-          {/* 背景遮罩 */}
+          {/* 背景遮罩 - z-[10000] 高于 AnimatedCat(1000) 及首页设置按钮(9999) */}
           <motion.div
-            className="fixed inset-0 acrylic-backdrop z-40"
+            className="fixed inset-0 acrylic-backdrop z-[10000]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeOut' }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
             onClick={onClose}
           />
 
           {/* 工作空间容器 */}
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none select-none">
+          <div className={`fixed inset-0 z-[10010] flex items-center justify-center pointer-events-none select-none ${isMobile ? 'p-0' : 'p-4 sm:p-6'}`}>
             <motion.div
               data-workspace-modal
               data-acrylic-specular=""
-              className={`${containerClasses} acrylic-surface ${isMobile ? 'rounded-none' : 'rounded-2xl'} select-none`}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                height: isMobile ? '100vh' : '90vh',
-                maxHeight: isMobile ? '100vh' : '90vh',
-                pointerEvents: 'auto',
-                position: 'relative'
-              }}
-              initial={{ scale: 0.8, opacity: 0, y: 40 }}
+              className={`acrylic-surface pointer-events-auto relative flex overflow-hidden select-none ${
+                isMobile
+                  ? 'w-full h-full flex-col rounded-none'
+                  : 'w-full max-w-[1220px] h-[86vh] max-h-[860px] flex-row rounded-2xl'
+              }`}
+              initial={{ scale: 0.96, opacity: 0, y: 10 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.8, opacity: 0, y: 40 }}
-              transition={{
-                type: 'spring',
-                damping: 25,
-                stiffness: 300,
-                duration: 0.5,
-              }}
+              exit={{ scale: 0.96, opacity: 0, y: 10 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             >
-              {/* 头部区域 */}
-              <div className={`flex-shrink-0 bg-white/30 dark:bg-white/[0.03] border-b border-white/40 dark:border-white/10 ${isMobile ? 'rounded-none pt-[max(0.5rem,env(safe-area-inset-top))]' : 'rounded-t-2xl'} overflow-visible`} style={{ position: 'relative', zIndex: 100 }}>
-                {/* 标题栏 */}
-                <div className={`flex items-center justify-between ${isMobile ? 'px-3 py-2' : 'px-6 py-4'}`}>
-                  <div className={`flex items-center ${isMobile ? 'space-x-2' : 'space-x-3'}`}>
-                    <div className={`${isMobile ? 'w-8 h-8' : 'w-10 h-10'} bg-blue-500/15 dark:bg-blue-400/20 border border-blue-400/30 rounded-xl flex items-center justify-center shadow-sm`}>
-                      <i className={`fa-solid fa-briefcase text-blue-600 dark:text-blue-400 ${isMobile ? 'text-sm' : 'text-lg'}`}></i>
+              {/* ======================== 桌面端：左侧导航轨 ======================== */}
+              {!isMobile && (
+                <aside className="w-[228px] flex-shrink-0 flex flex-col border-r border-slate-900/[0.07] dark:border-white/[0.08] bg-white/35 dark:bg-white/[0.02]">
+                  {/* 品牌与状态 */}
+                  <div className="h-[60px] px-4 flex items-center gap-3 border-b border-slate-900/[0.06] dark:border-white/[0.07] flex-shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-blue-500/12 dark:bg-blue-400/15 border border-blue-500/20 dark:border-blue-400/25 flex items-center justify-center text-blue-600 dark:text-blue-400 flex-shrink-0">
+                      <WorkspaceLogoIcon className="w-4 h-4" />
                     </div>
-                    <div>
-                      <h1 className={`${isMobile ? 'text-base' : 'text-xl'} font-bold text-slate-900 dark:text-slate-100`}>工作空间</h1>
-                      {!isMobile && (
-                        <p className="text-sm text-slate-600 dark:text-slate-300">
-                          {isConfigured ? (
-                            <>
-                              {workspaceItems.length} 个项目 • {formatSyncTime(lastSync)}
-                            </>
-                          ) : (
-                            '请先配置 Notion 数据库连接'
-                          )}
-                        </p>
-                      )}
+                    <div className="min-w-0 flex-1">
+                      <h1 className="text-[15px] font-semibold text-slate-900 dark:text-slate-100 leading-tight truncate">
+                        工作空间
+                      </h1>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate tabular-nums">
+                        {isConfigured
+                          ? `${workspaceItems.length} 项 · ${formatSyncTime(lastSync)}`
+                          : '未连接数据源'}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-2">
-                    {isConfigured && (
-                      <>
-                        {/* 刷新按钮 */}
-                        <motion.button
-                          onClick={refreshItems}
-                          disabled={isLoading}
-                          className="p-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white acrylic-btn rounded-xl disabled:opacity-50"
-                          title="刷新数据"
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
-                        >
-                          <i className={`fa-solid fa-refresh text-sm ${isLoading ? 'animate-spin' : ''}`}></i>
-                        </motion.button>
-
-                        {/* 设置按钮 */}
-                        <motion.button
-                          onClick={() => setShowSettings(true)}
-                          className="p-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white acrylic-btn rounded-xl"
-                          title="设置"
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
-                        >
-                          <i className="fa-solid fa-cog text-sm"></i>
-                        </motion.button>
-                      </>
-                    )}
-
-                    {/* 关闭按钮 */}
-                    <motion.button
-                      onClick={onClose}
-                      className="p-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white acrylic-btn rounded-xl"
-                      title="关闭 (Esc)"
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                    >
-                      <i className="fa-solid fa-times text-sm"></i>
-                    </motion.button>
-                  </div>
-                </div>
-
-                {/* 导航栏 */}
-                {isConfigured && !showSettings && (
-                  <div className="border-t border-white/30 dark:border-white/10 overflow-visible" style={{ position: 'relative', zIndex: 50 }}>
-                    {/* 分类标签 */}
-                    <CategoryTabs />
-
-                    {/* 搜索和视图控制 */}
-                    <div className={`${isMobile ? 'px-3 py-2' : 'px-6 py-4'} bg-white/20 dark:bg-white/[0.02] border-t border-white/30 dark:border-white/10 overflow-visible`} style={{ position: 'relative' }}>
-                      <div className={`flex ${isMobile ? 'flex-col space-y-3' : 'items-center justify-between'}`}>
-                        {/* 搜索栏 */}
-                        <div className={isMobile ? 'w-full' : 'flex-1 max-w-md'}>
-                          <SearchBar placeholder="搜索工作空间..." />
-                        </div>
-
-                        {/* 视图切换器 */}
-                        <div className={isMobile ? 'w-full' : 'flex-shrink-0'}>
-                          <ViewSwitcher />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 主内容区域 - 确保有固定高度用于滚动 */}
-              <div style={{
-                flex: '1 1 0',
-                minHeight: '0',
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden',
-                borderBottomLeftRadius: '1rem',
-                borderBottomRightRadius: '1rem'
-              }}>
-                <AnimatePresence mode="wait">
-                  {showSettings ? (
-                    /* 设置页面 */
-                    <motion.div
-                      key="settings"
-                      initial={{ opacity: 0, x: 20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -20 }}
-                      transition={{ duration: 0.3 }}
-                      style={{ flex: '1 1 0', overflow: 'hidden' }}
-                    >
-                      <WorkspaceSettings
-                        onClose={() => setShowSettings(false)}
-                        onConfigured={() => {
-                          setShowSettings(false);
-                          refreshItems();
+                  {/* 中部可滚动分类导航 */}
+                  <div className="flex-1 min-h-0 overflow-y-auto ws-scroll py-3 px-2.5">
+                    {isConfigured ? (
+                      <CategoryTabs
+                        variant="sidebar"
+                        onSelect={() => {
+                          if (showSettings) setShowSettings(false);
                         }}
                       />
-                    </motion.div>
-                  ) : isConfigured ? (
-                    /* 主工作空间视图 */
-                    <motion.div
-                      key="workspace"
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -20 }}
-                      transition={{ duration: 0.3 }}
-                      style={{
-                        flex: '1 1 0',
-                        minHeight: '0',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        overflow: 'hidden'
-                      }}
-                    >
-                      {/* 错误提示 */}
-                      {error && (
-                        <div className="flex-shrink-0 mx-6 mt-4 mb-2 p-4 acrylic-subpanel bg-red-500/10 border-red-400/40 rounded-xl">
-                          <div className="flex items-center space-x-3">
-                            <i className="fa-solid fa-exclamation-triangle text-red-500 dark:text-red-400"></i>
-                            <div>
-                              <h3 className="text-sm font-medium text-red-700 dark:text-red-300">同步失败</h3>
-                              <p className="text-sm text-red-600 dark:text-red-400 mt-1">{error}</p>
-                            </div>
-                          </div>
-                        </div>
-                      )}
+                    ) : (
+                      <div className="px-3 py-4 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        连接 Notion 数据库后，将自动按分类汇总工作与常用链接。
+                      </div>
+                    )}
+                  </div>
 
-                      {/* 内容视图 - 这里是滚动的关键 */}
-                      <div style={{
-                        flex: '1 1 0',
-                        minHeight: '0',
-                        overflow: 'hidden'
-                      }}>
-                        <AnimatePresence mode="wait">
-                          {viewType === 'list' ? (
-                            <motion.div
-                              key="list-view"
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              exit={{ opacity: 0 }}
-                              transition={{ duration: 0.2 }}
-                              style={{ height: '100%' }}
-                            >
-                              <ListView />
-                            </motion.div>
-                          ) : (
-                            <motion.div
-                              key="card-view"
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              exit={{ opacity: 0 }}
-                              transition={{ duration: 0.2 }}
-                              style={{ height: '100%' }}
-                            >
-                              <CardView />
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    </motion.div>
-                  ) : (
-                    /* 未配置状态 */
-                    <motion.div
-                      key="unconfigured"
-                      initial={{ opacity: 0, scale: 0.9 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.9 }}
-                      transition={{ duration: 0.3 }}
-                      className="h-full flex flex-col items-center justify-center p-8"
-                    >
-                      <div className="w-20 h-20 bg-gradient-to-br from-blue-500/15 to-purple-500/15 border border-blue-400/25 rounded-2xl flex items-center justify-center mb-6">
-                        <i className="fa-brands fa-notion text-3xl text-blue-600 dark:text-blue-400"></i>
-                      </div>
-                      <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">欢迎使用工作空间</h2>
-                      <p className="text-slate-600 dark:text-slate-300 text-center mb-8 max-w-md">
-                        连接您的 Notion 数据库，让工作链接触手可及。支持智能搜索、分类管理和键盘快捷操作。
-                      </p>
-                      <motion.button
-                        onClick={() => setShowSettings(true)}
-                        className="px-8 py-3 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-xl hover:from-blue-600 hover:to-purple-700 transition-all font-medium shadow-lg shadow-blue-500/25"
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
+                  {/* 底部固定工具坞 */}
+                  <div className="p-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.07] flex-shrink-0 space-y-1">
+                    {isConfigured && (
+                      <button
+                        type="button"
+                        onClick={refreshItems}
+                        disabled={isLoading}
+                        className="w-full h-8 px-2.5 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white/65 dark:hover:bg-white/[0.07] transition-colors disabled:opacity-50"
+                        title="同步 Notion 数据"
                       >
-                        开始配置
-                      </motion.button>
+                        <span className="flex items-center gap-2">
+                          <RefreshIcon className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 ${isLoading ? 'animate-spin' : ''}`} />
+                          <span>{isLoading ? '同步中...' : '同步数据'}</span>
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setShowSettings((prev) => !prev)}
+                      className={`w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-xs font-medium transition-colors ${
+                        showSettings
+                          ? 'bg-white/80 dark:bg-white/[0.11] text-blue-600 dark:text-blue-400 border border-slate-900/[0.06] dark:border-white/[0.1]'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-white/65 dark:hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      <SlidersIcon className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>数据源设置</span>
+                    </button>
+                  </div>
+                </aside>
+              )}
+
+              {/* ======================== 移动端：紧凑顶部栏 ======================== */}
+              {isMobile && (
+                <header className="flex-shrink-0 bg-white/35 dark:bg-white/[0.03] border-b border-slate-900/[0.07] dark:border-white/[0.08] pt-[max(0.5rem,env(safe-area-inset-top))]">
+                  <div className="h-12 px-3 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-blue-500/12 dark:bg-blue-400/15 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 flex-shrink-0">
+                        <WorkspaceLogoIcon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h1 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-tight truncate">
+                          工作空间
+                        </h1>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                          {isConfigured ? `${workspaceItems.length} 项` : '未配置'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {isConfigured && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={refreshItems}
+                            disabled={isLoading}
+                            className="w-8 h-8 rounded-lg acrylic-btn flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-50"
+                            title="同步数据"
+                          >
+                            <RefreshIcon className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowSettings((prev) => !prev)}
+                            className={`w-8 h-8 rounded-lg acrylic-btn flex items-center justify-center ${
+                              showSettings
+                                ? 'text-blue-600 dark:text-blue-400'
+                                : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                            title="数据源设置"
+                          >
+                            <SlidersIcon className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="w-8 h-8 rounded-lg acrylic-btn flex items-center justify-center text-slate-600 dark:text-slate-300"
+                        title="关闭"
+                      >
+                        <CloseIcon className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {isConfigured && !showSettings && (
+                    <div className="border-t border-slate-900/[0.05] dark:border-white/[0.06]">
+                      <CategoryTabs variant="horizontal" />
+                      <div className="px-3 pb-2.5 pt-1 flex items-center gap-2">
+                        <div className="flex-1 min-w-0">
+                          <SearchBar placeholder="搜索标题、域名或描述..." />
+                        </div>
+                        <ViewSwitcher compact />
+                      </div>
+                    </div>
+                  )}
+                </header>
+              )}
+
+              {/* ======================== 主工作区内容 ======================== */}
+              <main className="flex-1 min-w-0 flex flex-col overflow-hidden relative">
+                {showSettings ? (
+                  /* 设置页：桌面端补齐右上角关闭按钮 */
+                  <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+                    {!isMobile && (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="absolute top-3.5 right-5 z-20 w-8 h-8 rounded-lg acrylic-btn flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+                        title="关闭 (Esc)"
+                        aria-label="关闭工作空间"
+                      >
+                        <CloseIcon className="w-4 h-4" />
+                      </button>
+                    )}
+                    <WorkspaceSettings
+                      onClose={() => setShowSettings(false)}
+                      onConfigured={() => {
+                        setShowSettings(false);
+                        refreshItems();
+                      }}
+                    />
+                  </div>
+                ) : isConfigured ? (
+                  <>
+                    {/* 桌面端单行极简指令顶栏 */}
+                    {!isMobile && (
+                      <div className="h-[60px] px-5 flex items-center justify-between gap-4 border-b border-slate-900/[0.06] dark:border-white/[0.07] bg-white/20 dark:bg-white/[0.015] flex-shrink-0">
+                        <div className="flex-1 max-w-[460px] min-w-0">
+                          <SearchBar placeholder="搜索工作空间标题、域名或描述..." />
+                        </div>
+
+                        <div className="flex items-center gap-3 flex-shrink-0">
+                          <ViewSwitcher />
+                          <div className="w-px h-5 bg-slate-900/10 dark:bg-white/10" />
+                          <button
+                            type="button"
+                            onClick={onClose}
+                            className="w-9 h-9 rounded-xl acrylic-btn flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
+                            title="关闭 (Esc)"
+                            aria-label="关闭工作空间"
+                          >
+                            <CloseIcon className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 错误提示条 */}
+                    {error && (
+                      <div className="flex-shrink-0 mx-5 mt-3 px-4 py-2.5 acrylic-subpanel bg-red-500/10 border-red-400/35 rounded-xl flex items-center gap-2.5">
+                        <AlertCircleIcon className="w-4 h-4 text-red-500 dark:text-red-400 flex-shrink-0" />
+                        <p className="text-xs text-red-700 dark:text-red-300 truncate">{error}</p>
+                      </div>
+                    )}
+
+                    {/* 主视图区（直接条件切换，零 wait 延迟） */}
+                    <div className="flex-1 min-h-0 overflow-hidden">
+                      {viewType === 'list' ? <ListView /> : <CardView />}
+                    </div>
+
+                    {/* 桌面端极简底部状态栏 */}
+                    {!isMobile && (
+                      <footer className="h-9 px-5 flex-shrink-0 flex items-center justify-between border-t border-slate-900/[0.06] dark:border-white/[0.07] bg-white/20 dark:bg-white/[0.015] text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="flex items-center gap-3.5 overflow-hidden">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <kbd className="ws-kbd">Space</kbd>搜索
+                          </span>
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <kbd className="ws-kbd">↑↓←→</kbd>导航
+                          </span>
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <kbd className="ws-kbd">Enter</kbd>打开
+                          </span>
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <kbd className="ws-kbd">C</kbd>复制
+                          </span>
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <kbd className="ws-kbd">D</kbd>凭据
+                          </span>
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <kbd className="ws-kbd">0-9</kbd>分类
+                          </span>
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <kbd className="ws-kbd">Esc</kbd>关闭
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0 tabular-nums">
+                          <span>{getCategoryDisplayName(selectedCategory)}</span>
+                          <span className="opacity-40">·</span>
+                          <span>{filteredItems.length} 项</span>
+                        </div>
+                      </footer>
+                    )}
+                  </>
+                ) : (
+                  /* 未配置引导态 */
+                  <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative">
+                    {!isMobile && (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="absolute top-3.5 right-5 w-8 h-8 rounded-lg acrylic-btn flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+                        title="关闭 (Esc)"
+                      >
+                        <CloseIcon className="w-4 h-4" />
+                      </button>
+                    )}
+                    <div className="w-16 h-16 rounded-2xl bg-blue-500/12 dark:bg-blue-400/15 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-5">
+                      <WorkspaceLogoIcon className="w-8 h-8" />
+                    </div>
+                    <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
+                      连接工作空间数据源
+                    </h2>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 max-w-sm mb-6 leading-relaxed">
+                      绑定您的 Notion 数据库后，即可在此统一检索工作链接、常用工具与账号凭据。
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowSettings(true)}
+                      className="h-9 px-5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-medium hover:opacity-90 transition-opacity shadow-sm"
+                    >
+                      开始配置数据源
+                    </button>
+                  </div>
+                )}
+
+                {/* 全局统一复制轻提示 */}
+                <AnimatePresence>
+                  {copyToast && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                      transition={{ duration: 0.15 }}
+                      className="pointer-events-none absolute bottom-12 right-5 z-30 acrylic-elevated px-3.5 py-2 rounded-xl flex items-center gap-2 text-xs font-medium text-slate-800 dark:text-slate-100"
+                    >
+                      <span className="w-4 h-4 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+                        <CheckIcon className="w-3 h-3" />
+                      </span>
+                      <span className="max-w-[260px] truncate">{copyToast}</span>
                     </motion.div>
                   )}
                 </AnimatePresence>
-              </div>
-
-              {/* 底部状态栏 - 移动端隐藏 */}
-              {isConfigured && !showSettings && !isMobile && (
-                <div className="flex-shrink-0 px-6 py-3 bg-white/25 dark:bg-white/[0.03] border-t border-white/40 dark:border-white/10 rounded-b-2xl">
-                  <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
-                    <div className="flex items-center space-x-6">
-                      <span>💡 快捷键: Space-搜索 • ↑↓←→-导航 • Enter-打开 • C-复制 • D-密码</span>
-                      {!isMobile && (
-                        <span>0-9-分类切换 • Esc-关闭</span>
-                      )}
-                    </div>
-                    <div className="flex items-center space-x-4">
-                      <span>当前: {selectedCategory === 'all' ? '全部' : selectedCategory}</span>
-                      <span>视图: {viewType === 'list' ? '列表' : '卡片'}</span>
-                      {filteredItems.length !== workspaceItems.length && (
-                        <span>筛选: {filteredItems.length}/{workspaceItems.length}</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+              </main>
             </motion.div>
           </div>
         </>

@@ -1,0 +1,122 @@
+/* ==========================================================================
+   Workspace Redesign Styles — Win 11 Soft Frosted Glass (60fps Performance)
+   ========================================================================== */
+
+/* 细窄半透明 Fluent 滚动条（独立 GPU 合成层，避免牵动外层毛玻璃重采样） */
+.ws-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
+  will-change: scroll-position;
+  transform: translateZ(0);
+}
+
+.ws-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ws-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ws-scroll::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.16);
+  border-radius: 999px;
+}
+
+.ws-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.28);
+}
+
+html.dark .ws-scroll {
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+html.dark .ws-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+html.dark .ws-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+/* 列表行与卡片 GPU 渲染隔离（保持流畅平滑滚动，不启用易造成跳帧的 content-visibility） */
+.ws-row-perf,
+.ws-card-perf {
+  contain: layout style paint;
+}
+
+/* 嵌套在 acrylic-surface 内部的高性能列表/卡片子层（复用外层噪点质感，避免重复贴图开销） */
+.ws-item-surface {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.72) 0%, rgba(246, 250, 255, 0.56) 100%);
+  border-color: rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 4px 14px -8px rgba(14, 28, 48, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.ws-item-surface:hover {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.88) 0%, rgba(248, 251, 255, 0.74) 100%);
+  border-color: rgba(255, 255, 255, 0.92);
+}
+
+html.dark .ws-item-surface {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.068) 0%, rgba(255, 255, 255, 0.032) 100%);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow:
+    0 6px 16px -10px rgba(0, 0, 0, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html.dark .ws-item-surface:hover {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.105) 0%, rgba(255, 255, 255, 0.055) 100%);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Win 11 Fluent 左侧高亮指示条 */
+.ws-nav-indicator {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: #2563eb;
+}
+
+html.dark .ws-nav-indicator {
+  background: #60a5fa;
+}
+
+/* 键盘按键帽 */
+.ws-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 10px;
+  line-height: 1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 500;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  color: rgba(15, 23, 42, 0.65);
+}
+
+html.dark .ws-kbd {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.68);
+}
+
+/* 无障碍减动画兼容 */
+@media (prefers-reduced-motion: reduce) {
+  .ws-row-perf,
+  .ws-card-perf {
+    transition: none !important;
+  }
+}
