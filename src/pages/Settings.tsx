@@ -1,114 +1,94 @@
-import { useState, useRef, useEffect, memo } from 'react';
+import type React from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { useDrag, useDrop } from 'react-dnd';
 import CardEditModal from '@/components/CardEditModal';
-import SyncStatusIndicator from '@/components/SyncStatusIndicator';
-import AuthForm from '@/components/AuthForm';
 import PrivacySettings from '@/components/PrivacySettings';
 import AccountSecurityModal from '@/components/AccountSecurityModal';
 import ConfirmModal from '@/components/ConfirmModal';
-import { ColorPicker } from '@/components/ColorPicker';
-import UserStatsDisplay from '@/components/UserStatsDisplay';
 import { userStatsManager } from '@/hooks/useUserStats';
 import { useTransparency, WallpaperResolution } from '@/contexts/TransparencyContext';
 import { customWallpaperManager } from '@/lib/customWallpaperManager';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useSyncStatus } from '@/contexts/SyncContext';
-import AccountSettingsSection from '@/components/AccountSettingsSection';
-import versionInfo from '@/version.json';
-
-import {
-  WebsiteData,
-  UserSettings,
-  saveUserSettings,
-  getUserSettings,
-  saveUserWebsites,
-  getUserWebsites,
-} from '@/lib/supabaseSync';
+import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useDataManager } from '@/hooks/useDataManager';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { faviconCache } from '@/lib/faviconCache';
-import SmoothSlider from '@/components/SmoothSlider';
-import { SearchEngineManager } from '@/components/SearchEngineManager';
+import versionInfo from '@/version.json';
+import {
+  getUserSettings,
+  getUserWebsites,
+  saveUserSettings,
+  saveUserWebsites,
+  UserSettings,
+  WebsiteData,
+} from '@/lib/supabaseSync';
+import {
+  ALL_SETTINGS_TABS,
+  SETTINGS_NAV_GROUPS,
+  SETTINGS_SEARCH_INDEX,
+  SettingsSearchEntry,
+  SettingsTabId,
+} from '@/components/Settings/types';
+import {
+  ChevronRightIcon,
+  ClockIcon,
+  CloseIcon,
+  DatabaseIcon,
+  ImageIcon,
+  MoonIcon,
+  PaletteIcon,
+  SearchIcon,
+  SlidersIcon,
+  SparklesIcon,
+  UploadIcon,
+  UserIcon,
+} from '@/components/Settings/SettingsIcons';
+import AccountSyncPanel from '@/components/Settings/panels/AccountSyncPanel';
+import AppearancePanel from '@/components/Settings/panels/AppearancePanel';
+import ThemePanel from '@/components/Settings/panels/ThemePanel';
+import WallpaperPanel, { WallpaperListItem } from '@/components/Settings/panels/WallpaperPanel';
+import GeneralInteractionPanel from '@/components/Settings/panels/GeneralInteractionPanel';
+import SearchEnginePanel from '@/components/Settings/panels/SearchEnginePanel';
+import TimePanel from '@/components/Settings/panels/TimePanel';
+import DataPrivacyPanel from '@/components/Settings/panels/DataPrivacyPanel';
+import {
+  UserStatsModal,
+  WallpaperGalleryModal,
+  WallpaperPreviewModal,
+} from '@/components/Settings/WallpaperModals';
 
 interface SettingsProps {
   onClose: () => void;
   websites: WebsiteData[];
   setWebsites: (websites: WebsiteData[]) => void;
-  onSettingsClose?: () => void; // 可选的关闭回调，用于触发同步
+  onSettingsClose?: () => void;
 }
 
-const SECTIONS = [
-  { id: 'account', label: '账号管理', icon: 'fa-user' },
-  { id: 'sync', label: '云端同步', icon: 'fa-cloud' },
-  { id: 'appearance', label: '外观设置', icon: 'fa-palette' },
-  { id: 'theme', label: '主题显示', icon: 'fa-moon' },
-  { id: 'wallpaper', label: '壁纸设置', icon: 'fa-image' },
-  { id: 'features', label: '基础功能', icon: 'fa-cogs' },
-  { id: 'searchEngine', label: '搜索引擎', icon: 'fa-magnifying-glass' },
-  { id: 'interaction', label: '交互体验', icon: 'fa-wand-magic-sparkles' },
-  { id: 'time', label: '时间设置', icon: 'fa-clock' },
-  { id: 'cards', label: '卡片管理', icon: 'fa-layer-group' },
-  { id: 'data', label: '数据管理', icon: 'fa-database' },
-  { id: 'privacy', label: '隐私帮助', icon: 'fa-shield-halved' },
-];
+const TAB_ICON_MAP: Record<SettingsTabId, typeof UserIcon> = {
+  account: UserIcon,
+  appearance: PaletteIcon,
+  theme: MoonIcon,
+  wallpaper: ImageIcon,
+  general: SparklesIcon,
+  searchEngine: SearchIcon,
+  time: ClockIcon,
+  data: DatabaseIcon,
+};
 
-// AI图标拖拽排序项
-const AI_ICON_SORT_TYPE = 'AI_ICON_SORT';
-interface AiIconSortItemProps {
-  id: string;
-  index: number;
-  name: string;
-  src: string;
-  moveItem: (dragIdx: number, hoverIdx: number) => void;
-}
-
-function AiIconSortItem({ id, index, name, src, moveItem }: AiIconSortItemProps) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  const [{ isDragging }, drag] = useDrag({
-    type: AI_ICON_SORT_TYPE,
-    item: () => ({ id, index }),
-    collect: (monitor) => ({ isDragging: monitor.isDragging() }),
-  });
-
-  const [, drop] = useDrop({
-    accept: AI_ICON_SORT_TYPE,
-    hover(item: { id: string; index: number }) {
-      if (!ref.current) return;
-      const dragIndex = item.index;
-      const hoverIndex = index;
-      if (dragIndex === hoverIndex) return;
-      moveItem(dragIndex, hoverIndex);
-      item.index = hoverIndex;
-    },
-  });
-
-  drag(drop(ref));
-
-  return (
-    <div
-      ref={ref}
-      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg cursor-grab select-none transition-all duration-150 ${isDragging
-        ? 'opacity-40 scale-95 border border-blue-400 dark:border-blue-500 bg-blue-500/15 dark:bg-blue-500/20'
-        : 'acrylic-subpanel hover:border-blue-400/60 dark:hover:border-blue-400/50 hover:shadow-sm'
-        }`}
-    >
-      <img
-        src={import.meta.env.BASE_URL + src}
-        alt={name}
-        className="w-5 h-5"
-        draggable={false}
-      />
-      <span className="text-xs font-medium text-slate-800 dark:text-slate-100">{name}</span>
-      <i className="fa-solid fa-grip-vertical text-slate-400 dark:text-slate-500 text-[10px] ml-0.5"></i>
-    </div>
-  );
-}
-
-function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: SettingsProps) {
+function SettingsComponent({
+  onClose,
+  websites,
+  setWebsites,
+  onSettingsClose,
+}: SettingsProps) {
   const { isMobile } = useResponsiveLayout();
+  const [activeTab, setActiveTab] = useState<SettingsTabId>('account');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [highlightedSettingId, setHighlightedSettingId] = useState<string | null>(null);
+
   const [showAddCardModal, setShowAddCardModal] = useState(false);
   const [showPrivacySettings, setShowPrivacySettings] = useState(false);
   const [showAccountSecurityModal, setShowAccountSecurityModal] = useState(false);
@@ -128,92 +108,28 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
   const [uploadingWallpaper, setUploadingWallpaper] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [isGlobalDragOver, setIsGlobalDragOver] = useState(false);
-  const [wallpapers, setWallpapers] = useState<
-    Array<{ metadata: any; thumbnailUrl: string; isActive: boolean }>
-  >([]);
+  const [wallpapers, setWallpapers] = useState<WallpaperListItem[]>([]);
   const [showWallpaperGallery, setShowWallpaperGallery] = useState(false);
-  const [activeSection, setActiveSection] = useState('account');
-  const sectionsRef = useRef<{ [key: string]: HTMLDivElement | null }>({});
-  // 标记是否由导航按钮触发的滚动（此时 Observer 不应覆盖 activeSection）
-  const isNavScrolling = useRef(false);
-  const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  const scrollToSection = (id: string) => {
-    const element = sectionsRef.current[id];
-    const container = document.getElementById('settings-content-scroll-container');
-
-    if (element && container) {
-      isNavScrolling.current = true;
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-      }
-
-      // 立即更新 active 状态
-      setActiveSection(id);
-
-      // 用浏览器原生 scrollTo 计算并执行滚动
-      const offset = 32;
-      const rect = element.getBoundingClientRect();
-      const containerRect = container.getBoundingClientRect();
-      const target = container.scrollTop + (rect.top - containerRect.top) - offset;
-
-      container.scrollTo({ top: target, behavior: 'smooth' });
-
-      // 滚动结束后释放导航锁，并重申正确的 activeSection
-      const releaseLock = () => {
-        // 先重申正确 section，再释放锁（Observer 回调是微任务，不会插入这两行之间）
-        setActiveSection(id);
-        isNavScrolling.current = false;
-      };
-
-      container.addEventListener('scrollend', releaseLock, { once: true });
-      scrollTimeoutRef.current = setTimeout(() => {
-        container.removeEventListener('scrollend', releaseLock);
-        releaseLock();
-      }, 2000);
-    }
-  };
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        // 导航按钮触发的滚动期间，不更新 activeSection
-        if (isNavScrolling.current) return;
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setActiveSection(entry.target.id);
-          }
-        });
-      },
-      {
-        root: document.getElementById('settings-content-scroll-container'),
-        rootMargin: '-10% 0px -80% 0px',
-        threshold: 0
-      }
-    );
-
-    Object.values(sectionsRef.current).forEach((el) => {
-      if (el) observer.observe(el);
-    });
-
-    return () => observer.disconnect();
-  }, []);
   const [previewWallpaper, setPreviewWallpaper] = useState<{
-    metadata: any;
+    metadata: WallpaperListItem['metadata'];
     fullImageUrl: string;
   } | null>(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [showUserStatsModal, setShowUserStatsModal] = useState(false);
+  const [lastBingResolution, setLastBingResolution] =
+    useState<WallpaperResolution>('1080p');
 
-  // 记录上一次选择的必应壁纸分辨率，用于切换回必应模式时恢复
-  const [lastBingResolution, setLastBingResolution] = useState<WallpaperResolution>('1080p');
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 使用统一的数据管理Hook
   const { exportAllData, importAllData, isExporting, isImporting } = useDataManager(
     websites,
     setWebsites
   );
+
   const {
     cardOpacity,
     searchBarOpacity,
@@ -270,13 +186,12 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     setAtmosphereParticleCount,
     atmosphereWindEnabled,
     setAtmosphereWindEnabled,
-    dateDisplayMode,
-    setDateDisplayMode,
     darkOverlayEnabled,
     setDarkOverlayEnabled,
     darkOverlayMode,
     setDarkOverlayMode,
-    darkMode,
+    dateDisplayMode,
+    setDateDisplayMode,
     darkModePreference,
     setDarkModePreference,
     darkModeScheduleStart,
@@ -286,9 +201,8 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
   } = useTransparency();
 
   const { currentUser } = useAuth();
-  const { updateSyncStatus } = useSyncStatus();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
+  const { syncStatus, updateSyncStatus } = useSyncStatus();
+  const { displayName, avatarUrl } = useUserProfile();
 
   // 记录非自定义模式下的分辨率选择
   useEffect(() => {
@@ -297,30 +211,60 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     }
   }, [wallpaperResolution]);
 
-  // 记录设置页面打开次数
+  // 记录设置页面打开次数，并开启背景视差冻结
   useEffect(() => {
     userStatsManager.recordSettingsOpen();
-  }, []);
+    setIsSettingsOpen(true);
+    return () => setIsSettingsOpen(false);
+  }, [setIsSettingsOpen]);
 
-  // 加载自定义壁纸信息
-  useEffect(() => {
-    const loadCustomWallpaperInfo = async () => {
-      const info = await customWallpaperManager.getWallpaperInfo();
-      setCustomWallpaperInfo(info);
-    };
-    loadCustomWallpaperInfo();
-    loadWallpapers(); // 同时加载壁纸列表
-  }, []);
-
-  // 加载壁纸列表
-  const loadWallpapers = async () => {
+  const loadWallpapers = useCallback(async () => {
     try {
       const list = await customWallpaperManager.getAllWallpapers();
       setWallpapers(list);
     } catch (error) {
       console.error('加载壁纸列表失败:', error);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const loadCustomWallpaperInfo = async () => {
+      const info = await customWallpaperManager.getWallpaperInfo();
+      setCustomWallpaperInfo(info);
+    };
+    loadCustomWallpaperInfo();
+    loadWallpapers();
+  }, [loadWallpapers]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimeoutRef.current) {
+        clearTimeout(highlightTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  // 处理文件上传的通用逻辑
+  const processWallpaperFile = useCallback(async (file: File) => {
+    if (!file) return;
+    setUploadingWallpaper(true);
+
+    try {
+      const result = await customWallpaperManager.uploadWallpaper(file);
+      if (result.success && result.id) {
+        toast.success('壁纸上传成功，即将刷新...');
+        setTimeout(() => {
+          window.location.reload();
+        }, 500);
+      } else {
+        toast.error(result.error || '上传失败');
+        setUploadingWallpaper(false);
+      }
+    } catch {
+      toast.error('上传失败，请重试');
+      setUploadingWallpaper(false);
+    }
+  }, []);
 
   // 全局拖拽检测
   useEffect(() => {
@@ -329,11 +273,10 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     const handleGlobalDragEnter = (e: DragEvent) => {
       e.preventDefault();
       dragCounter++;
-
-      // 检查是否拖拽的是图片或视频文件
       const items = Array.from(e.dataTransfer?.items || []);
-      const hasMediaFile = items.some((item) => item.type.startsWith('image/') || item.type === 'video/mp4');
-
+      const hasMediaFile = items.some(
+        (item) => item.type.startsWith('image/') || item.type === 'video/mp4'
+      );
       if (hasMediaFile && !uploadingWallpaper) {
         setIsGlobalDragOver(true);
       }
@@ -342,8 +285,8 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     const handleGlobalDragLeave = (e: DragEvent) => {
       e.preventDefault();
       dragCounter--;
-
-      if (dragCounter === 0) {
+      if (dragCounter <= 0) {
+        dragCounter = 0;
         setIsGlobalDragOver(false);
       }
     };
@@ -371,44 +314,15 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     };
   }, [uploadingWallpaper]);
 
-  // 处理文件上传的通用逻辑
-  const processWallpaperFile = async (file: File) => {
-    if (!file) return;
-
-    setUploadingWallpaper(true);
-
-    try {
-      const result = await customWallpaperManager.uploadWallpaper(file);
-
-      if (result.success && result.id) {
-        toast.success('壁纸上传成功，即将刷新...');
-        setTimeout(() => {
-          window.location.reload();
-        }, 500);
-      } else {
-        toast.error(result.error || '上传失败');
-        setUploadingWallpaper(false);
-      }
-    } catch (error) {
-      toast.error('上传失败，请重试');
-      setUploadingWallpaper(false);
-    }
-  };
-
-  // 处理自定义壁纸上传
   const handleWallpaperUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-
     await processWallpaperFile(file);
-
-    // 清空文件输入
     if (event.target) {
       event.target.value = '';
     }
   };
 
-  // 拖拽处理函数
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -425,11 +339,9 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
   const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    // 只有当鼠标真正离开拖拽区域时才设置为false
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const x = e.clientX;
     const y = e.clientY;
-
     if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
       setIsDragOver(false);
     }
@@ -439,14 +351,18 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     e.preventDefault();
     e.stopPropagation();
     setIsDragOver(false);
+    setIsGlobalDragOver(false);
 
     if (uploadingWallpaper) return;
 
     const files = Array.from(e.dataTransfer.files);
     const mediaFile = files.find((file) => {
       const ext = file.name.split('.').pop()?.toLowerCase();
-      return file.type.startsWith('image/') || file.type === 'video/mp4'
-        || ['jpg', 'jpeg', 'png', 'webp', 'mp4'].includes(ext || '');
+      return (
+        file.type.startsWith('image/') ||
+        file.type === 'video/mp4' ||
+        ['jpg', 'jpeg', 'png', 'webp', 'mp4'].includes(ext || '')
+      );
     });
 
     if (mediaFile) {
@@ -456,23 +372,15 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     }
   };
 
-  // 删除指定壁纸
   const handleDeleteWallpaper = async (id: string) => {
     const success = await customWallpaperManager.deleteWallpaper(id);
-
     if (success) {
-      // 重新加载壁纸信息
       const info = await customWallpaperManager.getWallpaperInfo();
       setCustomWallpaperInfo(info);
-
-      // 重新加载壁纸列表
       await loadWallpapers();
-
-      // 如果删除的是当前使用的壁纸，且没有其他自定义壁纸，切换到默认分辨率
       if (!info.exists && wallpaperResolution === 'custom') {
         setWallpaperResolution('1080p');
       }
-
       setSyncMessage('壁纸已删除');
       setTimeout(() => setSyncMessage(''), 3000);
     } else {
@@ -481,14 +389,10 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     }
   };
 
-  // 选择/激活壁纸
   const handleSelectWallpaper = async (id: string) => {
     const success = await customWallpaperManager.setCurrentWallpaper(id);
-
     if (success) {
-      setSyncMessage('✅ 壁纸已切换，页面即将刷新...');
-
-      // 延迟后刷新页面以应用新壁纸
+      setSyncMessage('壁纸已切换，页面即将刷新...');
       setTimeout(() => {
         window.location.reload();
       }, 500);
@@ -498,26 +402,22 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     }
   };
 
-  // 预览壁纸（加载原图）
-  const handlePreviewWallpaper = async (wallpaper: { metadata: any; thumbnailUrl: string }) => {
+  const handlePreviewWallpaper = async (wallpaper: WallpaperListItem) => {
     setLoadingPreview(true);
     setShowPreviewModal(true);
 
     try {
-      // 获取原图URL
-      const fullImageUrl = await customWallpaperManager.getWallpaperFullImage(wallpaper.metadata.id);
-
+      const fullImageUrl = await customWallpaperManager.getWallpaperFullImage(
+        wallpaper.metadata.id
+      );
       if (fullImageUrl) {
-        setPreviewWallpaper({
-          metadata: wallpaper.metadata,
-          fullImageUrl,
-        });
+        setPreviewWallpaper({ metadata: wallpaper.metadata, fullImageUrl });
       } else {
         setSyncMessage('❌ 加载预览失败');
         setTimeout(() => setSyncMessage(''), 3000);
         setShowPreviewModal(false);
       }
-    } catch (error) {
+    } catch {
       setSyncMessage('❌ 加载预览失败');
       setTimeout(() => setSyncMessage(''), 3000);
       setShowPreviewModal(false);
@@ -526,12 +426,10 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     }
   };
 
-  // 下载壁纸
   const handleDownloadWallpaper = async (id: string) => {
     const success = await customWallpaperManager.downloadWallpaper(id);
-
     if (success) {
-      setSyncMessage('✅ 壁纸已下载');
+      setSyncMessage('壁纸已下载');
       setTimeout(() => setSyncMessage(''), 2000);
     } else {
       setSyncMessage('❌ 下载失败，请重试');
@@ -539,70 +437,124 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     }
   };
 
+  const handleClose = useCallback(() => {
+    setIsSettingsOpen(false);
+    onSettingsClose?.();
+    onClose();
+  }, [setIsSettingsOpen, onSettingsClose, onClose]);
 
+  const handleSelectTab = useCallback((tabId: SettingsTabId) => {
+    setActiveTab(tabId);
+    setSearchQuery('');
+    setHighlightedSettingId(null);
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+  }, []);
 
+  const handleJumpToSearchResult = useCallback((entry: SettingsSearchEntry) => {
+    setActiveTab(entry.tabId);
+    setSearchQuery('');
+    setMobileSearchOpen(false);
+    setHighlightedSettingId(entry.settingId);
 
+    if (highlightTimeoutRef.current) {
+      clearTimeout(highlightTimeoutRef.current);
+    }
+    highlightTimeoutRef.current = setTimeout(() => {
+      setHighlightedSettingId(null);
+    }, 1800);
 
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const container = scrollContainerRef.current;
+        const target = container?.querySelector<HTMLElement>(
+          `[data-setting-id="${entry.settingId}"]`
+        );
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (container) {
+          container.scrollTop = 0;
+        }
+      });
+    });
+  }, []);
 
-  // 取消密码���改
-
-
-  // 设置页面打开时暂时关闭视差
-  useEffect(() => {
-    setIsSettingsOpen(true);
-    return () => setIsSettingsOpen(false);
-  }, [setIsSettingsOpen]);
-
-  // ESC键关闭设置页面和键盘上下键导航（仅在没有子模态框打开时）
+  // 键盘导航与快捷键
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // 检查是否有子模态框打开
-      const hasModalOpen = showPrivacySettings || showAccountSecurityModal || showAddCardModal ||
-        showImportConfirm || showWallpaperGallery || showPreviewModal || showUserStatsModal;
+      const hasPortalSubmodal = Boolean(
+        document.querySelector('[data-settings-submodal="true"]')
+      );
+      const hasModalOpen =
+        showPrivacySettings ||
+        showAccountSecurityModal ||
+        showAddCardModal ||
+        showImportConfirm ||
+        showWallpaperGallery ||
+        showPreviewModal ||
+        showUserStatsModal ||
+        hasPortalSubmodal;
+
+      if (hasModalOpen) {
+        return;
+      }
+
+      const activeEl = document.activeElement as HTMLElement | null;
+      const isEditingInput =
+        activeEl?.tagName === 'INPUT' ||
+        activeEl?.tagName === 'TEXTAREA' ||
+        activeEl?.tagName === 'SELECT' ||
+        Boolean(activeEl?.isContentEditable);
 
       if (e.key === 'Escape') {
-        // 如果有子模态框打开，让子模态框处理ESC
-        if (hasModalOpen) {
+        if (searchQuery) {
+          setSearchQuery('');
           return;
         }
-        onClose();
-      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        // 如果有子模态框打开，不处理方向键
-        if (hasModalOpen) {
-          return;
-        }
+        handleClose();
+        return;
+      }
 
-        // 阻止默认的滚动行为
+      if (e.key === '/' && !isEditingInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
+        if (isMobile) {
+          setMobileSearchOpen(true);
+        }
+        requestAnimationFrame(() => searchInputRef.current?.focus());
+        return;
+      }
 
-        // 找到当前激活分区的索引
-        const currentIndex = SECTIONS.findIndex(s => s.id === activeSection);
-
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !isEditingInput && !searchQuery) {
+        e.preventDefault();
+        const currentIndex = ALL_SETTINGS_TABS.findIndex((t) => t.id === activeTab);
         if (e.key === 'ArrowDown') {
-          // 向下导航：移动到下一个分区
-          const nextIndex = (currentIndex + 1) % SECTIONS.length;
-          scrollToSection(SECTIONS[nextIndex].id);
-        } else if (e.key === 'ArrowUp') {
-          // 向上导航：移动到上一个分区
-          const prevIndex = currentIndex === 0 ? SECTIONS.length - 1 : currentIndex - 1;
-          scrollToSection(SECTIONS[prevIndex].id);
+          const nextIndex = (currentIndex + 1) % ALL_SETTINGS_TABS.length;
+          handleSelectTab(ALL_SETTINGS_TABS[nextIndex].id);
+        } else {
+          const prevIndex =
+            currentIndex <= 0 ? ALL_SETTINGS_TABS.length - 1 : currentIndex - 1;
+          handleSelectTab(ALL_SETTINGS_TABS[prevIndex].id);
         }
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [onClose, showPrivacySettings, showAccountSecurityModal, showAddCardModal,
-    showImportConfirm, showWallpaperGallery, showPreviewModal, showUserStatsModal, activeSection]);
-
-  const handleClose = () => {
-    setIsSettingsOpen(false);
-    // 触发同步（如果设置了回调）
-    onSettingsClose?.();
-    onClose();
-  };
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [
+    showPrivacySettings,
+    showAccountSecurityModal,
+    showAddCardModal,
+    showImportConfirm,
+    showWallpaperGallery,
+    showPreviewModal,
+    showUserStatsModal,
+    activeTab,
+    searchQuery,
+    isMobile,
+    handleClose,
+    handleSelectTab,
+  ]);
 
   const handleSaveNewCard = (data: {
     id: string;
@@ -621,55 +573,39 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     setShowAddCardModal(false);
   };
 
-  // 导出所有用户数据 - 使用统一的数据管理Hook
   const exportData = async () => {
     await exportAllData();
   };
 
-  // 导入用户数据
   const importData = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    // 验证文件大小 (限制为5MB)
-    const maxSize = 5 * 1024 * 1024; // 5MB
+    const maxSize = 5 * 1024 * 1024;
     if (file.size > maxSize) {
       alert('文件过大！请选择小于5MB的文件。');
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
-    // 验证文件类型
     if (!file.type.includes('json') && !file.name.endsWith('.json')) {
       alert('请选择JSON格式的文件！');
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
-    // 设置待导入文件并显示确认对话框
     setPendingImportFile(file);
     setShowImportConfirm(true);
-
-    // 清空 input 值，以便下次可以选择同一个文件
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  // 确认导入数据 - 使用统一的数据管理Hook
   const confirmImportData = async () => {
     if (!pendingImportFile || isImporting) return;
 
     const result = await importAllData(pendingImportFile);
-
     if (result.success) {
       const details = result.details;
       let message = '数据导入成功！';
-
       if (details?.websitesImported) {
         message += `导入了 ${details.websitesImported} 个网站。`;
       }
@@ -677,7 +613,6 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
         message += `应用了设置：${details.settingsApplied.join('、')}。`;
       }
       message += '页面将刷新以应用新设置。';
-
       alert(message);
       window.location.reload();
     } else {
@@ -687,23 +622,15 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     setPendingImportFile(null);
   };
 
-  // 一键修复图标
   const handleFixIcons = async () => {
     if (isFixingIcons) return;
-
     setIsFixingIcons(true);
     setFixIconsMessage('正在清除图标缓存并重新下载...');
 
     try {
-      // 清空所有favicon缓存
       await faviconCache.clearCache();
-      console.log('✅ 图标缓存已清空');
-
-      // 延迟一下让用户看到提示
       setTimeout(() => {
         setFixIconsMessage('✅ 图标缓存已清空，页面将刷新');
-
-        // 再延迟一下后刷新页面重新加载图标
         setTimeout(() => {
           window.location.reload();
         }, 1000);
@@ -718,10 +645,8 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     }
   };
 
-  // 手动同步到云端
   const handleUploadToCloud = async () => {
     if (!currentUser || !currentUser.email_confirmed_at || isManualSyncing) return;
-
     setIsManualSyncing(true);
     setSyncMessage('正在上传数据到云端...');
 
@@ -767,7 +692,6 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
       await saveUserSettings(currentUser, settings);
       await saveUserWebsites(currentUser, websites);
 
-      // 更新同步状态
       updateSyncStatus({
         syncInProgress: false,
         lastSyncTime: new Date(),
@@ -785,10 +709,8 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     }
   };
 
-  // 手动从云端下载
   const handleDownloadFromCloud = async () => {
     if (!currentUser || !currentUser.email_confirmed_at || isManualSyncing) return;
-
     setIsManualSyncing(true);
     setSyncMessage('正在从云端下载数据...');
 
@@ -805,8 +727,6 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
         setSearchBarColor(cloudSettings.searchBarColor);
         setAutoSyncEnabled(cloudSettings.autoSyncEnabled);
         setAutoSyncInterval(cloudSettings.autoSyncInterval);
-
-        // 新增设置项的同步
         setSearchInNewTab(cloudSettings.searchInNewTab ?? true);
         setAutoSortEnabled(cloudSettings.autoSortEnabled ?? false);
         setTimeComponentEnabled(cloudSettings.timeComponentEnabled ?? true);
@@ -842,7 +762,6 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
         setWebsites(cloudWebsites);
       }
 
-      // 更新同步状态
       updateSyncStatus({
         syncInProgress: false,
         lastSyncTime: new Date(),
@@ -860,1570 +779,486 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
     }
   };
 
+  const activeTabInfo = useMemo(
+    () => ALL_SETTINGS_TABS.find((t) => t.id === activeTab) || ALL_SETTINGS_TABS[0],
+    [activeTab]
+  );
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return SETTINGS_SEARCH_INDEX.filter((entry) => {
+      return (
+        entry.title.toLowerCase().includes(q) ||
+        entry.description.toLowerCase().includes(q) ||
+        entry.tabLabel.toLowerCase().includes(q) ||
+        entry.keywords.some((kw) => kw.toLowerCase().includes(q))
+      );
+    });
+  }, [searchQuery]);
+
+  const userInitial = (displayName || currentUser?.email || 'T').trim().charAt(0).toUpperCase();
+
+  const renderActivePanel = () => {
+    switch (activeTab) {
+      case 'account':
+        return (
+          <AccountSyncPanel
+            onClose={handleClose}
+            onOpenSecurityModal={() => setShowAccountSecurityModal(true)}
+            isManualSyncing={isManualSyncing}
+            syncMessage={syncMessage}
+            onUploadToCloud={handleUploadToCloud}
+            onDownloadFromCloud={handleDownloadFromCloud}
+            highlightedSettingId={highlightedSettingId}
+          />
+        );
+      case 'appearance':
+        return <AppearancePanel highlightedSettingId={highlightedSettingId} />;
+      case 'theme':
+        return <ThemePanel highlightedSettingId={highlightedSettingId} />;
+      case 'wallpaper':
+        return (
+          <WallpaperPanel
+            lastBingResolution={lastBingResolution}
+            customWallpaperInfo={customWallpaperInfo}
+            uploadingWallpaper={uploadingWallpaper}
+            isDragOver={isDragOver}
+            isGlobalDragOver={isGlobalDragOver}
+            wallpapers={wallpapers}
+            syncMessage={syncMessage}
+            onWallpaperUpload={handleWallpaperUpload}
+            onWallpaperDrop={handleWallpaperDrop}
+            onDragOver={handleDragOver}
+            onDragEnter={handleDragEnter}
+            onDragLeave={handleDragLeave}
+            onOpenGallery={() => setShowWallpaperGallery(true)}
+            onPreviewWallpaper={handlePreviewWallpaper}
+            onSelectWallpaper={handleSelectWallpaper}
+            highlightedSettingId={highlightedSettingId}
+          />
+        );
+      case 'general':
+        return <GeneralInteractionPanel highlightedSettingId={highlightedSettingId} />;
+      case 'searchEngine':
+        return <SearchEnginePanel highlightedSettingId={highlightedSettingId} />;
+      case 'time':
+        return <TimePanel highlightedSettingId={highlightedSettingId} />;
+      case 'data':
+        return (
+          <DataPrivacyPanel
+            websitesCount={websites.length}
+            isExporting={isExporting}
+            isImporting={isImporting}
+            isFixingIcons={isFixingIcons}
+            fixIconsMessage={fixIconsMessage}
+            fileInputRef={fileInputRef}
+            onOpenAddCard={() => setShowAddCardModal(true)}
+            onOpenUserStats={() => setShowUserStatsModal(true)}
+            onOpenPrivacy={() => setShowPrivacySettings(true)}
+            onExportData={exportData}
+            onImportFileChange={importData}
+            onFixIcons={handleFixIcons}
+            highlightedSettingId={highlightedSettingId}
+          />
+        );
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center select-none">
+    <div
+      className={`fixed inset-0 z-[10000] flex items-center justify-center select-none ${
+        isMobile ? 'p-0' : 'p-4 sm:p-6'
+      }`}
+    >
       {/* 背景遮罩 */}
       <motion.div
-        className="absolute inset-0 acrylic-backdrop"
+        className="absolute inset-0 z-0 acrylic-backdrop"
         onClick={handleClose}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.2 }}
+        transition={{ duration: 0.16, ease: 'easeOut' }}
       />
 
+      {/* Win 11 Fluent 分栏设置主壳 */}
       <motion.div
+        data-settings-modal
         data-acrylic-specular=""
-        className={`${isMobile ? 'w-full h-full rounded-none' : 'w-[900px] h-[85vh] rounded-2xl'} acrylic-surface z-50 flex ${isMobile ? 'flex-col' : 'flex-row'} select-none overflow-hidden relative`}
-        initial={{ scale: 0.8, opacity: 0, y: 20 }}
+        className={`acrylic-surface pointer-events-auto relative z-10 flex overflow-hidden select-none ${
+          isMobile
+            ? 'w-full h-full flex-col rounded-none'
+            : 'w-full max-w-[1040px] h-[86vh] max-h-[820px] flex-row rounded-2xl'
+        }`}
+        initial={{ scale: 0.96, opacity: 0, y: 10 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.8, opacity: 0, y: 20 }}
-        transition={{ type: 'spring', damping: 25, stiffness: 400 }}
+        exit={{ scale: 0.96, opacity: 0, y: 10 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       >
-        {/* 移动端顶部导航 */}
-        {isMobile && (
-          <div className="flex-shrink-0 border-b border-white/40 dark:border-white/10 bg-white/30 dark:bg-white/[0.03] px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
-            <div className="flex items-center justify-between mb-3">
-              <div className="text-xl font-bold bg-gradient-to-br from-slate-900 to-slate-600 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">设置</div>
+        {/* 全局拖拽文件上传壁纸遮罩 */}
+        {isGlobalDragOver && (
+          <div
+            onDrop={handleWallpaperDrop}
+            onDragOver={handleDragOver}
+            className="absolute inset-0 z-40 acrylic-elevated flex flex-col items-center justify-center p-6 text-center border-2 border-dashed border-blue-500/80 rounded-[inherit]"
+          >
+            <div className="w-14 h-14 rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-3">
+              <UploadIcon className="w-7 h-7" />
+            </div>
+            <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              松开鼠标立即设为自定义壁纸
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              支持 JPG、PNG、WebP（≤ 10MB）或 MP4 视频（≤ 100MB）
+            </p>
+          </div>
+        )}
+
+        {/* ======================== 桌面端：左侧分组导航轨 ======================== */}
+        {!isMobile && (
+          <aside className="w-[228px] flex-shrink-0 flex flex-col border-r border-slate-900/[0.07] dark:border-white/[0.08] bg-white/35 dark:bg-white/[0.02]">
+            {/* 品牌标题区 */}
+            <div className="h-[60px] px-4 flex items-center gap-3 border-b border-slate-900/[0.06] dark:border-white/[0.07] flex-shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-blue-500/12 dark:bg-blue-400/15 border border-blue-500/20 dark:border-blue-400/25 flex items-center justify-center text-blue-600 dark:text-blue-400 flex-shrink-0">
+                <SlidersIcon className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[15px] font-semibold text-slate-900 dark:text-slate-100 leading-tight truncate">
+                  系统设置
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate tabular-nums">
+                  v{versionInfo.version} · {websites.length} 张卡片
+                </p>
+              </div>
+            </div>
+
+            {/* 分组导航 */}
+            <nav className="flex-1 min-h-0 overflow-y-auto ws-scroll py-3 px-2.5 space-y-4">
+              {SETTINGS_NAV_GROUPS.map((group) => (
+                <div key={group.groupLabel} className="space-y-1">
+                  <div className="px-2.5 pb-0.5 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase">
+                    {group.groupLabel}
+                  </div>
+                  {group.items.map((item) => {
+                    const Icon = TAB_ICON_MAP[item.id];
+                    const isActive = activeTab === item.id && !searchQuery.trim();
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-settings-tab={item.id}
+                        onClick={() => handleSelectTab(item.id)}
+                        className={`relative w-full h-9 pl-3.5 pr-3 rounded-lg flex items-center gap-2.5 text-[13px] transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-white/80 dark:bg-white/[0.11] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-900/[0.05] dark:border-white/[0.08]'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-white/55 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white font-medium'
+                        }`}
+                      >
+                        {isActive && <span className="ws-nav-indicator" />}
+                        <Icon
+                          className={`w-4 h-4 flex-shrink-0 ${
+                            isActive
+                              ? 'text-blue-600 dark:text-blue-400'
+                              : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
+
+            {/* 底部账号概要卡 */}
+            <div className="p-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.07] flex-shrink-0">
               <button
-                onClick={handleClose}
-                className="w-9 h-9 rounded-full acrylic-btn flex items-center justify-center text-slate-600 dark:text-slate-300"
+                type="button"
+                onClick={() => handleSelectTab('account')}
+                className="w-full p-2 rounded-xl flex items-center gap-2.5 text-left hover:bg-white/65 dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
               >
-                <i className="fa-solid fa-times text-lg"></i>
+                {avatarUrl && currentUser ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName || '头像'}
+                    className="w-7 h-7 rounded-lg object-cover border border-slate-900/10 dark:border-white/15 flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-7 h-7 rounded-lg bg-blue-500/12 dark:bg-blue-400/15 border border-blue-500/20 flex items-center justify-center text-xs font-semibold text-blue-600 dark:text-blue-400 flex-shrink-0">
+                    {currentUser ? userInitial : <UserIcon className="w-3.5 h-3.5" />}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                    {currentUser ? displayName || '已登录用户' : '未登录'}
+                  </div>
+                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                        !currentUser
+                          ? 'bg-slate-400'
+                          : syncStatus.syncInProgress
+                            ? 'bg-blue-500'
+                            : autoSyncEnabled
+                              ? 'bg-emerald-500'
+                              : 'bg-amber-500'
+                      }`}
+                    />
+                    <span>
+                      {!currentUser
+                        ? '本地保存'
+                        : syncStatus.syncInProgress
+                          ? '同步中'
+                          : autoSyncEnabled
+                            ? '自动云同步'
+                            : '手动云同步'}
+                    </span>
+                  </div>
+                </div>
               </button>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-hide">
-              {SECTIONS.map((section) => (
-                <button
-                  key={section.id}
-                  onClick={() => scrollToSection(section.id)}
-                  className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs transition-all duration-200 whitespace-nowrap ${activeSection === section.id
-                    ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium shadow-sm'
-                    : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                    }`}
-                >
-                  <i className={`fa-solid ${section.icon} mr-1.5`}></i>
-                  {section.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          </aside>
         )}
 
-        {/* 左侧侧边栏 - 移动端隐藏 */}
-        {!isMobile && (
-          <div className="w-[180px] flex-shrink-0 flex flex-col border-r border-white/40 dark:border-white/10 bg-white/30 dark:bg-white/[0.03]">
-            {/* 标题 */}
-            <div className="p-6 pb-4">
-              <div className="text-2xl font-black bg-gradient-to-br from-slate-900 to-slate-600 dark:from-white dark:to-slate-300 bg-clip-text text-transparent select-none mb-1 drop-shadow-sm filter">设置</div>
-            </div>
-
-            {/* 导航列表 - 使用 SECTIONS 生成 */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar px-3 space-y-1 py-2">
-              {SECTIONS.map((section) => (
-                <button
-                  key={section.id}
-                  onClick={() => scrollToSection(section.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm transition-all duration-200 group relative ${activeSection === section.id
-                    ? 'text-blue-600 dark:text-blue-400 font-bold'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/[0.06]'
-                    }`}
-                >
-                  {activeSection === section.id && (
-                    <motion.div
-                      layoutId="activeSectionBg"
-                      className="absolute inset-0 acrylic-subpanel rounded-xl"
-                      transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
-                    />
-                  )}
-                  <span className="relative z-10 w-5 flex justify-center">
-                    <i className={`fa-solid ${section.icon}`}></i>
-                  </span>
-                  <span className="relative z-10">{section.label}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* 版本信息 - 左下角 */}
-            <div className="px-4 py-3 border-t border-white/40 dark:border-white/10">
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-500 dark:text-slate-400">版本</span>
-                  <span className="text-xs text-slate-700 dark:text-slate-300 font-medium">v{versionInfo.version}</span>
+        {/* ======================== 移动端：紧凑顶栏 + 横向分类 ======================== */}
+        {isMobile && (
+          <header className="flex-shrink-0 bg-white/35 dark:bg-white/[0.03] border-b border-slate-900/[0.07] dark:border-white/[0.08] pt-[max(0.5rem,env(safe-area-inset-top))]">
+            <div className="h-12 px-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-blue-500/12 dark:bg-blue-400/15 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 flex-shrink-0">
+                  <SlidersIcon className="w-4 h-4" />
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-500 dark:text-slate-400">更新</span>
-                  <span className="text-xs text-slate-700 dark:text-slate-300 font-medium">{versionInfo.buildDate}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 主要内容区域 */}
-        <div
-          id="settings-content-scroll-container"
-          className="flex-1 overflow-y-auto select-none custom-scrollbar bg-transparent"
-        >
-          <div className="p-8 space-y-12 pb-[60vh]">
-
-            {/* 账号管理部分 - 现代化设计 */}
-            <div id="account" ref={(el) => (sectionsRef.current['account'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-user text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">账号管理</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              {currentUser ? (
-                <AccountSettingsSection onClose={handleClose} onOpenSecurityModal={() => setShowAccountSecurityModal(true)} />
-              ) : (
-                <div className="acrylic-subpanel rounded-2xl p-6 hover:-translate-y-0.5 transition-all duration-300">
-                  <div>
-                    <div className="flex items-center gap-4 mb-6">
-                      <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg">
-                        <i className="fa-solid fa-cat text-white text-xl"></i>
-                      </div>
-                      <div className="flex-1">
-                        <div className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-1 select-none">
-                          账号登录
-                        </div>
-                        <div className="text-sm text-slate-600 dark:text-slate-300 select-none">
-                          登录后可同步数据到云端
-                        </div>
-                      </div>
-                    </div>
-
-                    <AuthForm onSuccess={handleClose} />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div id="sync" ref={(el) => (sectionsRef.current['sync'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-cloud text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">云端同步</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              {/* 同步控制区域 - 现代化卡片 */}
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-5">
-                {/* 同步状态显示 */}
-                <SyncStatusIndicator />
-
-                {/* 分割线 */}
-                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-
-                {/* 自动同步开关 */}
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-2 select-none">
-                      <div
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center ${autoSyncEnabled ? 'bg-blue-500 text-white' : 'bg-orange-500 text-white'}`}
-                      >
-                        <i
-                          className={`fa-solid text-sm ${autoSyncEnabled ? 'fa-sync' : 'fa-hand-paper'} select-none`}
-                        ></i>
-                      </div>
-                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 select-none">
-                        {autoSyncEnabled ? '自动同步模式' : '手动同步模式'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 ml-11 select-none">
-                      {autoSyncEnabled
-                        ? '数据变化后自动同步到云端，保持实时更新'
-                        : '需要手动操作同步数据，完全由您控制'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setAutoSyncEnabled(!autoSyncEnabled)}
-                    className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${autoSyncEnabled
-                      ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-                      : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-                      }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${autoSyncEnabled
-                        ? 'translate-x-6 shadow-blue-200'
-                        : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-                        }`}
-                    />
-                  </button>
-                </div>
-
-                {/* 自动同步间隔设置 */}
-                {autoSyncEnabled && (
-                  <div className="space-y-3 pt-3 border-t border-slate-200/60 dark:border-white/10">
-                    <div className="flex items-center justify-between">
-                      <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        数据变化后延迟同步
-                      </label>
-                      <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-500/10 dark:bg-blue-500/20 border border-blue-500/20 px-2 py-0.5 rounded-md">
-                        {autoSyncInterval}秒
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      数据变化后等待此时间再同步，避免频繁请求。关闭设置或保存卡片时会立即同步。
-                    </p>
-                    <SmoothSlider
-                      min={3}
-                      max={60}
-                      step={1}
-                      value={autoSyncInterval}
-                      onChange={(v) => setAutoSyncInterval(v)}
-                      darkMode={darkMode}
-                      className="w-full appearance-none cursor-pointer"
-                      ariaLabel="自动同步间隔（秒）"
-                    />
-                    <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 select-none">
-                      <span className="select-none">3秒</span>
-                      <span className="text-emerald-600 dark:text-emerald-400 select-none">快速</span>
-                      <span className="text-blue-600 dark:text-blue-400 select-none">平衡</span>
-                      <span className="text-blue-600 dark:text-blue-400 select-none">悠闲</span>
-                      <span className="select-none">60秒</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* 手动同步按钮 */}
-                {!autoSyncEnabled && currentUser && currentUser.email_confirmed_at && (
-                  <div className="space-y-3 pt-3 border-t border-slate-200/60 dark:border-white/10">
-                    <div className="flex space-x-3">
-                      <button
-                        onClick={handleUploadToCloud}
-                        disabled={isManualSyncing}
-                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 acrylic-btn text-blue-600 dark:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium rounded-xl select-none"
-                      >
-                        <i
-                          className={`fa-solid ${isManualSyncing ? 'fa-spinner fa-spin' : 'fa-cloud-upload-alt'} select-none`}
-                        ></i>
-                        <span className="select-none">
-                          {isManualSyncing ? '上传中...' : '上传到云端'}
-                        </span>
-                      </button>
-                      <button
-                        onClick={handleDownloadFromCloud}
-                        disabled={isManualSyncing}
-                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 acrylic-btn text-blue-600 dark:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium rounded-xl select-none"
-                      >
-                        <i
-                          className={`fa-solid ${isManualSyncing ? 'fa-spinner fa-spin' : 'fa-cloud-download-alt'} select-none`}
-                        ></i>
-                        <span className="select-none">
-                          {isManualSyncing ? '下载中...' : '从云端下载'}
-                        </span>
-                      </button>
-                    </div>
-                    {syncMessage && (
-                      <div
-                        className={`text-xs text-center px-3 py-2 rounded-xl border ${syncMessage.includes('✅')
-                          ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border-emerald-500/30'
-                          : syncMessage.includes('❌')
-                            ? 'text-red-700 dark:text-red-300 bg-red-500/15 border-red-500/30'
-                            : 'text-blue-700 dark:text-blue-300 bg-blue-500/15 border-blue-500/30'
-                          }`}
-                      >
-                        {syncMessage}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div id="appearance" ref={(el) => (sectionsRef.current['appearance'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-palette text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">外观设置</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              {/* 透明度控制区域 - 现代化卡片 */}
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-5">
-                {/* 搜索框不透明度控制 */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <i className="fa-solid fa-search text-blue-500 text-sm"></i>
-                      <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        搜索框不透明度
-                      </label>
-                    </div>
-                    <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-500/10 dark:bg-blue-500/20 border border-blue-500/20 px-2 py-0.5 rounded-md select-none">
-                      {Math.round(searchBarOpacity * 100)}%
-                    </span>
-                  </div>
-                  <SmoothSlider
-                    min={0.05}
-                    max={0.5}
-                    step={0.01}
-                    value={searchBarOpacity}
-                    onChange={(v) => setSearchBarOpacity(v)}
-                    darkMode={darkMode}
-                    className="w-full appearance-none cursor-pointer"
-                    ariaLabel="搜索栏不透明度"
-                  />
-                  <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 select-none">
-                    <span className="select-none">5%</span>
-                    <span className="text-slate-600 dark:text-slate-300 select-none">透明</span>
-                    <span className="text-slate-600 dark:text-slate-300 select-none">清晰</span>
-                    <span className="select-none">50%</span>
-                  </div>
-                </div>
-
-                {/* 搜索框颜色选择 */}
-                <div className="pt-2 border-t border-slate-200/60 dark:border-white/10">
-                  <ColorPicker
-                    label="搜索框颜色"
-                    selectedColor={searchBarColor}
-                    onChange={setSearchBarColor}
-                  />
-                </div>
-
-                {/* 搜索框圆角调节 */}
-                <div className="space-y-3 pt-4 border-t border-slate-200/60 dark:border-white/10">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <i className="fa-solid fa-border-all text-blue-500 text-sm"></i>
-                      <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        搜索框圆角
-                      </label>
-                    </div>
-                    <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-500/10 dark:bg-blue-500/20 border border-blue-500/20 px-2 py-0.5 rounded-md select-none">
-                      {searchBarBorderRadius >= 50 ? '全圆角' : `${searchBarBorderRadius}px`}
-                    </span>
-                  </div>
-                  <SmoothSlider
-                    min={0}
-                    max={50}
-                    step={1}
-                    value={searchBarBorderRadius >= 50 ? 50 : searchBarBorderRadius}
-                    onChange={(v) => setSearchBarBorderRadius(v === 50 ? 9999 : v)}
-                    darkMode={darkMode}
-                    className="w-full appearance-none cursor-pointer"
-                    ariaLabel="搜索栏圆角"
-                  />
-                  <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 select-none">
-                    <span className="select-none">直角</span>
-                    <span className="text-slate-600 dark:text-slate-300 select-none">圆角</span>
-                    <span className="text-slate-600 dark:text-slate-300 select-none">全圆</span>
-                  </div>
-                </div>
-
-                {/* 卡片不透明度控制 */}
-                <div className="space-y-3 pt-4 border-t border-slate-200/60 dark:border-white/10">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <i className="fa-solid fa-layer-group text-blue-500 text-sm"></i>
-                      <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        卡片不透明度
-                      </label>
-                    </div>
-                    <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-500/10 dark:bg-blue-500/20 border border-blue-500/20 px-2 py-0.5 rounded-md select-none">
-                      {Math.round(cardOpacity * 100)}%
-                    </span>
-                  </div>
-                  <SmoothSlider
-                    min={0.05}
-                    max={0.5}
-                    step={0.01}
-                    value={cardOpacity}
-                    onChange={(v) => setCardOpacity(v)}
-                    darkMode={darkMode}
-                    className="w-full appearance-none cursor-pointer"
-                    ariaLabel="卡片不透明度"
-                  />
-                  <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 select-none">
-                    <span className="select-none">5%</span>
-                    <span className="text-slate-600 dark:text-slate-300 select-none">透明</span>
-                    <span className="text-slate-600 dark:text-slate-300 select-none">清晰</span>
-                    <span className="select-none">50%</span>
-                  </div>
-                </div>
-
-                {/* 卡片颜色选择 */}
-                <div className="pt-2 border-t border-slate-200/60 dark:border-white/10">
-                  <ColorPicker label="卡片颜色" selectedColor={cardColor} onChange={setCardColor} />
-                </div>
-              </div>
-            </div>
-            <div id="theme" ref={(el) => (sectionsRef.current['theme'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-moon text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">主题与显示</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
-                {/* 夜间模式设置 */}
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 mb-2">
-                    <i className={`fa-solid ${darkMode ? 'fa-moon' : 'fa-sun'} text-indigo-500 text-sm`}></i>
-                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                      夜间模式
-                    </span>
-                  </div>
-
-                  {/* 模式选择按钮组 */}
-                  <div className="grid grid-cols-4 gap-2">
-                    {[
-                      { value: 'system', label: '跟随系统', icon: 'fa-desktop' },
-                      { value: 'on', label: '始终开启', icon: 'fa-moon' },
-                      { value: 'off', label: '始终关闭', icon: 'fa-sun' },
-                      { value: 'scheduled', label: '定时', icon: 'fa-clock' },
-                    ].map((option) => (
-                      <button
-                        key={option.value}
-                        onClick={() => setDarkModePreference(option.value as 'system' | 'on' | 'off' | 'scheduled')}
-                        className={`group p-2 rounded-xl border transition-all duration-200 text-center select-none cursor-pointer ${darkModePreference === option.value
-                          ? 'border-blue-500/80 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 shadow-sm'
-                          : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                          }`}
-                      >
-                        <i
-                          className={`fa-solid ${option.icon} text-sm transition-colors ${darkModePreference === option.value
-                            ? 'text-blue-500 dark:text-blue-400'
-                            : 'text-slate-400 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200'
-                            } select-none`}
-                        ></i>
-                        <div className="font-medium text-xs mt-1 select-none">{option.label}</div>
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* 当前状态描述 */}
-                  <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                    {darkModePreference === 'system' && '跟随系统主题自动切换'}
-                    {darkModePreference === 'on' && '始终使用深色主题'}
-                    {darkModePreference === 'off' && '始终使用浅色主题'}
-                    {darkModePreference === 'scheduled' && `${darkModeScheduleStart} - ${darkModeScheduleEnd} 自动开启深色模式`}
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-tight truncate">
+                    系统设置
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                    {activeTabInfo.label}
                   </p>
+                </div>
+              </div>
 
-                  {/* 自定义时间设置 - 仅当选择 scheduled 时显示 */}
-                  {darkModePreference === 'scheduled' && (
-                    <div className="flex items-center gap-4 pt-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm text-slate-600 dark:text-slate-300">开始</span>
-                        <input
-                          type="time"
-                          value={darkModeScheduleStart}
-                          onChange={(e) => setDarkModeScheduleStart(e.target.value)}
-                          className="px-2.5 py-1 text-sm rounded-lg acrylic-input text-slate-900 dark:text-slate-100 focus:outline-none"
-                        />
-                      </div>
-                      <span className="text-slate-400">-</span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm text-slate-600 dark:text-slate-300">结束</span>
-                        <input
-                          type="time"
-                          value={darkModeScheduleEnd}
-                          onChange={(e) => setDarkModeScheduleEnd(e.target.value)}
-                          className="px-2.5 py-1 text-sm rounded-lg acrylic-input text-slate-900 dark:text-slate-100 focus:outline-none"
-                        />
-                      </div>
-                    </div>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSearchOpen((prev) => !prev);
+                    if (!mobileSearchOpen) {
+                      requestAnimationFrame(() => searchInputRef.current?.focus());
+                    }
+                  }}
+                  className={`w-8 h-8 rounded-lg acrylic-btn flex items-center justify-center ${
+                    mobileSearchOpen
+                      ? 'text-blue-600 dark:text-blue-400'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                  aria-label="搜索设置"
+                >
+                  <SearchIcon className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="w-8 h-8 rounded-lg acrylic-btn flex items-center justify-center text-slate-600 dark:text-slate-300"
+                  aria-label="关闭设置"
+                >
+                  <CloseIcon className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {mobileSearchOpen && (
+              <div className="px-3 pb-2.5">
+                <div className="relative flex items-center">
+                  <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="搜索设置项..."
+                    className="w-full h-8 pl-8 pr-8 rounded-lg acrylic-input text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
+                      aria-label="清除搜索"
+                    >
+                      <CloseIcon className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="border-t border-slate-900/[0.05] dark:border-white/[0.06] px-2.5 py-2 flex gap-1.5 overflow-x-auto scrollbar-hide">
+              {ALL_SETTINGS_TABS.map((tab) => {
+                const Icon = TAB_ICON_MAP[tab.id];
+                const isActive = activeTab === tab.id && !searchQuery.trim();
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    data-settings-tab={tab.id}
+                    onClick={() => handleSelectTab(tab.id)}
+                    className={`flex-shrink-0 h-7 px-2.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </header>
+        )}
+
+        {/* ======================== 右侧主视口 ======================== */}
+        <main className="flex-1 min-w-0 flex flex-col overflow-hidden relative">
+          {/* 桌面端单行指令顶栏 */}
+          {!isMobile && (
+            <div className="h-[60px] px-6 flex items-center justify-between gap-4 border-b border-slate-900/[0.06] dark:border-white/[0.07] bg-white/20 dark:bg-white/[0.015] flex-shrink-0">
+              <div className="min-w-0 flex-1">
+                <h1 className="text-[15px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                  {searchQuery.trim() ? `搜索设置` : activeTabInfo.label}
+                </h1>
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  {searchQuery.trim()
+                    ? `找到 ${searchResults.length} 个相关设置项`
+                    : activeTabInfo.description}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-3 flex-shrink-0">
+                <div className="relative w-[220px]">
+                  <SearchIcon className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="搜索设置... ( / )"
+                    aria-label="搜索设置"
+                    className="w-full h-8 pl-8 pr-7 rounded-lg acrylic-input text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      aria-label="清除搜索"
+                    >
+                      <CloseIcon className="w-3 h-3" />
+                    </button>
                   )}
                 </div>
 
-                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
+                <div className="w-px h-5 bg-slate-900/10 dark:bg-white/10" />
 
-                {/* 动画样式开关 */}
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <i className="fa-solid fa-wand-magic-sparkles text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        动画样式
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      {animationStyle === 'dynamic' ? '灵动弹簧动画，更多视觉反馈' : '简约平滑动画，更稳定流畅'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setAnimationStyle(animationStyle === 'dynamic' ? 'simple' : 'dynamic')}
-                    className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${animationStyle === 'dynamic'
-                      ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-                      : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-                      }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${animationStyle === 'dynamic'
-                        ? 'translate-x-6 shadow-blue-200'
-                        : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-                        }`}
-                    />
-                  </button>
-                </div>
-
-                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-
-                {/* 壁纸遮罩模式选择 */}
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <i className="fa-solid fa-circle-half-stroke text-slate-600 dark:text-slate-300 text-sm"></i>
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        壁纸遮罩
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      {darkOverlayMode === 'off' ? '显示原始壁纸' : darkOverlayMode === 'always' ? '始终覆盖暗角遮罩' : '根据壁纸亮度自动判断'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setDarkOverlayMode('off')}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${darkOverlayMode === 'off'
-                        ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      关闭
-                    </button>
-                    <button
-                      onClick={() => setDarkOverlayMode('always')}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${darkOverlayMode === 'always'
-                        ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      始终
-                    </button>
-                    <button
-                      onClick={() => setDarkOverlayMode('smart')}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${darkOverlayMode === 'smart'
-                        ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      <i className="fa-solid fa-wand-magic-sparkles mr-1"></i>智能
-                    </button>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="w-9 h-9 rounded-xl acrylic-btn flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                  title="关闭 (Esc)"
+                  aria-label="关闭设置"
+                >
+                  <CloseIcon className="w-4 h-4" />
+                </button>
               </div>
             </div>
-            <div id="wallpaper" ref={(el) => (sectionsRef.current['wallpaper'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-image text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">壁纸设置</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
+          )}
 
-              {/* 壁纸设置区域 */}
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-5">
-                {/* 模式切换 Tab */}
-                <div className="flex p-1 bg-slate-900/5 dark:bg-white/[0.06] border border-white/40 dark:border-white/10 rounded-xl select-none relative">
-                  <button
-                    onClick={() => setWallpaperResolution(lastBingResolution)}
-                    className={`relative flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-medium rounded-lg transition-colors duration-200 ${wallpaperResolution !== 'custom'
-                      ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                  >
-                    {wallpaperResolution !== 'custom' && (
-                      <motion.div
-                        layoutId="activeTab"
-                        className="absolute inset-0 acrylic-subpanel rounded-lg"
-                        transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-2">
-                      <i className="fa-solid fa-image"></i>
-                      每日必应
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => setWallpaperResolution('custom')}
-                    className={`relative flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-medium rounded-lg transition-colors duration-200 ${wallpaperResolution === 'custom'
-                      ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                  >
-                    {wallpaperResolution === 'custom' && (
-                      <motion.div
-                        layoutId="activeTab"
-                        className="absolute inset-0 acrylic-subpanel rounded-lg"
-                        transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-2">
-                      <i className="fa-solid fa-upload"></i>
-                      自定义壁纸
-                    </span>
-                  </button>
-                </div>
-
-                {/* 内容区域 */}
-                <div className="min-h-[180px]">
-                  {wallpaperResolution !== 'custom' ? (
-                    /* 必应壁纸分辨率选择 */
-                    <div className="space-y-4 animate-fadeIn">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <i className="fa-solid fa-image text-blue-500 text-sm"></i>
-                          <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                            壁纸分辨率
-                          </label>
-                        </div>
-                        <div className="relative group">
-                          <i className="fa-solid fa-info-circle text-slate-400 text-xs cursor-help"></i>
-                          <div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-slate-900/92 text-slate-50 border border-white/15 text-xs rounded-lg shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
-                            💡 更改分辨率后会重新加载壁纸并更新缓存
-                            <div className="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-slate-900/92"></div>
-                          </div>
-                        </div>
+          {/* 主滚动容器（保留 id="settings-content-scroll-container" 用于性能测量） */}
+          <div
+            id="settings-content-scroll-container"
+            ref={scrollContainerRef}
+            className="flex-1 min-h-0 overflow-y-auto ws-scroll bg-transparent"
+          >
+            <div className="max-w-[700px] mx-auto px-4 sm:px-6 py-5 sm:py-6">
+              {searchQuery.trim() ? (
+                <div className="space-y-2.5">
+                  {searchResults.length === 0 ? (
+                    <div className="st-card rounded-xl py-12 px-6 text-center">
+                      <SearchIcon className="w-8 h-8 text-slate-400 mx-auto mb-2.5 opacity-70" />
+                      <div className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                        未找到与“{searchQuery.trim()}”相关的设置
                       </div>
-
-                      <div className="grid grid-cols-2 gap-3 select-none">
-                        {[
-                          { value: '4k', label: '4K 超高清', desc: '大屏设备', icon: 'fa-desktop' },
-                          { value: '1080p', label: '1080p 高清', desc: '推荐', icon: 'fa-laptop' },
-                          { value: '720p', label: '720p 标清', desc: '网络较慢', icon: 'fa-wifi' },
-                          { value: 'mobile', label: '竖屏壁纸', desc: '移动设备', icon: 'fa-mobile-alt' },
-                        ].map((option) => (
-                          <button
-                            key={option.value}
-                            onClick={() => setWallpaperResolution(option.value as WallpaperResolution)}
-                            className={`group p-3 rounded-xl border transition-all duration-200 text-left select-none cursor-pointer ${wallpaperResolution === option.value
-                              ? 'border-blue-500/80 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 shadow-sm'
-                              : 'acrylic-btn text-slate-800 dark:text-slate-100'
-                              }`}
-                          >
-                            <div className="flex items-center gap-2 mb-1">
-                              <i
-                                className={`fa-solid ${option.icon} text-sm transition-colors ${wallpaperResolution === option.value
-                                  ? 'text-blue-500 dark:text-blue-400'
-                                  : 'text-slate-400 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200'
-                                  } select-none`}
-                              ></i>
-                              <div className="font-medium text-sm select-none">{option.label}</div>
-                            </div>
-                            <div className="text-xs text-slate-600 dark:text-slate-300 select-none">{option.desc}</div>
-                          </button>
-                        ))}
-                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        可以尝试搜索：透明度、壁纸、夜间模式、倒计时、同步、搜索引擎
+                      </p>
                     </div>
                   ) : (
-                    /* 自定义壁纸管理 */
-                    <div className="space-y-4 animate-fadeIn">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <i className="fa-solid fa-upload text-blue-500 text-sm"></i>
-                          <span className="text-sm font-medium text-slate-800 dark:text-slate-100">上传壁纸</span>
-                        </div>
-                        <div className="relative group">
-                          <i className="fa-solid fa-info-circle text-slate-400 text-xs cursor-help"></i>
-                          <div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-slate-900/92 text-slate-50 border border-white/15 text-xs rounded-lg shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
-                            <div className="space-y-1">
-                              <div>• 图片：JPG、PNG、WebP，≤ 10MB</div>
-                              <div>• 视频：MP4，≤ 100MB</div>
-                              <div>• 图片会自动压缩优化</div>
-                              {customWallpaperInfo.exists && (
-                                <div>• 当前壁纸: {customWallpaperInfo.sizeText}</div>
-                              )}
-                            </div>
-                            <div className="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-slate-900/92"></div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 拖拽上传区域 */}
-                      <div className="flex gap-3">
-                        <input
-                          type="file"
-                          accept=".jpg,.jpeg,.png,.webp,.mp4"
-                          onChange={handleWallpaperUpload}
-                          className="hidden"
-                          id="wallpaper-upload"
-                          disabled={uploadingWallpaper}
-                        />
-                        <div
-                          className={`flex-1 relative ${uploadingWallpaper ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-                          onDrop={handleWallpaperDrop}
-                          onDragOver={handleDragOver}
-                          onDragEnter={handleDragEnter}
-                          onDragLeave={handleDragLeave}
-                        >
-                          <label
-                            htmlFor="wallpaper-upload"
-                            className={`flex items-center justify-center gap-2 px-4 py-8 text-sm font-medium rounded-xl border-2 border-dashed transition-all w-full ${uploadingWallpaper
-                              ? 'border-slate-300/60 dark:border-white/15 bg-slate-500/10 text-slate-400 cursor-not-allowed'
-                              : isDragOver
-                                ? 'border-blue-500 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300'
-                                : isGlobalDragOver
-                                  ? 'border-blue-400 bg-blue-500/10 text-blue-600 dark:text-blue-400 animate-pulse'
-                                  : 'border-blue-400/50 dark:border-blue-400/40 bg-white/40 dark:bg-white/[0.04] text-blue-600 dark:text-blue-400 hover:border-blue-500/70 hover:bg-blue-500/10'
-                              }`}
+                    <div className="st-card rounded-xl divide-y divide-slate-900/[0.06] dark:divide-white/[0.07] overflow-hidden">
+                      {searchResults.map((entry) => {
+                        const Icon = TAB_ICON_MAP[entry.tabId];
+                        return (
+                          <button
+                            key={entry.settingId}
+                            type="button"
+                            onClick={() => handleJumpToSearchResult(entry)}
+                            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/60 dark:hover:bg-white/[0.05] transition-colors group cursor-pointer"
                           >
-                            <div className="text-center space-y-2">
-                              {uploadingWallpaper ? (
-                                <>
-                                  <i className="fa-solid fa-spinner fa-spin text-2xl"></i>
-                                  <div>上传中...</div>
-                                </>
-                              ) : isDragOver ? (
-                                <>
-                                  <i className="fa-solid fa-hand-point-down text-2xl"></i>
-                                  <div>松开鼠标上传</div>
-                                </>
-                              ) : (
-                                <>
-                                  <i className="fa-solid fa-cloud-upload-alt text-2xl mb-1"></i>
-                                  <div>点击或拖拽上传壁纸</div>
-                                  <div className="text-xs text-slate-500 dark:text-slate-400 font-normal">图片 ≤10MB · 视频 ≤100MB</div>
-                                </>
-                              )}
+                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                              <div className="w-7 h-7 rounded-lg bg-slate-900/[0.045] dark:bg-white/[0.06] border border-slate-900/[0.05] dark:border-white/[0.08] flex items-center justify-center text-slate-600 dark:text-slate-300 flex-shrink-0 mt-0.5">
+                                <Icon className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-[13.5px] font-medium text-slate-900 dark:text-slate-100">
+                                    {entry.title}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-slate-900/[0.055] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300">
+                                    {entry.tabLabel}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                                  {entry.description}
+                                </p>
+                              </div>
                             </div>
-                          </label>
-                        </div>
-                      </div>
-
-                      {/* 壁纸管理按钮 */}
-                      {wallpapers.length > 0 && (
-                        <button
-                          onClick={() => setShowWallpaperGallery(true)}
-                          className="w-full flex items-center justify-center gap-2 px-4 py-3 acrylic-btn text-blue-600 dark:text-blue-300 text-sm font-medium rounded-xl"
-                        >
-                          <i className="fa-solid fa-images"></i>
-                          <span>管理壁纸库 ({wallpapers.length})</span>
-                        </button>
-                      )}
+                            <ChevronRightIcon className="w-4 h-4 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 flex-shrink-0" />
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
-              </div>
-            </div>
-
-            <div id="features" ref={(el) => (sectionsRef.current['features'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-cogs text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">基础功能</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
-                {/* 视差效果开关 */}
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <i className="fa-solid fa-mouse text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        视差背景效果
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      {parallaxEnabled ? '背景会跟随鼠标轻微移动' : '背景固定不动'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setParallaxEnabled(!parallaxEnabled)}
-                    className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${parallaxEnabled
-                      ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-                      : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-                      }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${parallaxEnabled
-                        ? 'translate-x-6 shadow-blue-200'
-                        : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-                        }`}
-                    />
-                  </button>
-                </div>
-
-                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-
-                {/* 搜索行为开关 */}
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <i className="fa-solid fa-external-link-alt text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        链接打开方式
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      {searchInNewTab ? '在新标签页中打开搜索结果和卡片' : '在当前页面直接跳转'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setSearchInNewTab(!searchInNewTab)}
-                    className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${searchInNewTab
-                      ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-                      : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-                      }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${searchInNewTab
-                        ? 'translate-x-6 shadow-blue-200'
-                        : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-                        }`}
-                    />
-                  </button>
-                </div>
-
-                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-
-                {/* 自动排序开关 */}
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <i className="fa-solid fa-sort text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        卡片自动排序
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      {autoSortEnabled ? '按访问次数自动排序卡片' : '保持手动拖拽的顺序'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setAutoSortEnabled(!autoSortEnabled)}
-                    className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${autoSortEnabled
-                      ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-                      : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-                      }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${autoSortEnabled
-                        ? 'translate-x-6 shadow-blue-200'
-                        : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-                        }`}
-                    />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div id="searchEngine" ref={(el) => (sectionsRef.current['searchEngine'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-magnifying-glass text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">搜索引擎</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300">
-                <p className="text-xs text-slate-600 dark:text-slate-300 mb-4">
-                  管理可用的搜索引擎,内置项可启用 / 禁用,自定义项可增删改
-                </p>
-                <SearchEngineManager />
-              </div>
-            </div>
-
-            <div id="interaction" ref={(el) => (sectionsRef.current['interaction'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-wand-magic-sparkles text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">交互体验</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
-                {/* 氛围效果模式选择 */}
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <i className={`fa-solid ${
-                        atmosphereMode === 'snow' ? 'fa-snowflake text-cyan-500' :
-                        atmosphereMode === 'leaf' ? 'fa-leaf text-amber-500' :
-                        atmosphereMode === 'cherry' ? 'fa-fan text-pink-400' :
-                        atmosphereMode === 'firefly' ? 'fa-fire text-yellow-400' :
-                        'fa-snowflake text-cyan-500'
-                      } text-sm`}></i>
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        氛围效果
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      {atmosphereMode === 'auto' && '根据季节自动切换效果'}
-                      {atmosphereMode === 'snow' && '显示雪花飘落效果'}
-                      {atmosphereMode === 'leaf' && '显示落叶飘落效果'}
-                      {atmosphereMode === 'cherry' && '显示樱花花瓣飘落效果'}
-                      {atmosphereMode === 'firefly' && '显示萤火虫闪烁效果'}
-                      {atmosphereMode === 'off' && '已关闭氛围效果'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setAtmosphereMode('auto')}
-                      className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'auto'
-                        ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      <i className="fa-solid fa-wand-magic-sparkles mr-1"></i>自动
-                    </button>
-                    <button
-                      onClick={() => setAtmosphereMode('snow')}
-                      className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'snow'
-                        ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      <i className="fa-solid fa-snowflake mr-1"></i>雪花
-                    </button>
-                    <button
-                      onClick={() => setAtmosphereMode('leaf')}
-                      className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'leaf'
-                        ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-md'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      <i className="fa-solid fa-leaf mr-1"></i>落叶
-                    </button>
-                    <button
-                      onClick={() => setAtmosphereMode('cherry')}
-                      className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'cherry'
-                        ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      <i className="fa-solid fa-fan mr-1"></i>樱花
-                    </button>
-                    <button
-                      onClick={() => setAtmosphereMode('firefly')}
-                      className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'firefly'
-                        ? 'bg-gradient-to-r from-amber-600 to-yellow-600 text-white shadow-md shadow-amber-300/30'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      <i className="fa-solid fa-fire mr-1"></i>萤火
-                    </button>
-                    <button
-                      onClick={() => setAtmosphereMode('off')}
-                      className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'off'
-                        ? 'bg-gradient-to-r from-gray-500 to-gray-600 text-white shadow-md'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      关闭
-                    </button>
-                  </div>
-                </div>
-
-                {/* 氛围效果粒子数量滑轨 - 未关闭时显示 */}
-                {atmosphereMode !== 'off' && (
-                  <>
-                    <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2">
-                            <i className="fa-solid fa-sliders text-indigo-500 text-sm"></i>
-                            <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                              粒子数量
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 select-none">过多的粒子会消耗更多性能哦</p>
-                        </div>
-                        <span className="text-sm font-medium text-blue-600 dark:text-blue-400">
-                          {Math.round(atmosphereParticleCount / 2)}
-                        </span>
-                      </div>
-                      <SmoothSlider
-                        min={1}
-                        max={100}
-                        step={1}
-                        value={Math.round(atmosphereParticleCount / 2)}
-                        onChange={(v) => setAtmosphereParticleCount(v * 2)}
-                        darkMode={darkMode}
-                        className="w-full appearance-none cursor-pointer"
-                        ariaLabel="氛围粒子数量"
-                      />
-                      <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-                        <span>1</span>
-                        <span>100</span>
-                      </div>
-                    </div>
-
-                    {/* 风力效果开关 */}
-                    <div className="flex items-center justify-between pt-3 border-t border-slate-200/60 dark:border-white/10">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <i className="fa-solid fa-wind text-cyan-500 text-sm"></i>
-                          <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                            风力效果
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                          {atmosphereWindEnabled ? '粒子会受风力影响飘动' : '粒子自然下落'}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => setAtmosphereWindEnabled(!atmosphereWindEnabled)}
-                        className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${atmosphereWindEnabled
-                          ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-                          : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-                          }`}
-                      >
-                        <span
-                          className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${atmosphereWindEnabled
-                            ? 'translate-x-6 shadow-blue-200'
-                            : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-                            }`}
-                        />
-                      </button>
-                    </div>
-                  </>
-                )}
-
-                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-
-                {/* AI图标显示模式 */}
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <i className="fa-solid fa-robot text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        AI图标样式
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      {aiIconDisplayMode === 'dropdown' ? '下拉面板式，网格布局展示AI服务' : '圆形布局，悬停时环绕展开'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setAiIconDisplayMode('circular')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${aiIconDisplayMode === 'circular'
-                        ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      <i className="fa-solid fa-circle-nodes mr-1"></i>
-                      圆形
-                    </button>
-                    <button
-                      onClick={() => setAiIconDisplayMode('dropdown')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${aiIconDisplayMode === 'dropdown'
-                        ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                        }`}
-                    >
-                      <i className="fa-solid fa-grip mr-1"></i>
-                      面板
-                    </button>
-                  </div>
-                </div>
-
-                {/* AI图标排序 */}
-                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-                <div>
-                  <div className="flex items-center gap-2 mb-3">
-                    <i className="fa-solid fa-sort text-blue-500 text-sm"></i>
-                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                      AI图标排序
-                    </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400 select-none">拖拽调整顺序</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {aiIconOrder.map((id, index) => {
-                      const ICON_MAP: Record<string, { name: string; src: string }> = {
-                        chatGPT: { name: 'ChatGPT', src: 'icon/chatgpt.svg' },
-                        Gemini: { name: 'Gemini', src: 'icon/gemini.svg' },
-                        Deepseek: { name: 'Deepseek', src: 'icon/deepseek.svg' },
-                        Kimi: { name: 'Kimi', src: 'icon/kimi.svg' },
-                        Grok: { name: 'Grok', src: 'icon/grok.svg' },
-                        Claude: { name: 'Claude', src: 'icon/claude.svg' },
-                        Mimo: { name: 'Mimo', src: 'icon/mimo.svg' },
-                        Zhipu: { name: 'Zhipu', src: 'icon/zhipu.svg' },
-                        Qwen: { name: 'Qwen', src: 'icon/qwen.svg' },
-                      };
-                      const info = ICON_MAP[id];
-                      if (!info) return null;
-                      return (
-                        <AiIconSortItem
-                          key={id}
-                          id={id}
-                          index={index}
-                          name={info.name}
-                          src={info.src}
-                          moveItem={(dragIdx: number, hoverIdx: number) => {
-                            const newOrder = [...aiIconOrder];
-                            const [removed] = newOrder.splice(dragIdx, 1);
-                            newOrder.splice(hoverIdx, 0, removed);
-                            setAiIconOrder(newOrder);
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div id="time" ref={(el) => (sectionsRef.current['time'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-clock text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">时间设置</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              {/* 时间设置区域 */}
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
-                {/* 时间组件开关 */}
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <i className="fa-solid fa-clock text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                        显示时间组件
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      {timeComponentEnabled ? '在搜索框上方显示当前时间和日期' : '隐藏时间和日期显示'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setTimeComponentEnabled(!timeComponentEnabled)}
-                    className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${timeComponentEnabled
-                      ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-                      : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-                      }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${timeComponentEnabled
-                        ? 'translate-x-6 shadow-blue-200'
-                        : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-                        }`}
-                    />
-                  </button>
-                </div>
-
-                {timeComponentEnabled && (
-                  <>
-                    <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-
-                    {/* 年月日独立开关 */}
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-2">
-                        <i className="fa-solid fa-calendar text-blue-500 text-sm"></i>
-                        <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                          日期显示控制
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-3">
-                        {/* 年份开关 */}
-                        <div className="flex flex-col items-center space-y-2">
-                          <button
-                            onClick={() => setShowYear(!showYear)}
-                            className={`w-full p-3 rounded-xl border transition-all duration-200 text-center select-none cursor-pointer ${showYear
-                              ? 'border-blue-500/80 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 shadow-sm'
-                              : 'acrylic-btn text-slate-800 dark:text-slate-100'
-                              }`}
-                          >
-                            <div className="flex items-center justify-center gap-2 mb-1">
-                              <i
-                                className={`fa-solid fa-calendar-alt text-sm transition-colors ${showYear ? 'text-blue-500 dark:text-blue-400' : 'text-slate-400'
-                                  } select-none`}
-                              ></i>
-                              <div className="font-medium text-sm select-none">年份</div>
-                            </div>
-                            <div className="text-xs text-slate-600 dark:text-slate-300 select-none">2024年</div>
-                          </button>
-                        </div>
-
-                        {/* 月份开关 */}
-                        <div className="flex flex-col items-center space-y-2">
-                          <button
-                            onClick={() => setShowMonth(!showMonth)}
-                            className={`w-full p-3 rounded-xl border transition-all duration-200 text-center select-none cursor-pointer ${showMonth
-                              ? 'border-blue-500/80 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 shadow-sm'
-                              : 'acrylic-btn text-slate-800 dark:text-slate-100'
-                              }`}
-                          >
-                            <div className="flex items-center justify-center gap-2 mb-1">
-                              <i
-                                className={`fa-solid fa-calendar-check text-sm transition-colors ${showMonth ? 'text-blue-500 dark:text-blue-400' : 'text-slate-400'
-                                  } select-none`}
-                              ></i>
-                              <div className="font-medium text-sm select-none">月份</div>
-                            </div>
-                            <div className="text-xs text-slate-600 dark:text-slate-300 select-none">8月</div>
-                          </button>
-                        </div>
-
-                        {/* 日期开关 */}
-                        <div className="flex flex-col items-center space-y-2">
-                          <button
-                            onClick={() => setShowDay(!showDay)}
-                            className={`w-full p-3 rounded-xl border transition-all duration-200 text-center select-none cursor-pointer ${showDay
-                              ? 'border-blue-500/80 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 shadow-sm'
-                              : 'acrylic-btn text-slate-800 dark:text-slate-100'
-                              }`}
-                          >
-                            <div className="flex items-center justify-center gap-2 mb-1">
-                              <i
-                                className={`fa-solid fa-calendar-day text-sm transition-colors ${showDay ? 'text-blue-500 dark:text-blue-400' : 'text-slate-400'
-                                  } select-none`}
-                              ></i>
-                              <div className="font-medium text-sm select-none">日期</div>
-                            </div>
-                            <div className="text-xs text-slate-600 dark:text-slate-300 select-none">28日</div>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-
-                    {/* 显示星期开关 */}
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <i className="fa-solid fa-calendar-week text-blue-500 text-sm"></i>
-                          <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                            显示星期
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                          {showWeekday ? '显示当前是星期几' : '隐藏星期信息'}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => setShowWeekday(!showWeekday)}
-                        className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${showWeekday
-                          ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-                          : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-                          }`}
-                      >
-                        <span
-                          className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${showWeekday
-                            ? 'translate-x-6 shadow-blue-200'
-                            : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-                            }`}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-
-                    {/* 精确到秒设置 */}
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <i className="fa-solid fa-stopwatch text-blue-500 text-sm"></i>
-                          <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                            精确到秒
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                          {showSeconds ? '显示精确的秒数时间' : '只显示时:分，冒号每秒闪烁'}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => setShowSeconds(!showSeconds)}
-                        className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${showSeconds
-                          ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-                          : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-                          }`}
-                      >
-                        <span
-                          className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${showSeconds
-                            ? 'translate-x-6 shadow-blue-200'
-                            : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-                            }`}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-
-                    {/* 下班倒计时设置 */}
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <i className="fa-solid fa-hourglass-half text-blue-500 text-sm"></i>
-                            <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
-                              下班倒计时
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                            {workCountdownEnabled
-                              ? '鼠标悬停时间显示距离午休/下班时间'
-                              : '禁用倒计时功能'}
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => setWorkCountdownEnabled(!workCountdownEnabled)}
-                          className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${workCountdownEnabled
-                            ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-                            : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-                            }`}
-                        >
-                          <span
-                            className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${workCountdownEnabled
-                              ? 'translate-x-6 shadow-blue-200'
-                              : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-                              }`}
-                          />
-                        </button>
-                      </div>
-
-                      {workCountdownEnabled && (
-                        <div className="grid grid-cols-2 gap-4 pt-2">
-                          <div className="space-y-2">
-                            <label className="text-xs text-slate-600 dark:text-slate-300 font-medium ml-1">午休时间</label>
-                            <input
-                              type="time"
-                              value={lunchTime}
-                              onChange={(e) => setLunchTime(e.target.value)}
-                              className="w-full px-3 py-2 acrylic-input rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <label className="text-xs text-slate-600 dark:text-slate-300 font-medium ml-1">下班时间</label>
-                            <input
-                              type="time"
-                              value={offWorkTime}
-                              onChange={(e) => setOffWorkTime(e.target.value)}
-                              className="w-full px-3 py-2 acrylic-input rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div id="cards" ref={(el) => (sectionsRef.current['cards'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-layer-group text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">卡片管理</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300">
-                <div className="flex items-center justify-between mb-3">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <i className="fa-solid fa-layer-group text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">卡片收藏</span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      当前有 {websites.length} 个卡片
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setShowAddCardModal(true)}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 acrylic-btn text-blue-600 dark:text-blue-300 text-sm font-medium rounded-xl select-none"
-                >
-                  <i className="fa-solid fa-plus select-none"></i>
-                  <span className="select-none">添加新卡片</span>
-                </button>
-              </div>
-            </div>
-
-            <div id="data" ref={(el) => (sectionsRef.current['data'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-database text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">数据管理</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <i className="fa-solid fa-chart-simple text-blue-500 text-sm"></i>
-                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">使用统计</span>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 select-none">查看您的使用数据</p>
-                </div>
-
-                <button
-                  onClick={() => setShowUserStatsModal(true)}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 acrylic-btn text-blue-600 dark:text-blue-300 text-sm font-medium rounded-xl select-none"
-                >
-                  <i className="fa-solid fa-chart-simple select-none"></i>
-                  <span className="select-none">查看使用统计</span>
-                </button>
-
-                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
-
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <i className="fa-solid fa-database text-blue-500 text-sm"></i>
-                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">备份与恢复</span>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 select-none">导出或导入您的数据</p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 select-none">
-                  <button
-                    onClick={exportData}
-                    disabled={isExporting}
-                    className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 select-none acrylic-btn ${isExporting
-                      ? 'opacity-50 cursor-not-allowed text-slate-400'
-                      : 'text-blue-600 dark:text-blue-300'
-                      }`}
-                  >
-                    {isExporting ? (
-                      <>
-                        <i className="fa-solid fa-spinner fa-spin select-none"></i>
-                        <span className="select-none">导出中</span>
-                      </>
-                    ) : (
-                      <>
-                        <i className="fa-solid fa-download select-none"></i>
-                        <span className="select-none">导出数据</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isImporting}
-                    className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 select-none acrylic-btn ${isImporting
-                      ? 'opacity-50 cursor-not-allowed text-slate-400'
-                      : 'text-blue-600 dark:text-blue-300'
-                      }`}
-                  >
-                    {isImporting ? (
-                      <>
-                        <i className="fa-solid fa-spinner fa-spin select-none"></i>
-                        <span className="select-none">导入中</span>
-                      </>
-                    ) : (
-                      <>
-                        <i className="fa-solid fa-upload select-none"></i>
-                        <span className="select-none">导入数据</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json"
-                  onChange={importData}
-                  className="hidden"
-                />
-
-                <div className="bg-blue-500/10 dark:bg-blue-500/15 border border-blue-500/25 rounded-xl p-3 select-none">
-                  <div className="flex items-start gap-2 select-none">
-                    <i className="fa-solid fa-exclamation-triangle text-blue-500 dark:text-blue-400 text-sm mt-0.5 select-none"></i>
-                    <div className="select-none">
-                      <div className="text-xs font-medium text-blue-700 dark:text-blue-300 mb-1 select-none">
-                        重要提醒
-                      </div>
-                      <div className="text-xs text-blue-600 dark:text-blue-300/90 select-none">
-                        导入会覆盖所有当前数据，建议先导出备份
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div id="privacy" ref={(el) => (sectionsRef.current['privacy'] = el)} className="space-y-5 select-none settings-section scroll-mt-6">
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-                  <i className="fa-solid fa-shield-halved text-white text-xs"></i>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">隐私与帮助</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
-              </div>
-
-              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <i className="fa-solid fa-shield-halved text-blue-500 text-sm"></i>
-                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">隐私与帮助</span>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 select-none">管理隐私设置和查看使用教程</p>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3">
-                  <button
-                    onClick={() => setShowPrivacySettings(true)}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 acrylic-btn text-blue-600 dark:text-blue-300 text-sm font-medium rounded-xl select-none"
-                  >
-                    <i className="fa-solid fa-shield-halved select-none"></i>
-                    <span className="select-none">隐私设置</span>
-                  </button>
-
-                  <a
-                    href="/help/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 acrylic-btn text-slate-700 dark:text-slate-200 text-sm font-medium rounded-xl select-none"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    <i className="fa-solid fa-graduation-cap select-none"></i>
-                    <span className="select-none">使用教程</span>
-                    <i className="fa-solid fa-external-link-alt text-xs opacity-70 select-none"></i>
-                  </a>
-                </div>
-
-                {/* 图标修复功能 */}
-                <div className="pt-3 border-t border-slate-200/60 dark:border-white/10">
-                  <div className="text-center space-y-2">
-                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
-                      图标显示不正确？
-                      <button
-                        onClick={handleFixIcons}
-                        disabled={isFixingIcons}
-                        className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 underline ml-1 disabled:text-slate-400 disabled:no-underline"
-                      >
-                        点击修复
-                      </button>
-                    </p>
-
-                    {fixIconsMessage && (
-                      <div
-                        className={`text-xs px-3 py-2 rounded-xl border ${fixIconsMessage.includes('✅')
-                          ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border-emerald-500/30'
-                          : fixIconsMessage.includes('❌')
-                            ? 'text-red-700 dark:text-red-300 bg-red-500/15 border-red-500/30'
-                            : 'text-blue-700 dark:text-blue-300 bg-blue-500/15 border-blue-500/30'
-                          }`}
-                      >
-                        {isFixingIcons &&
-                          !fixIconsMessage.includes('✅') &&
-                          !fixIconsMessage.includes('❌') && (
-                            <i className="fa-solid fa-spinner fa-spin mr-1"></i>
-                          )}
-                        {fixIconsMessage}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
+              ) : (
+                renderActivePanel()
+              )}
             </div>
           </div>
-        </div>
+
+          {/* 桌面端极简底部状态栏 */}
+          {!isMobile && (
+            <footer className="h-9 px-6 flex-shrink-0 flex items-center justify-between border-t border-slate-900/[0.06] dark:border-white/[0.07] bg-white/20 dark:bg-white/[0.015] text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-3.5 overflow-hidden">
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <kbd className="ws-kbd">↑↓</kbd>切换分类
+                </span>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <kbd className="ws-kbd">/</kbd>搜索
+                </span>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <kbd className="ws-kbd">Esc</kbd>关闭
+                </span>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0 tabular-nums">
+                <span>配置实时生效</span>
+                <span className="opacity-40">·</span>
+                <span>更新于 {versionInfo.buildDate}</span>
+              </div>
+            </footer>
+          )}
+        </main>
       </motion.div>
 
+      {/* 新增卡片模态框 */}
       {showAddCardModal && (
         <CardEditModal
           id={`new-${Date.now()}`}
@@ -2435,28 +1270,23 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
           onClose={() => setShowAddCardModal(false)}
           onSave={handleSaveNewCard}
         />
-      )
-      }
+      )}
 
       {/* 隐私设置面板 */}
-      {
-        showPrivacySettings && (
-          <PrivacySettings
-            isOpen={showPrivacySettings}
-            onClose={() => setShowPrivacySettings(false)}
-          />
-        )
-      }
+      {showPrivacySettings && (
+        <PrivacySettings
+          isOpen={showPrivacySettings}
+          onClose={() => setShowPrivacySettings(false)}
+        />
+      )}
 
       {/* 账号与安全弹窗 */}
-      {
-        showAccountSecurityModal && (
-          <AccountSecurityModal
-            isOpen={showAccountSecurityModal}
-            onClose={() => setShowAccountSecurityModal(false)}
-          />
-        )
-      }
+      {showAccountSecurityModal && (
+        <AccountSecurityModal
+          isOpen={showAccountSecurityModal}
+          onClose={() => setShowAccountSecurityModal(false)}
+        />
+      )}
 
       {/* 导入确认对话框 */}
       <ConfirmModal
@@ -2480,289 +1310,39 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
       />
 
       {/* 壁纸管理画廊 */}
-      {
-        showWallpaperGallery && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center">
-            <motion.div
-              className="absolute inset-0 acrylic-backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowWallpaperGallery(false)}
-            />
-            <motion.div
-              data-acrylic-specular=""
-              className="relative acrylic-surface rounded-2xl max-w-4xl w-full mx-4 max-h-[80vh] flex flex-col overflow-hidden"
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 400 }}
-            >
-              {/* 标题栏 */}
-              <div className="flex items-center justify-between p-6 border-b border-white/40 dark:border-white/10">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-sm">
-                    <i className="fa-solid fa-images text-white"></i>
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">壁纸管理</h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300">共 {wallpapers.length} 张壁纸</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowWallpaperGallery(false)}
-                  className="w-9 h-9 rounded-full acrylic-btn flex items-center justify-center text-slate-600 dark:text-slate-300"
-                >
-                  <i className="fa-solid fa-xmark text-lg"></i>
-                </button>
-              </div>
-
-              {/* 壁纸网格 */}
-              <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-transparent">
-                {wallpapers.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full text-slate-500 dark:text-slate-400">
-                    <i className="fa-solid fa-image text-6xl mb-4"></i>
-                    <p className="text-lg">暂无壁纸</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                    {wallpapers.map((wallpaper) => (
-                      <motion.div
-                        key={wallpaper.metadata.id}
-                        className={`relative group rounded-xl overflow-hidden acrylic-subpanel transition-all duration-200 ${wallpaper.isActive
-                          ? 'ring-2 ring-blue-500 shadow-lg shadow-blue-500/20'
-                          : 'hover:border-white/80 dark:hover:border-white/25'
-                          }`}
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                      >
-                        {/* 壁纸缩略图 */}
-                        <div className="aspect-video bg-slate-900/10 dark:bg-black/30 relative">
-                          <img
-                            src={wallpaper.thumbnailUrl}
-                            alt={wallpaper.metadata.name}
-                            className="w-full h-full object-cover"
-                          />
-
-                          {/* 当前使用指示器 */}
-                          {wallpaper.isActive && (
-                            <div className="absolute top-2 right-2 bg-blue-500 text-white text-xs px-2 py-1 rounded-full flex items-center gap-1 shadow-sm">
-                              <i className="fa-solid fa-check"></i>
-                              <span>使用中</span>
-                            </div>
-                          )}
-
-                          {/* 视频角标 */}
-                          {wallpaper.metadata.type === 'video' && (
-                            <div className="absolute top-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded-full flex items-center gap-1">
-                              <i className="fa-solid fa-film"></i>
-                              <span>视频</span>
-                            </div>
-                          )}
-
-                          {/* 悬浮操作按钮 */}
-                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-all duration-200 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
-                            {/* 预览 */}
-                            <button
-                              onClick={() => handlePreviewWallpaper(wallpaper)}
-                              className="w-10 h-10 bg-white/90 hover:bg-white rounded-full flex items-center justify-center text-slate-800 shadow-md transition-colors"
-                              title="预览"
-                            >
-                              <i className="fa-solid fa-eye"></i>
-                            </button>
-
-                            {/* 使用 */}
-                            {!wallpaper.isActive && (
-                              <button
-                                onClick={() => handleSelectWallpaper(wallpaper.metadata.id)}
-                                className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white hover:bg-blue-600 shadow-md transition-colors"
-                                title="使用此壁纸"
-                              >
-                                <i className="fa-solid fa-check"></i>
-                              </button>
-                            )}
-
-                            {/* 下载 */}
-                            <button
-                              onClick={() => handleDownloadWallpaper(wallpaper.metadata.id)}
-                              className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white hover:bg-blue-600 shadow-md transition-colors"
-                              title="下载"
-                            >
-                              <i className="fa-solid fa-download"></i>
-                            </button>
-
-                            {/* 删除 */}
-                            <button
-                              onClick={() => handleDeleteWallpaper(wallpaper.metadata.id)}
-                              className="w-10 h-10 bg-red-500 rounded-full flex items-center justify-center text-white hover:bg-red-600 shadow-md transition-colors"
-                              title="删除"
-                            >
-                              <i className="fa-solid fa-trash"></i>
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* 壁纸信息 */}
-                        <div className="p-3">
-                          <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                            {wallpaper.metadata.name}
-                          </div>
-                          <div className="text-xs text-slate-600 dark:text-slate-300 mt-1">
-                            {wallpaper.metadata.width} × {wallpaper.metadata.height}
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400">
-                            {(wallpaper.metadata.size / 1024 / 1024).toFixed(2)} MB
-                          </div>
-                        </div>
-                      </motion.div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          </div>
-        )
-      }
+      {showWallpaperGallery && (
+        <WallpaperGalleryModal
+          wallpapers={wallpapers}
+          onClose={() => setShowWallpaperGallery(false)}
+          onPreview={handlePreviewWallpaper}
+          onSelect={handleSelectWallpaper}
+          onDownload={handleDownloadWallpaper}
+          onDelete={handleDeleteWallpaper}
+        />
+      )}
 
       {/* 壁纸预览模态框 */}
-      {
-        showPreviewModal && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center">
-            <motion.div
-              className="absolute inset-0 acrylic-backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => {
-                setShowPreviewModal(false);
-                setPreviewWallpaper(null);
-              }}
-            />
-            <motion.div
-              className="relative max-w-6xl max-h-[90vh] mx-4"
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.8, opacity: 0 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 400 }}
-            >
-              {/* 关闭按钮 */}
-              <button
-                onClick={() => {
-                  setShowPreviewModal(false);
-                  setPreviewWallpaper(null);
-                }}
-                className="absolute -top-12 right-0 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white flex items-center justify-center transition-colors"
-              >
-                <i className="fa-solid fa-xmark text-xl"></i>
-              </button>
-
-              {/* 预览内容 */}
-              {loadingPreview ? (
-                <div className="relative flex items-center justify-center w-96 h-64 acrylic-surface rounded-2xl">
-                  <div className="text-center text-slate-800 dark:text-slate-100">
-                    <i className="fa-solid fa-spinner fa-spin text-4xl mb-4 text-blue-500"></i>
-                    <p className="text-lg font-medium">正在加载预览...</p>
-                  </div>
-                </div>
-              ) : previewWallpaper ? (
-                <>
-                  {previewWallpaper.metadata.type === 'video' ? (
-                    <video
-                      src={previewWallpaper.fullImageUrl}
-                      className="max-w-full max-h-[80vh] rounded-xl shadow-2xl"
-                      autoPlay
-                      loop
-                      muted
-                      playsInline
-                      controls
-                    />
-                  ) : (
-                    <img
-                      src={previewWallpaper.fullImageUrl}
-                      alt={previewWallpaper.metadata.name}
-                      className="max-w-full max-h-[80vh] rounded-xl shadow-2xl"
-                    />
-                  )}
-
-                  {/* 壁纸信息 */}
-                  <div className="mt-4 relative acrylic-surface rounded-xl p-4 flex items-center justify-between">
-                    <div>
-                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                        {previewWallpaper.metadata.name}
-                      </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 mt-1">
-                        {previewWallpaper.metadata.width} × {previewWallpaper.metadata.height} •{' '}
-                        {(previewWallpaper.metadata.size / 1024 / 1024).toFixed(2)} MB
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => handleSelectWallpaper(previewWallpaper.metadata.id)}
-                        className="px-4 py-2 bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white text-sm rounded-lg shadow-sm transition-all flex items-center gap-2"
-                      >
-                        <i className="fa-solid fa-check"></i>
-                        <span>使用此壁纸</span>
-                      </button>
-                      <button
-                        onClick={() => handleDownloadWallpaper(previewWallpaper.metadata.id)}
-                        className="px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white text-sm rounded-lg shadow-sm transition-all flex items-center gap-2"
-                      >
-                        <i className="fa-solid fa-download"></i>
-                        <span>下载</span>
-                      </button>
-                    </div>
-                  </div>
-                </>
-              ) : null}
-            </motion.div>
-          </div>
-        )
-      }
+      {showPreviewModal && (
+        <WallpaperPreviewModal
+          loading={loadingPreview}
+          previewWallpaper={previewWallpaper}
+          onClose={() => {
+            setShowPreviewModal(false);
+            setPreviewWallpaper(null);
+          }}
+          onSelect={handleSelectWallpaper}
+          onDownload={handleDownloadWallpaper}
+        />
+      )}
 
       {/* 使用统计模态框 */}
-      {
-        showUserStatsModal && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center">
-            <motion.div
-              className="absolute inset-0 acrylic-backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowUserStatsModal(false)}
-            />
-            <motion.div
-              data-acrylic-specular=""
-              className="relative acrylic-surface rounded-2xl w-full max-w-2xl mx-4 overflow-hidden"
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            >
-              {/* 标题栏 */}
-              <div className="flex items-center justify-between p-4 border-b border-white/40 dark:border-white/10 bg-white/30 dark:bg-white/[0.03]">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center shadow-sm">
-                    <i className="fa-solid fa-chart-pie text-white text-sm"></i>
-                  </div>
-                  <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">使用统计</h3>
-                </div>
-                <button
-                  onClick={() => setShowUserStatsModal(false)}
-                  className="w-8 h-8 flex items-center justify-center rounded-full acrylic-btn text-slate-600 dark:text-slate-300"
-                >
-                  <i className="fa-solid fa-xmark text-lg"></i>
-                </button>
-              </div>
-
-              {/* 内容区域 */}
-              <div className="p-6 max-h-[80vh] overflow-y-auto custom-scrollbar bg-transparent">
-                <UserStatsDisplay websites={websites} />
-              </div>
-            </motion.div>
-          </div>
-        )
-      }
-    </div >
+      {showUserStatsModal && (
+        <UserStatsModal
+          websites={websites}
+          onClose={() => setShowUserStatsModal(false)}
+        />
+      )}
+    </div>
   );
 }
 

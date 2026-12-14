@@ -1,0 +1,130 @@
+/* ==========================================================================
+   Settings Studio Styles — Win 11 Soft Frosted Glass (60fps Performance)
+   ========================================================================== */
+
+/* 单层半透明分组卡片：复用外层 acrylic-surface 噪点，避免嵌套模糊与贴图开销 */
+.st-card {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.74) 0%, rgba(246, 250, 255, 0.58) 100%);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  box-shadow:
+    0 4px 14px -8px rgba(14, 28, 48, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.82);
+}
+
+html.dark .st-card {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.062) 0%, rgba(255, 255, 255, 0.03) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 6px 16px -10px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* 设置条目基础结构与搜索跳转高亮态 */
+.st-row {
+  position: relative;
+  transition: background-color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.st-row-highlight {
+  background: rgba(59, 130, 246, 0.09);
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+
+html.dark .st-row-highlight {
+  background: rgba(96, 165, 250, 0.12);
+  box-shadow: inset 3px 0 0 #60a5fa;
+}
+
+/* Win 11 Fluent 极简滑轨（覆盖 index.css 全局粗滑轨） */
+input[type='range'].st-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  height: 20px;
+  cursor: pointer;
+}
+
+input[type='range'].st-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--range-fill, rgba(15, 23, 42, 0.12));
+}
+
+input[type='range'].st-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+  margin-top: -6px;
+  transition: transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+input[type='range'].st-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  background: #1d4ed8;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+}
+
+input[type='range'].st-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--range-fill, rgba(15, 23, 42, 0.12));
+  border: none;
+}
+
+input[type='range'].st-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+  transition: transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+html.dark input[type='range'].st-slider::-webkit-slider-runnable-track {
+  background: var(--range-fill, rgba(255, 255, 255, 0.14));
+}
+
+html.dark input[type='range'].st-slider::-webkit-slider-thumb {
+  background: #60a5fa;
+  border: 2.5px solid #1e293b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+html.dark input[type='range'].st-slider::-webkit-slider-thumb:hover {
+  background: #93c5fd;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+html.dark input[type='range'].st-slider::-moz-range-track {
+  background: var(--range-fill, rgba(255, 255, 255, 0.14));
+}
+
+html.dark input[type='range'].st-slider::-moz-range-thumb {
+  background: #60a5fa;
+  border: 2.5px solid #1e293b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+/* 实时预览舞台框（用于外观与时间预览） */
+.st-preview-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 10px 24px -14px rgba(14, 28, 48, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+html.dark .st-preview-stage {
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow:
+    0 12px 28px -14px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}

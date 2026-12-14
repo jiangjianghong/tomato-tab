@@ -4,6 +4,8 @@ import { useSearchEngine } from '@/contexts/SearchEngineContext';
 import { SearchEngineIcon } from '@/components/SearchEngineIcon';
 import { SearchEngine } from '@/types/searchEngine';
 import { EngineEditModal } from './EngineEditModal';
+import { FluentToggle, SettingsGroup } from '@/components/Settings/SettingsControls';
+import { PencilIcon, PlusIcon, TrashIcon } from '@/components/Settings/SettingsIcons';
 
 export function SearchEngineManager() {
   const { engines, toggleEngineEnabled, deleteCustomEngine } = useSearchEngine();
@@ -29,51 +31,47 @@ export function SearchEngineManager() {
 
   return (
     <div className="space-y-5 select-none">
-      {/* 内置引擎 */}
-      <div>
-        <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200 mb-2.5 select-none">内置引擎</h4>
-        <div className="space-y-2">
-          {builtins.map((engine) => (
+      <SettingsGroup title="内置搜索引擎" description="启用或停用搜索栏默认提供的搜索引擎">
+        {builtins.map((engine) => (
+          <EngineRow
+            key={engine.id}
+            engine={engine}
+            onToggle={() => handleToggle(engine.id)}
+          />
+        ))}
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="自定义搜索引擎"
+        description="使用 {query} 作为关键词占位符添加任意站内搜索"
+        action={
+          <button
+            type="button"
+            onClick={() => setIsAdding(true)}
+            className="h-7 px-2.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 text-xs font-medium inline-flex items-center gap-1 transition-opacity cursor-pointer"
+          >
+            <PlusIcon className="w-3.5 h-3.5" />
+            <span>添加引擎</span>
+          </button>
+        }
+      >
+        {customs.length === 0 ? (
+          <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+            还没有自定义引擎，点击右上角「添加引擎」创建
+          </div>
+        ) : (
+          customs.map((engine) => (
             <EngineRow
               key={engine.id}
               engine={engine}
               onToggle={() => handleToggle(engine.id)}
+              onEdit={() => setEditingEngine(engine)}
+              onDelete={() => handleDelete(engine)}
             />
-          ))}
-        </div>
-      </div>
-
-      {/* 自定义引擎 */}
-      <div>
-        <div className="flex items-center justify-between mb-2.5">
-          <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200 select-none">自定义引擎</h4>
-          <button
-            onClick={() => setIsAdding(true)}
-            className="px-3 py-1 text-xs bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 rounded-lg text-white shadow-sm transition-all select-none"
-          >
-            <i className="fa-solid fa-plus mr-1"></i>添加
-          </button>
-        </div>
-        {customs.length === 0 ? (
-          <div className="text-xs text-slate-600 dark:text-slate-300 italic py-4 text-center acrylic-subpanel rounded-xl select-none">
-            还没有自定义引擎,点 + 添加
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {customs.map((engine) => (
-              <EngineRow
-                key={engine.id}
-                engine={engine}
-                onToggle={() => handleToggle(engine.id)}
-                onEdit={() => setEditingEngine(engine)}
-                onDelete={() => handleDelete(engine)}
-              />
-            ))}
-          </div>
+          ))
         )}
-      </div>
+      </SettingsGroup>
 
-      {/* 添加/编辑模态 */}
       {(isAdding || editingEngine) && (
         <EngineEditModal
           engine={editingEngine}
@@ -96,44 +94,50 @@ interface EngineRowProps {
 
 function EngineRow({ engine, onToggle, onEdit, onDelete }: EngineRowProps) {
   return (
-    <div className="flex items-center gap-3 p-2.5 acrylic-subpanel hover:bg-white/75 dark:hover:bg-white/[0.11] rounded-xl transition-colors select-none">
-      <SearchEngineIcon engine={engine} size={20} />
-      <span className="flex-1 text-sm text-slate-900 dark:text-slate-100 select-none">{engine.name}</span>
+    <div className="px-4 py-3 flex items-center gap-3 hover:bg-white/45 dark:hover:bg-white/[0.035] transition-colors select-none">
+      <div className="w-7 h-7 rounded-lg bg-white/80 dark:bg-white/[0.08] border border-slate-900/[0.06] dark:border-white/[0.1] flex items-center justify-center flex-shrink-0">
+        <SearchEngineIcon engine={engine} size={18} />
+      </div>
+
+      <div className="flex-1 min-w-0">
+        <div className="text-[13.5px] font-medium text-slate-900 dark:text-slate-100 truncate">
+          {engine.name}
+        </div>
+        {!engine.isBuiltin && (
+          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
+            {engine.urlTemplate}
+          </div>
+        )}
+      </div>
+
       {!engine.isBuiltin && onEdit && (
         <button
+          type="button"
           onClick={onEdit}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 hover:bg-white/50 dark:hover:bg-white/10 transition-colors"
+          className="w-7 h-7 rounded-lg text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 hover:bg-slate-900/[0.06] dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
           title="编辑"
+          aria-label={`编辑 ${engine.name}`}
         >
-          <i className="fa-solid fa-pencil text-xs"></i>
+          <PencilIcon className="w-3.5 h-3.5" />
         </button>
       )}
       {!engine.isBuiltin && onDelete && (
         <button
+          type="button"
           onClick={onDelete}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-red-500 dark:text-slate-400 dark:hover:text-red-400 hover:bg-white/50 dark:hover:bg-white/10 transition-colors"
+          className="w-7 h-7 rounded-lg text-slate-500 hover:text-red-500 dark:text-slate-400 dark:hover:text-red-400 hover:bg-slate-900/[0.06] dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
           title="删除"
+          aria-label={`删除 ${engine.name}`}
         >
-          <i className="fa-solid fa-trash text-xs"></i>
+          <TrashIcon className="w-3.5 h-3.5" />
         </button>
       )}
-      <button
-        onClick={onToggle}
-        className={`relative inline-flex h-7 w-12 items-center rounded-full transition-all duration-300 hover:scale-105 ${
-          engine.enabled
-            ? 'bg-gradient-to-r from-blue-500 to-blue-600 shadow-md shadow-blue-500/30'
-            : 'bg-gradient-to-r from-gray-400 to-gray-500 dark:from-gray-600 dark:to-gray-700 shadow-lg shadow-gray-300/50 dark:shadow-gray-900/50'
-        }`}
-        title={engine.enabled ? '已启用' : '已禁用'}
-      >
-        <span
-          className={`inline-block h-5 w-5 transform rounded-full bg-white dark:bg-gray-200 transition-all duration-300 shadow-md ${
-            engine.enabled
-              ? 'translate-x-6 shadow-blue-200'
-              : 'translate-x-1 shadow-gray-200 dark:shadow-gray-600'
-          }`}
-        />
-      </button>
+
+      <FluentToggle
+        checked={engine.enabled}
+        onChange={() => onToggle()}
+        ariaLabel={`切换 ${engine.name}`}
+      />
     </div>
   );
 }

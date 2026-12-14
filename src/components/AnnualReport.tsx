@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useUserStats } from '@/hooks/useUserStats';
 import TomatoIcon from '@/components/TomatoIcon';
@@ -39,11 +40,11 @@ export default function AnnualReport({ isOpen, onClose, websites }: AnnualReport
     return { hour: idx, count: max };
   }, [stats.hourlyDistribution]);
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          className="fixed inset-0 z-[10000] overflow-y-auto snap-y snap-mandatory acrylic-mica-bg"
+          className="fixed inset-0 z-[10040] overflow-y-auto snap-y snap-mandatory acrylic-mica-bg"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -199,7 +200,8 @@ export default function AnnualReport({ isOpen, onClose, websites }: AnnualReport
           </ReportScreen>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
 

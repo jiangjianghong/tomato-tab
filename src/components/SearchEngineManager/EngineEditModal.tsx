@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { SearchEngine, validateUrlTemplate } from '@/types/searchEngine';
@@ -75,9 +76,10 @@ export function EngineEditModal({ engine, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center acrylic-backdrop"
+      data-settings-submodal="true"
+      className="fixed inset-0 z-[10030] flex items-center justify-center acrylic-backdrop p-4"
       onClick={onClose}
     >
       <motion.div
@@ -85,7 +87,7 @@ export function EngineEditModal({ engine, onClose }: Props) {
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
         data-acrylic-specular=""
-        className="relative acrylic-surface rounded-2xl p-6 w-[90vw] max-w-md"
+        className="relative acrylic-surface rounded-2xl p-6 w-full max-w-md"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">
@@ -151,6 +153,7 @@ export function EngineEditModal({ engine, onClose }: Props) {
           </button>
         </div>
       </motion.div>
-    </div>
+    </div>,
+    document.body
   );
 }

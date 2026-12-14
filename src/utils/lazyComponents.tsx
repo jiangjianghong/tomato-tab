@@ -14,7 +14,7 @@ export const preloadWorkspaceModal = () => import('@/components/Workspace/Worksp
 export const LazySettings = (props: any) => (
   <Suspense
     fallback={
-      <div className="fixed inset-0 acrylic-backdrop z-50 flex items-center justify-center">
+      <div className="fixed inset-0 acrylic-backdrop z-[10000] flex items-center justify-center">
         <div className="relative acrylic-surface rounded-2xl px-6 py-4">
           <div className="animate-pulse flex items-center space-x-2.5">
             <div className="rounded-full h-3.5 w-3.5 bg-blue-500"></div>
