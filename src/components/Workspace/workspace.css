@@ -73,6 +73,39 @@ html.dark .ws-item-surface:hover {
   border-color: rgba(255, 255, 255, 0.18);
 }
 
+/* 工作空间条目局部鼠标追光高光层 */
+.ws-item-surface[data-acrylic-specular]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    240px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.12) 44%,
+    transparent 74%
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 0.2s ease;
+}
+
+html.dark .ws-item-surface[data-acrylic-specular]::after {
+  background: radial-gradient(
+    240px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(186, 230, 253, 0.06) 44%,
+    transparent 74%
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.ws-item-surface[data-acrylic-specular][data-acrylic-lit="true"]::after {
+  opacity: 1;
+}
+
 /* Win 11 Fluent 左侧高亮指示条 */
 .ws-nav-indicator {
   position: absolute;

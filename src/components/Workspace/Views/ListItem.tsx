@@ -113,13 +113,14 @@ function ListItemComponent({
   return (
     <div
       ref={itemRef}
+      data-acrylic-specular=""
       onClick={() => {
         setFocusedItemIndex(index);
         openItem(item);
       }}
       onKeyDown={handleKeyDown}
       tabIndex={0}
-      className={`ws-row-perf group relative rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors duration-150 focus:outline-none border ${
+      className={`ws-row-perf group relative overflow-hidden rounded-xl px-3.5 py-2.5 cursor-pointer transition-colors duration-150 focus:outline-none border ${
         isFocused
           ? 'bg-white/90 dark:bg-white/[0.12] border-blue-500/60 dark:border-blue-400/60 ring-2 ring-blue-500/25'
           : 'ws-item-surface'

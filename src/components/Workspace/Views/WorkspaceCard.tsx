@@ -117,6 +117,7 @@ function WorkspaceCardComponent({
   return (
     <div
       ref={cardRef}
+      data-acrylic-specular=""
       onClick={() => {
         if (isCredExpanded) return;
         setFocusedItemIndex(index);

@@ -308,13 +308,12 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                 <div className="relative group">
                     <motion.button
                         onClick={handleOpen}
-                        data-acrylic-specular=""
-                        className="relative p-3 acrylic-tinted rounded-full transition-all duration-300"
+                        className="relative p-2.5 transition-all duration-200 cursor-pointer"
                         title="查看公告"
                         whileHover={{ scale: 1.1 }}
                         whileTap={{ scale: 0.95 }}
                     >
-                        <i className="fa-solid fa-bullhorn text-xl text-slate-800 dark:text-white/90 group-hover:text-slate-950 dark:group-hover:text-white transition-colors"></i>
+                        <i className="fa-solid fa-bullhorn text-xl text-white/75 group-hover:text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-colors"></i>
 
                         {/* 未读红点 */}
                         {hasUnread && (

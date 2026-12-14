@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useKeyboardNavigation } from './hooks/useKeyboardNavigation';
-import './workspace.css';
 
 // 导航组件
 import CategoryTabs from './Navigation/CategoryTabs';
@@ -80,19 +79,22 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
   return (
     <AnimatePresence>
       {isOpen && (
-        <>
-          {/* 背景遮罩 - z-[10000] 高于 AnimatedCat(1000) 及首页设置按钮(9999) */}
-          <motion.div
-            className="fixed inset-0 acrylic-backdrop z-[10000]"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-            onClick={onClose}
-          />
+        <motion.div
+          key="ws-backdrop"
+          className="fixed inset-0 acrylic-backdrop z-[10000]"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
+          onClick={onClose}
+        />
+      )}
 
-          {/* 工作空间容器 */}
-          <div className={`fixed inset-0 z-[10010] flex items-center justify-center pointer-events-none select-none ${isMobile ? 'p-0' : 'p-4 sm:p-6'}`}>
+      {isOpen && (
+        <div
+          key="ws-dialog-wrap"
+          className={`fixed inset-0 z-[10010] flex items-center justify-center pointer-events-none select-none ${isMobile ? 'p-0' : 'p-4 sm:p-6'}`}
+        >
             <motion.div
               data-workspace-modal
               data-acrylic-specular=""
@@ -392,7 +394,6 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
               </main>
             </motion.div>
           </div>
-        </>
       )}
     </AnimatePresence>
   );

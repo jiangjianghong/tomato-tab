@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import MainApp from './MainApp.tsx';
 import './index.css';
 import './styles/acrylic.css';
+import './components/Workspace/workspace.css';
 import { initWin11Acrylic } from './lib/acrylicEngine';
 
 // 初始化 Win 11 柔光玻璃微米噪点与追光引擎

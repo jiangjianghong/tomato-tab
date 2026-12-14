@@ -487,13 +487,13 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         (window as any).requestIdleCallback(() => {
           preloadSettings();
           preloadWorkspaceModal();
-        }, { timeout: 3000 }); // 最多等待3秒
+        }, { timeout: 1200 }); // 最多等待1.2秒
       } else {
-        // 降级方案：延迟2秒后预加载
+        // 降级方案：延迟800ms后预加载
         setTimeout(() => {
           preloadSettings();
           preloadWorkspaceModal();
-        }, 2000);
+        }, 800);
       }
     };
 
@@ -878,11 +878,11 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           <div className="relative group">
             <button
               onClick={() => setIsWorkspaceOpen(true)}
-              data-acrylic-specular
-              className="relative acrylic-tinted rounded-full w-10 h-10 flex items-center justify-center transition-all duration-200 cursor-pointer hover:scale-105 active:scale-95"
+              className="flex items-center justify-center p-2 transition-all duration-200 cursor-pointer hover:scale-110 active:scale-95"
+              aria-label="工作空间"
             >
               <i
-                className={`fa-solid fa-briefcase relative z-[3] text-white/80 group-hover:text-white group-hover:drop-shadow-lg transition-all duration-200 ${isMobile ? 'text-sm' : 'text-lg'}`}
+                className={`fa-solid fa-briefcase text-white/75 group-hover:text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-all duration-200 ${isMobile ? 'text-sm' : 'text-lg'}`}
               ></i>
             </button>
 
@@ -969,11 +969,10 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           <div className="relative group">
             <button
               onClick={() => setShowSettings(true)}
-              data-acrylic-specular
-              className="relative acrylic-tinted rounded-full w-10 h-10 flex items-center justify-center text-white/80 hover:text-white transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
+              className="p-2 text-white/75 hover:text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer"
               aria-label="设置"
             >
-              <i className={`fa-solid fa-sliders relative z-[3] ${isMobile ? 'text-base' : 'text-lg'}`}></i>
+              <i className={`fa-solid fa-sliders ${isMobile ? 'text-base' : 'text-lg'}`}></i>
             </button>
 
             {/* 自定义悬停提示 */}

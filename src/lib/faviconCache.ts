@@ -432,6 +432,39 @@ class FaviconCacheManager {
   }
 
   /**
+   * 仅从本地 IndexedDB 缓存读取 favicon（0 网络请求）
+   */
+  async getLocalCachedFavicon(originalUrl: string, acquire = false): Promise<string | null> {
+    const domain = this.extractDomain(originalUrl);
+    if (!domain) return null;
+    return this.getCachedFaviconFile(domain, acquire);
+  }
+
+  /**
+   * 从本地 IndexedDB 批量预热已有缓存为内存 Blob URL（0 网络请求）
+   */
+  async warmCachedFavicons(urls: string[]): Promise<void> {
+    const domains = new Set<string>();
+    const now = Date.now();
+
+    for (const url of urls) {
+      if (!url) continue;
+      const domain = this.extractDomain(url);
+      if (!domain) continue;
+      const meta = this.metadata[domain];
+      if (!meta || now > meta.expiry) continue;
+      if (this.blobUrlCache.has(domain)) continue;
+      domains.add(domain);
+    }
+
+    if (domains.size === 0) return;
+
+    await Promise.allSettled(
+      Array.from(domains).map((domain) => this.getCachedFaviconFile(domain, false))
+    );
+  }
+
+  /**
    * 增强的获取 favicon 方法（使用文件缓存）
    */
   async getFaviconWithIndexedDB(originalUrl: string, faviconUrl: string): Promise<string> {

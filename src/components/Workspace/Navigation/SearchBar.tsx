@@ -26,7 +26,7 @@ function SearchBarComponent({
     const timer = setTimeout(() => {
       const workspaceModal = document.querySelector('[data-workspace-modal]');
       if (workspaceModal && inputRef.current) {
-        inputRef.current.focus();
+        inputRef.current.focus({ preventScroll: true });
       }
     }, 140);
 

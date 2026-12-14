@@ -323,13 +323,24 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
               <div
                 className={`${isMobile ? 'w-7 h-7' : 'w-11 h-11 mb-1'} rounded-md overflow-hidden select-none relative`}
               >
-                <img
-                  src={faviconUrl}
-                  alt={`${name} favicon`}
-                  className="w-full h-full object-contain select-none"
-                  loading="lazy"
-                  draggable="false"
-                />
+                {faviconUrl ? (
+                  <img
+                    src={faviconUrl}
+                    alt={`${name} favicon`}
+                    className="w-full h-full object-contain select-none"
+                    loading="lazy"
+                    draggable="false"
+                    onError={(e) => {
+                      const img = e.currentTarget as HTMLImageElement;
+                      if (!img.dataset.fallbackApplied) {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = '/icon/favicon.png';
+                      }
+                    }}
+                  />
+                ) : (
+                  <div className="w-full h-full rounded-md bg-white/10" aria-hidden="true" />
+                )}
                 {/* 状态指示器 */}
                 {isLoading && (
                   <div

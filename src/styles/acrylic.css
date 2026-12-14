@@ -144,17 +144,50 @@ html.dark {
   -webkit-backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat));
 }
 
-/* Pure GPU-composited static diagonal sheen on small interactive tinted elements */
+/* 实时鼠标液态追光高光层（仅对当前指针下方 [data-acrylic-lit="true"] 元素激活，零全局重排） */
 .acrylic-tinted[data-acrylic-specular]::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(
-    135deg,
-    var(--acrylic-specular) 0%,
-    rgba(255, 255, 255, 0.06) 42%,
-    transparent 70%
+  background: radial-gradient(
+    220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(255, 255, 255, 0.16) 40%,
+    transparent 74%
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 0.2s ease;
+}
+
+html.dark .acrylic-tinted[data-acrylic-specular]::after {
+  background: radial-gradient(
+    220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(186, 230, 253, 0.10) 42%,
+    transparent 74%
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.20);
+}
+
+.acrylic-tinted[data-acrylic-specular][data-acrylic-lit="true"]::after {
+  opacity: 1;
+}
+
+.acrylic-surface[data-acrylic-specular]::after,
+.acrylic-elevated[data-acrylic-specular]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    380px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.30) 0%,
+    rgba(255, 255, 255, 0.08) 42%,
+    transparent 72%
   );
   opacity: 0;
   pointer-events: none;
@@ -162,8 +195,19 @@ html.dark {
   transition: opacity 0.22s ease;
 }
 
-.acrylic-tinted[data-acrylic-specular]:hover::after {
-  opacity: 0.78;
+html.dark .acrylic-surface[data-acrylic-specular]::after,
+html.dark .acrylic-elevated[data-acrylic-specular]::after {
+  background: radial-gradient(
+    380px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(186, 230, 253, 0.04) 44%,
+    transparent 72%
+  );
+}
+
+.acrylic-surface[data-acrylic-specular][data-acrylic-lit="true"]::after,
+.acrylic-elevated[data-acrylic-specular][data-acrylic-lit="true"]::after {
+  opacity: 1;
 }
 
 /* Layout/Paint isolation helper for dense bookmark cards */
@@ -263,7 +307,9 @@ html.dark .acrylic-btn:hover:not(:disabled) {
 }
 
 .acrylic-backdrop {
-  background: radial-gradient(ellipse at center, rgba(10, 16, 26, 0.28) 0%, rgba(6, 10, 18, 0.54) 100%);
+  background: radial-gradient(ellipse at center, rgba(10, 16, 26, 0.20) 0%, rgba(6, 10, 18, 0.44) 100%);
+  backdrop-filter: blur(7px) saturate(118%);
+  -webkit-backdrop-filter: blur(7px) saturate(118%);
 }
 
 /* Standalone Route Pages Win 11 Mica Background */
@@ -300,9 +346,17 @@ html.dark .acrylic-mica-bg {
   .acrylic-elevated,
   .acrylic-tinted,
   .acrylic-tooltip,
+  .acrylic-backdrop,
   [data-sonner-toast] {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+  }
+
+  .acrylic-surface,
+  .acrylic-elevated,
+  .acrylic-tinted,
+  .acrylic-tooltip,
+  [data-sonner-toast] {
     background-image: none !important;
     background-color: rgba(248, 250, 252, 0.96) !important;
     color: #0f172a !important;

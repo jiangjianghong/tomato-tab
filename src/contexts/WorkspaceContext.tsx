@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, ReactNode, useMemo, use
 import { workspaceManager } from '@/lib/notionClient';
 import { getNotionOAuthToken, hasNotionAuth } from '@/lib/notionOAuthHelper';
 import { supabase } from '@/lib/supabase';
+import { faviconCache } from '@/lib/faviconCache';
 
 interface WorkspaceItem {
   id: string;
@@ -113,13 +114,22 @@ interface WorkspaceContextType {
 const WorkspaceContext = createContext<WorkspaceContextType | undefined>(undefined);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  // 基础状态
+  // 基础状态（直接从本地缓存同步惰性初始化，消除打开工作空间首帧跳变）
   const [isWorkspaceOpen, setIsWorkspaceOpen] = useState(false);
-  const [workspaceItems, setWorkspaceItems] = useState<WorkspaceItem[]>([]);
+  const [workspaceItems, setWorkspaceItems] = useState<WorkspaceItem[]>(() =>
+    workspaceManager.getCachedWorkspaceItems()
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isConfigured, setIsConfigured] = useState(false);
-  const [lastSync, setLastSync] = useState<string | null>(null);
+  const [isConfigured, setIsConfigured] = useState<boolean>(() => {
+    const config = workspaceManager.getConfig();
+    const isApiKeyConfigured = !!config?.apiKey && !!config?.databaseId;
+    const isOAuthConfigured = config?.mode === 'oauth' && !!config?.databaseId;
+    return isApiKeyConfigured || isOAuthConfigured;
+  });
+  const [lastSync, setLastSync] = useState<string | null>(
+    () => workspaceManager.getCacheInfo()?.lastSync || null
+  );
 
   // 视图状态 - 从 localStorage 读取上次保存的视图类型
   const [viewType, setViewType] = useState<ViewType>(() => {
@@ -283,24 +293,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, [viewType]);
 
-  // 初始化时检查配置状态
+  // 挂载后从本地 IndexedDB 预热工作空间首屏站点图标为内存 Blob（0 网络请求，首次点击即零闪烁）
   useEffect(() => {
-    const config = workspaceManager.getConfig();
-    // 支持两种模式：API Key 模式需要 apiKey + databaseId，OAuth 模式只需要 mode=oauth + databaseId
-    const isApiKeyConfigured = !!config?.apiKey && !!config?.databaseId;
-    const isOAuthConfigured = config?.mode === 'oauth' && !!config?.databaseId;
-    setIsConfigured(isApiKeyConfigured || isOAuthConfigured);
-
-    // 加载Notion缓存的项目
-    const cachedItems = workspaceManager.getCachedWorkspaceItems();
-    if (cachedItems.length > 0) {
-      setWorkspaceItems(cachedItems);
-    }
-
-    // 获取缓存信息
-    const cacheInfo = workspaceManager.getCacheInfo();
-    setLastSync(cacheInfo?.lastSync || null);
-  }, []);
+    if (workspaceItems.length === 0) return;
+    const timer = window.setTimeout(() => {
+      faviconCache.warmCachedFavicons(workspaceItems.slice(0, 24).map((item) => item.url));
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [workspaceItems]);
 
   // 配置Notion连接
   const configureNotion = useCallback((apiKey: string, databaseId: string, corsProxy?: string) => {
