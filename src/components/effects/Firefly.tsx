@@ -25,6 +25,7 @@ interface Firefly {
 interface FireflyEffectProps {
     particleCount?: number;
     isSlowMotion?: boolean;
+    isPaused?: boolean;
     isExiting?: boolean;
     onExitComplete?: () => void;
 }
@@ -41,7 +42,7 @@ const FIREFLY_COLORS = [
     { r: 180, g: 255, b: 100 }, // 黄绿
 ];
 
-export default function FireflyEffect({ particleCount = 40, isSlowMotion = false, isExiting = false, onExitComplete }: FireflyEffectProps) {
+export default function FireflyEffect({ particleCount = 40, isSlowMotion = false, isPaused = false, isExiting = false, onExitComplete }: FireflyEffectProps) {
     const maxFireflies = particleCount;
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const firefliesRef = useRef<Firefly[]>([]);
@@ -191,17 +192,41 @@ export default function FireflyEffect({ particleCount = 40, isSlowMotion = false
     useEffect(() => {
         resizeCanvas();
         mountTimeRef.current = performance.now();
-        animationFrameRef.current = requestAnimationFrame(animate);
         window.addEventListener('resize', resizeCanvas);
 
         return () => {
-            if (animationFrameRef.current !== null) {
-                cancelAnimationFrame(animationFrameRef.current);
-            }
             window.removeEventListener('resize', resizeCanvas);
             firefliesRef.current = [];
         };
-    }, [animate, resizeCanvas]);
+    }, [resizeCanvas]);
+
+    useEffect(() => {
+        const stopLoop = () => {
+            if (animationFrameRef.current !== null) {
+                cancelAnimationFrame(animationFrameRef.current);
+                animationFrameRef.current = null;
+            }
+        };
+
+        const startLoop = () => {
+            if (isPaused || document.visibilityState !== 'visible') {
+                stopLoop();
+                return;
+            }
+            if (animationFrameRef.current === null) {
+                lastFrameTimeRef.current = performance.now();
+                animationFrameRef.current = requestAnimationFrame(animate);
+            }
+        };
+
+        startLoop();
+        document.addEventListener('visibilitychange', startLoop);
+
+        return () => {
+            stopLoop();
+            document.removeEventListener('visibilitychange', startLoop);
+        };
+    }, [animate, isPaused]);
 
     return (
         <canvas

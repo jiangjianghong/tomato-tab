@@ -48,15 +48,15 @@ export default function EmailVerificationBanner() {
     <motion.div
       initial={{ opacity: 0, y: -50 }}
       animate={{ opacity: 1, y: 0 }}
-      className="fixed top-0 left-0 right-0 z-50 bg-orange-500 text-white shadow-lg"
+      className="fixed top-0 left-0 right-0 z-50 acrylic-elevated border-b border-amber-400/40"
     >
       <div className="container mx-auto px-4 py-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center space-x-2">
-            <i className="fa-solid fa-envelope-open-text text-xl"></i>
+            <i className="fa-solid fa-envelope-open-text text-xl text-amber-500"></i>
             <div>
-              <p className="font-medium">请验证您的邮箱地址</p>
-              <p className="text-sm text-orange-100">
+              <p className="font-medium text-slate-900 dark:text-slate-100">请验证您的邮箱地址</p>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 我们已向 <strong>{currentUser.email}</strong> 发送了验证链接
               </p>
             </div>
@@ -66,7 +66,7 @@ export default function EmailVerificationBanner() {
             <button
               onClick={handleResendVerification}
               disabled={loading}
-              className="bg-orange-600 hover:bg-orange-700 disabled:bg-orange-400 px-3 py-1 rounded text-sm transition-colors"
+              className="acrylic-btn text-slate-800 dark:text-slate-100 disabled:opacity-50 px-3 py-1 rounded-lg text-sm font-medium"
             >
               {loading ? (
                 <>
@@ -84,7 +84,7 @@ export default function EmailVerificationBanner() {
             <button
               onClick={handleCheckVerification}
               disabled={isCheckingVerification}
-              className="bg-green-500 hover:bg-green-600 disabled:bg-green-400 px-3 py-1 rounded text-sm transition-colors"
+              className="bg-emerald-500 hover:bg-emerald-600 disabled:bg-emerald-400 text-white px-3 py-1 rounded-lg text-sm font-medium transition-colors"
             >
               {isCheckingVerification ? (
                 <>
@@ -101,7 +101,7 @@ export default function EmailVerificationBanner() {
 
             <button
               onClick={handleLogout}
-              className="bg-red-500 hover:bg-red-600 px-3 py-1 rounded text-sm transition-colors"
+              className="acrylic-btn text-red-600 dark:text-red-400 px-3 py-1 rounded-lg text-sm font-medium"
             >
               <i className="fa-solid fa-sign-out-alt mr-1"></i>
               登出

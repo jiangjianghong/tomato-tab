@@ -34,51 +34,21 @@ class SupabaseErrorBoundary extends React.Component<
 
       if (isSupabaseConfigError) {
         return (
-          <div
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              width: '100%',
-              height: '100vh',
-              background: '#f0f0f0',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-              alignItems: 'center',
-              padding: '20px',
-              fontFamily: 'Arial, sans-serif',
-              color: 'white',
-            }}
-          >
+          <div className="fixed inset-0 acrylic-mica-bg flex flex-col justify-center items-center p-5">
             <div
-              style={{
-                background: 'rgba(255, 255, 255, 0.1)',
-                backdropFilter: 'blur(10px)',
-                padding: '40px',
-                borderRadius: '16px',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                textAlign: 'center',
-                maxWidth: '600px',
-              }}
+              data-acrylic-specular=""
+              className="relative acrylic-surface rounded-2xl p-10 text-center max-w-xl text-slate-900 dark:text-slate-100"
             >
-              <h1 style={{ marginBottom: '20px', fontSize: '2rem' }}>🔧 系统配置中...</h1>
-              <p style={{ marginBottom: '20px', fontSize: '1.1rem', opacity: 0.9 }}>
+              <h1 className="mb-5 text-3xl font-bold">🔧 系统配置中...</h1>
+              <p className="mb-5 text-base text-slate-600 dark:text-slate-300">
                 应用正在更新配置，请稍后片刻
               </p>
-              <div
-                style={{
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  padding: '20px',
-                  borderRadius: '8px',
-                  marginBottom: '20px',
-                }}
-              >
-                <p style={{ margin: 0, fontSize: '0.9rem' }}>
+              <div className="acrylic-subpanel rounded-xl p-5 mb-5">
+                <p className="m-0 text-sm text-slate-700 dark:text-slate-200">
                   <strong>技术说明：</strong> Supabase环境变量配置中，GitHub Actions正在重新部署...
                 </p>
               </div>
-              <p style={{ margin: 0, fontSize: '0.9rem', opacity: 0.7 }}>
+              <p className="m-0 text-sm text-slate-500 dark:text-slate-400">
                 如果问题持续，请联系管理员
               </p>
             </div>

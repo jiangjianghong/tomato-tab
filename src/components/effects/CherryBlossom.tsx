@@ -22,6 +22,7 @@ interface Petal {
 interface CherryBlossomProps {
     particleCount?: number;
     isSlowMotion?: boolean;
+    isPaused?: boolean;
     isExiting?: boolean;
     onExitComplete?: () => void;
 }
@@ -41,7 +42,7 @@ const PETAL_COLORS = [
     'rgba(255, 223, 230,',
 ];
 
-export default function CherryBlossom({ particleCount = 80, isSlowMotion = false, isExiting = false, onExitComplete }: CherryBlossomProps) {
+export default function CherryBlossom({ particleCount = 80, isSlowMotion = false, isPaused = false, isExiting = false, onExitComplete }: CherryBlossomProps) {
     const maxPetals = particleCount;
     const farCanvasRef = useRef<HTMLCanvasElement>(null);
     const nearCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -210,17 +211,41 @@ export default function CherryBlossom({ particleCount = 80, isSlowMotion = false
     useEffect(() => {
         resizeCanvas();
         mountTimeRef.current = performance.now();
-        animationFrameRef.current = requestAnimationFrame(animate);
         window.addEventListener('resize', resizeCanvas);
 
         return () => {
-            if (animationFrameRef.current !== null) {
-                cancelAnimationFrame(animationFrameRef.current);
-            }
             window.removeEventListener('resize', resizeCanvas);
             petalsRef.current = [];
         };
-    }, [animate, resizeCanvas]);
+    }, [resizeCanvas]);
+
+    useEffect(() => {
+        const stopLoop = () => {
+            if (animationFrameRef.current !== null) {
+                cancelAnimationFrame(animationFrameRef.current);
+                animationFrameRef.current = null;
+            }
+        };
+
+        const startLoop = () => {
+            if (isPaused || document.visibilityState !== 'visible') {
+                stopLoop();
+                return;
+            }
+            if (animationFrameRef.current === null) {
+                lastTimeRef.current = performance.now();
+                animationFrameRef.current = requestAnimationFrame(animate);
+            }
+        };
+
+        startLoop();
+        document.addEventListener('visibilitychange', startLoop);
+
+        return () => {
+            stopLoop();
+            document.removeEventListener('visibilitychange', startLoop);
+        };
+    }, [animate, isPaused]);
 
     return (
         <>

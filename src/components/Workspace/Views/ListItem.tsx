@@ -120,9 +120,8 @@ export default function ListItem({ item, index, isFocused, searchQuery = '' }: L
       ref={itemRef}
       className={`
         relative group cursor-pointer select-none
-        bg-white dark:bg-gray-800 rounded-xl p-4
-        transition-all duration-200
-        border border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600
+        acrylic-subpanel rounded-xl p-4
+        transition-all duration-200 hover:bg-white/75 dark:hover:bg-white/10
       `}
       style={{ userSelect: 'none' }}
       onClick={handleClick}
@@ -157,21 +156,21 @@ export default function ListItem({ item, index, isFocused, searchQuery = '' }: L
           {/* 标题和分类 */}
           <div className="flex items-start justify-between mb-2">
             <div className="flex-1 min-w-0">
-              <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100 truncate">
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {highlightText(item.title, searchQuery)}
               </h3>
               <div className="flex items-center space-x-2 mt-1">
                 <span className={`
                   inline-flex items-center px-2 py-1 rounded-full text-xs font-medium
                   ${item.category === '工作链接'
-                    ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300'
-                    : 'bg-orange-100 dark:bg-orange-900/50 text-orange-700 dark:text-orange-300'
+                    ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                    : 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
                   }
                 `}>
                   {item.category === '工作链接' ? '🏢' : '🛠️'} {item.category}
                 </span>
                 {hasCredentials && (
-                  <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300">
+                  <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-500/15 text-green-700 dark:text-green-300">
                     🔐 有登录信息
                   </span>
                 )}
@@ -233,7 +232,7 @@ export default function ListItem({ item, index, isFocused, searchQuery = '' }: L
 
           {/* 描述 */}
           {item.description && (
-            <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2 leading-relaxed">
+            <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
               {highlightText(item.description, searchQuery)}
             </p>
           )}
@@ -241,7 +240,7 @@ export default function ListItem({ item, index, isFocused, searchQuery = '' }: L
           {/* 登录信息（展开时显示） */}
           {showCredentials && hasCredentials && (
             <motion.div
-              className="mt-3 p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600"
+              className="mt-3 p-3 acrylic-subpanel rounded-lg"
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
@@ -252,8 +251,8 @@ export default function ListItem({ item, index, isFocused, searchQuery = '' }: L
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-2">
                       <i className="fa-solid fa-user text-blue-600 dark:text-blue-400 text-sm"></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-300">账号:</span>
-                      <code className="text-sm text-gray-900 dark:text-gray-100 bg-white dark:bg-gray-800 px-2 py-1 rounded border dark:border-gray-600 select-text" style={{ userSelect: 'text' }}>
+                      <span className="text-sm font-medium text-slate-700 dark:text-slate-200">账号:</span>
+                      <code className="text-sm text-slate-900 dark:text-slate-100 acrylic-input px-2 py-1 rounded select-text" style={{ userSelect: 'text' }}>
                         {item.username}
                       </code>
                     </div>
@@ -262,7 +261,7 @@ export default function ListItem({ item, index, isFocused, searchQuery = '' }: L
                         e.stopPropagation();
                         handleCopyCredentials('username');
                       }}
-                      className="p-1 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded transition-colors"
+                      className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 acrylic-btn rounded transition-colors"
                       title="复制账号"
                     >
                       <i className="fa-solid fa-copy text-xs"></i>
@@ -274,8 +273,8 @@ export default function ListItem({ item, index, isFocused, searchQuery = '' }: L
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-2">
                       <i className="fa-solid fa-key text-amber-600 dark:text-amber-400 text-sm"></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-300">密码:</span>
-                      <code className="text-sm text-gray-900 dark:text-gray-100 bg-white dark:bg-gray-800 px-2 py-1 rounded border dark:border-gray-600 select-text" style={{ userSelect: 'text' }}>
+                      <span className="text-sm font-medium text-slate-700 dark:text-slate-200">密码:</span>
+                      <code className="text-sm text-slate-900 dark:text-slate-100 acrylic-input px-2 py-1 rounded select-text" style={{ userSelect: 'text' }}>
                         {'●'.repeat(Math.min(item.password.length, 12))}
                       </code>
                     </div>
@@ -284,7 +283,7 @@ export default function ListItem({ item, index, isFocused, searchQuery = '' }: L
                         e.stopPropagation();
                         handleCopyCredentials('password');
                       }}
-                      className="p-1 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 rounded transition-colors"
+                      className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 acrylic-btn rounded transition-colors"
                       title="复制密码"
                     >
                       <i className="fa-solid fa-copy text-xs"></i>

@@ -74,7 +74,7 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
         <>
           {/* 背景遮罩 */}
           <motion.div
-            className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40"
+            className="fixed inset-0 acrylic-backdrop z-40"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -86,7 +86,8 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none select-none">
             <motion.div
               data-workspace-modal
-              className={`${containerClasses} bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl ${isMobile ? 'rounded-none' : 'rounded-2xl'} shadow-2xl border border-gray-200 dark:border-gray-700 select-none`}
+              data-acrylic-specular=""
+              className={`${containerClasses} acrylic-surface ${isMobile ? 'rounded-none' : 'rounded-2xl'} select-none`}
               style={{
                 display: 'flex',
                 flexDirection: 'column',
@@ -106,17 +107,17 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
               }}
             >
               {/* 头部区域 */}
-              <div className={`flex-shrink-0 border-b border-gray-200/80 dark:border-gray-700 bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm ${isMobile ? 'rounded-none pt-[max(0.5rem,env(safe-area-inset-top))]' : 'rounded-t-2xl'} overflow-visible`} style={{ position: 'relative', zIndex: 100 }}>
+              <div className={`flex-shrink-0 bg-white/30 dark:bg-white/[0.03] border-b border-white/40 dark:border-white/10 ${isMobile ? 'rounded-none pt-[max(0.5rem,env(safe-area-inset-top))]' : 'rounded-t-2xl'} overflow-visible`} style={{ position: 'relative', zIndex: 100 }}>
                 {/* 标题栏 */}
                 <div className={`flex items-center justify-between ${isMobile ? 'px-3 py-2' : 'px-6 py-4'}`}>
                   <div className={`flex items-center ${isMobile ? 'space-x-2' : 'space-x-3'}`}>
-                    <div className={`${isMobile ? 'w-8 h-8' : 'w-10 h-10'} bg-blue-100 dark:bg-blue-900/50 rounded-xl flex items-center justify-center shadow-lg`}>
+                    <div className={`${isMobile ? 'w-8 h-8' : 'w-10 h-10'} bg-blue-500/15 dark:bg-blue-400/20 border border-blue-400/30 rounded-xl flex items-center justify-center shadow-sm`}>
                       <i className={`fa-solid fa-briefcase text-blue-600 dark:text-blue-400 ${isMobile ? 'text-sm' : 'text-lg'}`}></i>
                     </div>
                     <div>
-                      <h1 className={`${isMobile ? 'text-base' : 'text-xl'} font-bold text-gray-900 dark:text-gray-100`}>工作空间</h1>
+                      <h1 className={`${isMobile ? 'text-base' : 'text-xl'} font-bold text-slate-900 dark:text-slate-100`}>工作空间</h1>
                       {!isMobile && (
-                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                        <p className="text-sm text-slate-600 dark:text-slate-300">
                           {isConfigured ? (
                             <>
                               {workspaceItems.length} 个项目 • {formatSyncTime(lastSync)}
@@ -136,7 +137,7 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
                         <motion.button
                           onClick={refreshItems}
                           disabled={isLoading}
-                          className="p-2.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition-colors disabled:opacity-50"
+                          className="p-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white acrylic-btn rounded-xl disabled:opacity-50"
                           title="刷新数据"
                           whileHover={{ scale: 1.05 }}
                           whileTap={{ scale: 0.95 }}
@@ -147,7 +148,7 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
                         {/* 设置按钮 */}
                         <motion.button
                           onClick={() => setShowSettings(true)}
-                          className="p-2.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition-colors"
+                          className="p-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white acrylic-btn rounded-xl"
                           title="设置"
                           whileHover={{ scale: 1.05 }}
                           whileTap={{ scale: 0.95 }}
@@ -160,7 +161,7 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
                     {/* 关闭按钮 */}
                     <motion.button
                       onClick={onClose}
-                      className="p-2.5 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition-colors"
+                      className="p-2.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white acrylic-btn rounded-xl"
                       title="关闭 (Esc)"
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
@@ -172,12 +173,12 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
 
                 {/* 导航栏 */}
                 {isConfigured && !showSettings && (
-                  <div className="border-t border-gray-100 dark:border-gray-700 overflow-visible" style={{ position: 'relative', zIndex: 50 }}>
+                  <div className="border-t border-white/30 dark:border-white/10 overflow-visible" style={{ position: 'relative', zIndex: 50 }}>
                     {/* 分类标签 */}
                     <CategoryTabs />
 
                     {/* 搜索和视图控制 */}
-                    <div className={`${isMobile ? 'px-3 py-2' : 'px-6 py-4'} bg-gray-50/50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-700 overflow-visible`} style={{ position: 'relative' }}>
+                    <div className={`${isMobile ? 'px-3 py-2' : 'px-6 py-4'} bg-white/20 dark:bg-white/[0.02] border-t border-white/30 dark:border-white/10 overflow-visible`} style={{ position: 'relative' }}>
                       <div className={`flex ${isMobile ? 'flex-col space-y-3' : 'items-center justify-between'}`}>
                         {/* 搜索栏 */}
                         <div className={isMobile ? 'w-full' : 'flex-1 max-w-md'}>
@@ -241,12 +242,12 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
                     >
                       {/* 错误提示 */}
                       {error && (
-                        <div className="flex-shrink-0 mx-6 mt-4 mb-2 p-4 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-xl">
+                        <div className="flex-shrink-0 mx-6 mt-4 mb-2 p-4 acrylic-subpanel bg-red-500/10 border-red-400/40 rounded-xl">
                           <div className="flex items-center space-x-3">
                             <i className="fa-solid fa-exclamation-triangle text-red-500 dark:text-red-400"></i>
                             <div>
-                              <h3 className="text-sm font-medium text-red-800 dark:text-red-300">同步失败</h3>
-                              <p className="text-sm text-red-700 dark:text-red-400 mt-1">{error}</p>
+                              <h3 className="text-sm font-medium text-red-700 dark:text-red-300">同步失败</h3>
+                              <p className="text-sm text-red-600 dark:text-red-400 mt-1">{error}</p>
                             </div>
                           </div>
                         </div>
@@ -295,11 +296,11 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
                       transition={{ duration: 0.3 }}
                       className="h-full flex flex-col items-center justify-center p-8"
                     >
-                      <div className="w-20 h-20 bg-gradient-to-br from-blue-100 to-purple-100 dark:from-blue-900/50 dark:to-purple-900/50 rounded-2xl flex items-center justify-center mb-6">
+                      <div className="w-20 h-20 bg-gradient-to-br from-blue-500/15 to-purple-500/15 border border-blue-400/25 rounded-2xl flex items-center justify-center mb-6">
                         <i className="fa-brands fa-notion text-3xl text-blue-600 dark:text-blue-400"></i>
                       </div>
-                      <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-2">欢迎使用工作空间</h2>
-                      <p className="text-gray-600 dark:text-gray-400 text-center mb-8 max-w-md">
+                      <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">欢迎使用工作空间</h2>
+                      <p className="text-slate-600 dark:text-slate-300 text-center mb-8 max-w-md">
                         连接您的 Notion 数据库，让工作链接触手可及。支持智能搜索、分类管理和键盘快捷操作。
                       </p>
                       <motion.button
@@ -317,8 +318,8 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
 
               {/* 底部状态栏 - 移动端隐藏 */}
               {isConfigured && !showSettings && !isMobile && (
-                <div className="flex-shrink-0 px-6 py-3 bg-gray-50/80 dark:bg-gray-800/80 border-t border-gray-200 dark:border-gray-700 backdrop-blur-sm">
-                  <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                <div className="flex-shrink-0 px-6 py-3 bg-white/25 dark:bg-white/[0.03] border-t border-white/40 dark:border-white/10 rounded-b-2xl">
+                  <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
                     <div className="flex items-center space-x-6">
                       <span>💡 快捷键: Space-搜索 • ↑↓←→-导航 • Enter-打开 • C-复制 • D-密码</span>
                       {!isMobile && (

@@ -148,25 +148,31 @@ export default function AuthCallback() {
 
     if (error) {
         return (
-            <div className="flex h-screen items-center justify-center bg-gray-100">
-                <div className="text-center p-8 bg-white rounded-lg shadow-md">
+            <div className="flex h-screen items-center justify-center acrylic-mica-bg px-4">
+                <div
+                    data-acrylic-specular=""
+                    className="relative text-center p-8 acrylic-surface rounded-2xl max-w-md w-full"
+                >
                     <div className="text-red-500 text-5xl mb-4">
                         <i className="fas fa-exclamation-circle"></i>
                     </div>
-                    <h2 className="text-2xl font-bold text-gray-800 mb-2">登录出错了</h2>
-                    <p className="text-gray-600 mb-4">{error}</p>
-                    <p className="text-sm text-gray-500">正在返回主页...</p>
+                    <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">登录出错了</h2>
+                    <p className="text-slate-600 dark:text-slate-300 mb-4">{error}</p>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">正在返回主页...</p>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="flex h-screen items-center justify-center bg-gray-50">
-            <div className="text-center">
+        <div className="flex h-screen items-center justify-center acrylic-mica-bg px-4">
+            <div
+                data-acrylic-specular=""
+                className="relative text-center p-8 acrylic-surface rounded-2xl"
+            >
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
-                <h2 className="text-xl font-medium text-gray-700">正在验证登录...</h2>
-                <p className="text-gray-500 mt-2">请稍候</p>
+                <h2 className="text-xl font-medium text-slate-900 dark:text-slate-100">正在验证登录...</h2>
+                <p className="text-slate-600 dark:text-slate-300 mt-2">请稍候</p>
             </div>
         </div>
     );

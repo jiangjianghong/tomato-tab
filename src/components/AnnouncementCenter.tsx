@@ -308,17 +308,18 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                 <div className="relative group">
                     <motion.button
                         onClick={handleOpen}
-                        className="relative p-3 transition-all duration-300"
+                        data-acrylic-specular=""
+                        className="relative p-3 acrylic-tinted rounded-full transition-all duration-300"
                         title="查看公告"
                         whileHover={{ scale: 1.1 }}
                         whileTap={{ scale: 0.95 }}
                     >
-                        <i className="fa-solid fa-bullhorn text-xl text-white/80 group-hover:text-white transition-colors"></i>
+                        <i className="fa-solid fa-bullhorn text-xl text-slate-800 dark:text-white/90 group-hover:text-slate-950 dark:group-hover:text-white transition-colors"></i>
 
                         {/* 未读红点 */}
                         {hasUnread && (
                             <motion.span
-                                className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-slate-900"
+                                className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white dark:border-slate-900"
                                 animate={{ scale: [1, 1.2, 1] }}
                                 transition={{ duration: 1.5, repeat: Infinity }}
                             />
@@ -326,9 +327,8 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                     </motion.button>
 
                     {/* 自定义悬停提示 */}
-                    <div className="absolute left-1/2 transform -translate-x-1/2 bottom-full mb-2 px-2.5 py-1 bg-gray-900/90 text-white text-[0.7rem] rounded-lg shadow-lg backdrop-blur-sm border border-white/10 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
+                    <div className="absolute left-1/2 transform -translate-x-1/2 bottom-full mb-2 px-2.5 py-1 acrylic-tooltip text-[0.7rem] rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
                         系统公告
-                        <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-l-transparent border-r-transparent border-t-gray-900/90"></div>
                     </div>
                 </div>
             </motion.div>
@@ -339,7 +339,7 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                     <>
                         {/* 背景遮罩 */}
                         <motion.div
-                            className="fixed inset-0 bg-gradient-to-br from-black/40 via-black/50 to-black/60 backdrop-blur-sm z-50"
+                            className="fixed inset-0 acrylic-backdrop z-50"
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
@@ -356,16 +356,19 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                             transition={{ type: 'spring', damping: 25, stiffness: 400 }}
                             onClick={(e) => e.target === e.currentTarget && handleClose()}
                         >
-                            <div className="bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border border-gray-200/50 dark:border-gray-700/50 rounded-2xl max-h-[80vh] w-full max-w-lg overflow-hidden flex flex-col shadow-[0_35px_80px_-15px_rgba(0,0,0,0.7),0_0_40px_-10px_rgba(0,0,0,0.3)] ring-1 ring-black/5 dark:ring-white/5">
+                            <div
+                                data-acrylic-specular=""
+                                className="relative acrylic-surface rounded-2xl max-h-[80vh] w-full max-w-lg overflow-hidden flex flex-col"
+                            >
                                 {/* 头部 */}
-                                <div className="p-5 border-b border-gray-200/50 dark:border-gray-700/50 flex items-center justify-between bg-gradient-to-r from-transparent via-gray-50/50 to-transparent dark:via-gray-800/50">
-                                    <h2 className="text-lg font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2.5 select-none">
+                                <div className="p-5 border-b border-white/40 dark:border-white/10 flex items-center justify-between bg-white/25 dark:bg-white/[0.03]">
+                                    <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2.5 select-none">
                                         <i className="fa-solid fa-bullhorn text-blue-500 text-lg"></i>
                                         系统公告
                                     </h2>
                                     <motion.button
                                         onClick={handleClose}
-                                        className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                                        className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white p-2 rounded-full acrylic-btn"
                                         whileHover={{ scale: 1.1, rotate: 90 }}
                                         whileTap={{ scale: 0.9 }}
                                     >
@@ -374,9 +377,9 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                 </div>
 
                                 {/* 公告列表 */}
-                                <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-gradient-to-b from-gray-50/30 to-transparent dark:from-gray-800/30">
+                                <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-transparent">
                                     {announcements.length === 0 ? (
-                                        <div className="text-center py-12 text-gray-400">
+                                        <div className="text-center py-12 text-slate-500 dark:text-slate-400">
                                             <i className="fa-solid fa-inbox text-5xl mb-4 opacity-50"></i>
                                             <p className="text-sm">暂无公告</p>
                                         </div>
@@ -390,7 +393,7 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                             return (
                                                 <motion.div
                                                     key={announcement.id}
-                                                    className={`${config.bg} ${config.border} border-2 rounded-xl p-4 shadow-sm hover:shadow-md transition-all duration-300`}
+                                                    className={`acrylic-subpanel ${config.border} border rounded-xl p-4 transition-all duration-300`}
                                                     initial={{ opacity: 0, y: 20 }}
                                                     animate={{ opacity: 1, y: 0 }}
                                                     transition={{ delay: index * 0.05 }}
@@ -403,17 +406,17 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                                                 <h3 className={`font-semibold text-base ${config.text}`}>
                                                                     {announcement.title}
                                                                 </h3>
-                                                                <span className="px-2 py-0.5 text-xs rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 select-none">
+                                                                <span className="px-2 py-0.5 text-xs rounded-full bg-black/5 dark:bg-white/10 text-slate-600 dark:text-slate-300 select-none">
                                                                     {formatDate(announcement.created_at)}
                                                                 </span>
                                                             </div>
-                                                            <p className="text-gray-700 dark:text-gray-300 text-sm leading-relaxed whitespace-pre-wrap">{announcement.content}</p>
+                                                            <p className="text-slate-700 dark:text-slate-200 text-sm leading-relaxed whitespace-pre-wrap">{announcement.content}</p>
 
                                                             {/* 回复区域 */}
-                                                            <div className="mt-4 pt-3 border-t border-gray-200/50 dark:border-gray-700/50">
+                                                            <div className="mt-4 pt-3 border-t border-white/40 dark:border-white/10">
                                                                 <motion.button
                                                                     onClick={() => toggleExpand(announcement.id)}
-                                                                    className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium select-none"
+                                                                    className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium select-none"
                                                                     whileHover={{ x: 2 }}
                                                                     whileTap={{ scale: 0.98 }}
                                                                 >
@@ -438,7 +441,7 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                                                             <div className="mt-3 space-y-2">
                                                                                 {/* 加载中状态 */}
                                                                                 {loadingReplies === announcement.id && (
-                                                                                    <div className="text-center py-2 text-gray-400 text-sm">
+                                                                                    <div className="text-center py-2 text-slate-500 text-sm">
                                                                                         <i className="fa-solid fa-spinner fa-spin mr-2"></i>
                                                                                         加载中...
                                                                                     </div>
@@ -448,24 +451,24 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                                                                 {announcementReplies.map((reply) => (
                                                                                     <motion.div
                                                                                         key={reply.id}
-                                                                                        className="bg-white/60 dark:bg-gray-800/60 backdrop-blur-sm rounded-lg p-3 text-sm border border-gray-200/50 dark:border-gray-700/50 hover:shadow-sm transition-shadow"
+                                                                                        className="acrylic-subpanel rounded-lg p-3 text-sm hover:shadow-sm transition-shadow"
                                                                                         initial={{ opacity: 0, x: -10 }}
                                                                                         animate={{ opacity: 1, x: 0 }}
                                                                                         exit={{ opacity: 0, x: -10 }}
                                                                                     >
                                                                                         <div className="flex items-center justify-between mb-1">
                                                                                             <div className="flex items-center gap-2">
-                                                                                                <span className="text-gray-600 dark:text-gray-300 font-medium">
+                                                                                                <span className="text-slate-700 dark:text-slate-200 font-medium">
                                                                                                     {formatUserName(reply.user_name || '')}
                                                                                                 </span>
-                                                                                                <span className="text-gray-400 dark:text-gray-500 text-xs">
+                                                                                                <span className="text-slate-500 dark:text-slate-400 text-xs">
                                                                                                     {formatDate(reply.created_at)}
                                                                                                 </span>
                                                                                             </div>
                                                                                             {currentUser?.id === reply.user_id && (
                                                                                                 <motion.button
                                                                                                     onClick={() => deleteReply(reply.id, announcement.id)}
-                                                                                                    className="text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
+                                                                                                    className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
                                                                                                     title="删除回复"
                                                                                                     whileHover={{ scale: 1.1 }}
                                                                                                     whileTap={{ scale: 0.9 }}
@@ -474,7 +477,7 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                                                                                 </motion.button>
                                                                                             )}
                                                                                         </div>
-                                                                                        <p className="text-gray-700 dark:text-gray-200 whitespace-pre-wrap">
+                                                                                        <p className="text-slate-800 dark:text-slate-100 whitespace-pre-wrap">
                                                                                             {reply.content}
                                                                                         </p>
                                                                                     </motion.div>
@@ -482,7 +485,7 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
 
                                                                                 {/* 无回复提示 */}
                                                                                 {!loadingReplies && announcementReplies.length === 0 && (
-                                                                                    <div className="text-center py-2 text-gray-400 text-sm">
+                                                                                    <div className="text-center py-2 text-slate-500 dark:text-slate-400 text-sm">
                                                                                         暂无回复，来说点什么吧~
                                                                                     </div>
                                                                                 )}
@@ -495,7 +498,7 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                                                                             value={replyContent}
                                                                                             onChange={(e) => setReplyContent(e.target.value)}
                                                                                             placeholder="写下你的回复..."
-                                                                                            className="flex-1 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2.5 text-sm text-gray-700 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-transparent transition-all"
+                                                                                            className="flex-1 acrylic-input rounded-lg px-3 py-2.5 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
                                                                                             onKeyDown={(e) => {
                                                                                                 if (e.key === 'Enter' && !e.shiftKey) {
                                                                                                     e.preventDefault();
@@ -506,7 +509,7 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                                                                         <motion.button
                                                                                             onClick={() => submitReply(announcement.id)}
                                                                                             disabled={submitting || !replyContent.trim()}
-                                                                                            className="px-4 py-2.5 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 dark:disabled:bg-gray-600 text-white rounded-lg text-sm font-medium transition-colors disabled:cursor-not-allowed shadow-sm hover:shadow-md"
+                                                                                            className="px-4 py-2.5 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white rounded-lg text-sm font-medium transition-colors disabled:cursor-not-allowed shadow-sm hover:shadow-md"
                                                                                             whileHover={{ scale: submitting || !replyContent.trim() ? 1 : 1.02 }}
                                                                                             whileTap={{ scale: submitting || !replyContent.trim() ? 1 : 0.98 }}
                                                                                         >
@@ -518,7 +521,7 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                                                                         </motion.button>
                                                                                     </div>
                                                                                 ) : (
-                                                                                    <div className="text-center py-3 text-gray-400 text-sm bg-gray-50/50 dark:bg-gray-800/50 rounded-lg mt-3">
+                                                                                    <div className="text-center py-3 text-slate-500 dark:text-slate-400 text-sm acrylic-subpanel rounded-lg mt-3">
                                                                                         <i className="fa-solid fa-lock mr-1"></i>
                                                                                         登录后可发表回复
                                                                                     </div>

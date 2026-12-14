@@ -31,7 +31,7 @@ export function SearchEngineManager() {
     <div className="space-y-5 select-none">
       {/* 内置引擎 */}
       <div>
-        <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2.5 select-none">内置引擎</h4>
+        <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200 mb-2.5 select-none">内置引擎</h4>
         <div className="space-y-2">
           {builtins.map((engine) => (
             <EngineRow
@@ -46,16 +46,16 @@ export function SearchEngineManager() {
       {/* 自定义引擎 */}
       <div>
         <div className="flex items-center justify-between mb-2.5">
-          <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 select-none">自定义引擎</h4>
+          <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200 select-none">自定义引擎</h4>
           <button
             onClick={() => setIsAdding(true)}
-            className="px-3 py-1 text-xs bg-blue-500 hover:bg-blue-600 rounded-md text-white transition-colors select-none"
+            className="px-3 py-1 text-xs bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 rounded-lg text-white shadow-sm transition-all select-none"
           >
             <i className="fa-solid fa-plus mr-1"></i>添加
           </button>
         </div>
         {customs.length === 0 ? (
-          <div className="text-xs text-gray-500 dark:text-gray-400 italic py-4 text-center bg-gray-50 dark:bg-gray-900/30 rounded-md select-none">
+          <div className="text-xs text-slate-600 dark:text-slate-300 italic py-4 text-center acrylic-subpanel rounded-xl select-none">
             还没有自定义引擎,点 + 添加
           </div>
         ) : (
@@ -96,13 +96,13 @@ interface EngineRowProps {
 
 function EngineRow({ engine, onToggle, onEdit, onDelete }: EngineRowProps) {
   return (
-    <div className="flex items-center gap-3 p-2.5 bg-gray-50 dark:bg-gray-900/30 hover:bg-gray-100 dark:hover:bg-gray-900/50 rounded-md transition-colors select-none">
+    <div className="flex items-center gap-3 p-2.5 acrylic-subpanel hover:bg-white/75 dark:hover:bg-white/[0.11] rounded-xl transition-colors select-none">
       <SearchEngineIcon engine={engine} size={20} />
-      <span className="flex-1 text-sm text-gray-800 dark:text-gray-100 select-none">{engine.name}</span>
+      <span className="flex-1 text-sm text-slate-900 dark:text-slate-100 select-none">{engine.name}</span>
       {!engine.isBuiltin && onEdit && (
         <button
           onClick={onEdit}
-          className="p-1.5 text-gray-500 hover:text-blue-500 dark:text-gray-400 dark:hover:text-blue-400 transition-colors"
+          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 hover:bg-white/50 dark:hover:bg-white/10 transition-colors"
           title="编辑"
         >
           <i className="fa-solid fa-pencil text-xs"></i>
@@ -111,7 +111,7 @@ function EngineRow({ engine, onToggle, onEdit, onDelete }: EngineRowProps) {
       {!engine.isBuiltin && onDelete && (
         <button
           onClick={onDelete}
-          className="p-1.5 text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-400 transition-colors"
+          className="p-1.5 rounded-lg text-slate-500 hover:text-red-500 dark:text-slate-400 dark:hover:text-red-400 hover:bg-white/50 dark:hover:bg-white/10 transition-colors"
           title="删除"
         >
           <i className="fa-solid fa-trash text-xs"></i>

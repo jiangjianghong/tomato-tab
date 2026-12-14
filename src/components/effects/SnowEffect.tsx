@@ -22,6 +22,7 @@ interface SnowEffectProps {
     particleCount?: number;
     windEnabled?: boolean; // 风力开关
     isSlowMotion?: boolean; // 慢放效果
+    isPaused?: boolean; // 弹窗覆盖或切后台时暂停绘制
     isExiting?: boolean; // 退场状态：停止生成新粒子，加速飘出
     onExitComplete?: () => void;
 }
@@ -34,7 +35,7 @@ const TRANSITION_SPEED = 0.05; // 过渡速度，每帧向目标值靠近 5%
 const EXIT_SPEED_MULTIPLIER = 2.2; // 退场时下落速度倍率
 const ENTER_DURATION = 1200; // 入场时长（ms）
 
-export default function SnowEffect({ particleCount = 100, windEnabled = true, isSlowMotion = false, isExiting = false, onExitComplete }: SnowEffectProps) {
+export default function SnowEffect({ particleCount = 100, windEnabled = true, isSlowMotion = false, isPaused = false, isExiting = false, onExitComplete }: SnowEffectProps) {
     const maxSnowflakes = particleCount;
     const farCanvasRef = useRef<HTMLCanvasElement>(null);
     const nearCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -168,27 +169,47 @@ export default function SnowEffect({ particleCount = 100, windEnabled = true, is
             onExitCompleteRef.current?.();
         }
 
-        // 分别获取远景和近景雪花
-        const farFlakes = snowflakesRef.current.filter(f => f.layer === 'far');
-        const nearFlakes = snowflakesRef.current.filter(f => f.layer === 'near');
+        // 按远近景与 3 档透明度分桶批量合并路径绘制（每帧仅 ~6 次 fill 调用，大幅减少 GPU 开销）
+        const farBuckets: Snowflake[][] = [[], [], []];
+        const nearBuckets: Snowflake[][] = [[], [], []];
+        const flakes = snowflakesRef.current;
+        for (let i = 0; i < flakes.length; i++) {
+            const f = flakes[i];
+            const bucket = f.opacity < 0.45 ? 0 : f.opacity < 0.65 ? 1 : 2;
+            if (f.layer === 'far') farBuckets[bucket].push(f);
+            else nearBuckets[bucket].push(f);
+        }
 
-        // 绘制远景雪花
-        farFlakes.sort((a, b) => a.radius - b.radius).forEach((flake) => {
-            const swingX = Math.sin(flake.swingOffset) * flake.swing;
-            farCtx.beginPath();
-            farCtx.arc(flake.x + swingX, flake.y, flake.radius, 0, Math.PI * 2);
-            farCtx.fillStyle = `rgba(255, 255, 255, ${flake.opacity * 0.7})`;
-            farCtx.fill();
-        });
+        const farStyles = ['rgba(255, 255, 255, 0.26)', 'rgba(255, 255, 255, 0.40)', 'rgba(255, 255, 255, 0.54)'];
+        const nearStyles = ['rgba(255, 255, 255, 0.38)', 'rgba(255, 255, 255, 0.56)', 'rgba(255, 255, 255, 0.78)'];
 
-        // 绘制近景雪花
-        nearFlakes.sort((a, b) => a.radius - b.radius).forEach((flake) => {
-            const swingX = Math.sin(flake.swingOffset) * flake.swing;
-            nearCtx.beginPath();
-            nearCtx.arc(flake.x + swingX, flake.y, flake.radius, 0, Math.PI * 2);
-            nearCtx.fillStyle = `rgba(255, 255, 255, ${flake.opacity})`;
-            nearCtx.fill();
-        });
+        for (let b = 0; b < 3; b++) {
+            const fb = farBuckets[b];
+            if (fb.length > 0) {
+                farCtx.beginPath();
+                for (let i = 0; i < fb.length; i++) {
+                    const flake = fb[i];
+                    const x = flake.x + Math.sin(flake.swingOffset) * flake.swing;
+                    farCtx.moveTo(x + flake.radius, flake.y);
+                    farCtx.arc(x, flake.y, flake.radius, 0, Math.PI * 2);
+                }
+                farCtx.fillStyle = farStyles[b];
+                farCtx.fill();
+            }
+
+            const nb = nearBuckets[b];
+            if (nb.length > 0) {
+                nearCtx.beginPath();
+                for (let i = 0; i < nb.length; i++) {
+                    const flake = nb[i];
+                    const x = flake.x + Math.sin(flake.swingOffset) * flake.swing;
+                    nearCtx.moveTo(x + flake.radius, flake.y);
+                    nearCtx.arc(x, flake.y, flake.radius, 0, Math.PI * 2);
+                }
+                nearCtx.fillStyle = nearStyles[b];
+                nearCtx.fill();
+            }
+        }
 
         timerRef.current++;
         animationFrameRef.current = requestAnimationFrame(animate);
@@ -209,17 +230,41 @@ export default function SnowEffect({ particleCount = 100, windEnabled = true, is
     useEffect(() => {
         resizeCanvas();
         mountTimeRef.current = performance.now();
-        animationFrameRef.current = requestAnimationFrame(animate);
         window.addEventListener('resize', resizeCanvas);
 
         return () => {
-            if (animationFrameRef.current !== null) {
-                cancelAnimationFrame(animationFrameRef.current);
-            }
             window.removeEventListener('resize', resizeCanvas);
             snowflakesRef.current = [];
         };
-    }, [animate, resizeCanvas]);
+    }, [resizeCanvas]);
+
+    useEffect(() => {
+        const stopLoop = () => {
+            if (animationFrameRef.current !== null) {
+                cancelAnimationFrame(animationFrameRef.current);
+                animationFrameRef.current = null;
+            }
+        };
+
+        const startLoop = () => {
+            if (isPaused || document.visibilityState !== 'visible') {
+                stopLoop();
+                return;
+            }
+            if (animationFrameRef.current === null) {
+                lastTimeRef.current = performance.now();
+                animationFrameRef.current = requestAnimationFrame(animate);
+            }
+        };
+
+        startLoop();
+        document.addEventListener('visibilitychange', startLoop);
+
+        return () => {
+            stopLoop();
+            document.removeEventListener('visibilitychange', startLoop);
+        };
+    }, [animate, isPaused]);
 
     return (
         <>

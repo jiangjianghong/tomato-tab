@@ -43,15 +43,15 @@ export function SuccessFeedback({
   const getColors = () => {
     switch (type) {
       case 'success':
-        return 'bg-green-500/90 text-white';
+        return 'border-emerald-400/50';
       case 'error':
-        return 'bg-red-500/90 text-white';
+        return 'border-red-400/50';
       case 'info':
-        return 'bg-blue-500/90 text-white';
+        return 'border-blue-400/50';
       case 'warning':
-        return 'bg-yellow-500/90 text-white';
+        return 'border-amber-400/50';
       default:
-        return 'bg-green-500/90 text-white';
+        return 'border-emerald-400/50';
     }
   };
 
@@ -72,15 +72,15 @@ export function SuccessFeedback({
     <AnimatePresence>
       {isVisible && (
         <motion.div
-          className={`fixed ${getPositionClasses()} z-50 ${getColors()} rounded-lg px-6 py-3 shadow-lg backdrop-blur-sm`}
+          className={`fixed ${getPositionClasses()} z-50 acrylic-elevated ${getColors()} rounded-xl px-5 py-3 text-slate-900 dark:text-slate-100`}
           initial={{ opacity: 0, y: -20, scale: 0.9 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -20, scale: 0.9 }}
           transition={{ duration: 0.3, ease: 'easeOut' }}
         >
-          <div className="flex items-center space-x-2">
+          <div className="relative z-[3] flex items-center space-x-2">
             <span className="text-lg">{getIcon()}</span>
-            <span className="font-medium">{message}</span>
+            <span className="font-medium text-sm">{message}</span>
           </div>
         </motion.div>
       )}
@@ -169,7 +169,7 @@ export function ProgressBar({
   progress,
   height = 4,
   color = 'bg-blue-500',
-  backgroundColor = 'bg-gray-200',
+  backgroundColor = 'bg-slate-900/10 dark:bg-white/10',
   animated = true,
   showPercentage = false,
 }: ProgressBarProps) {
@@ -184,7 +184,7 @@ export function ProgressBar({
         />
       </div>
       {showPercentage && (
-        <div className="mt-1 text-xs text-gray-600 text-center">{Math.round(progress)}%</div>
+        <div className="mt-1 text-xs text-slate-600 dark:text-slate-300 text-center">{Math.round(progress)}%</div>
       )}
     </div>
   );
@@ -245,7 +245,7 @@ export function FloatingActionButton({
   onClick,
   tooltip,
   position = 'bottom-right',
-  color = 'bg-blue-500 hover:bg-blue-600',
+  color = 'bg-blue-500/70 hover:bg-blue-500/85',
   size = 'md',
 }: FloatingActionButtonProps) {
   const [showTooltip, setShowTooltip] = useState(false);
@@ -281,7 +281,12 @@ export function FloatingActionButton({
   return (
     <div className={`fixed ${getPositionClasses()} z-50`}>
       <motion.button
-        className={`${getSizeClasses()} ${color} rounded-full shadow-lg text-white flex items-center justify-center transition-all duration-200`}
+        data-acrylic-specular
+        className={`relative acrylic-tinted ${getSizeClasses()} ${color} rounded-full text-white flex items-center justify-center transition-all duration-200`}
+        style={{
+          '--acrylic-tint-rgb': '59, 130, 246',
+          '--acrylic-tint-alpha': 0.24,
+        } as React.CSSProperties}
         onClick={onClick}
         onMouseEnter={() => setShowTooltip(true)}
         onMouseLeave={() => setShowTooltip(false)}
@@ -291,12 +296,12 @@ export function FloatingActionButton({
         animate={{ scale: 1 }}
         transition={{ type: 'spring', stiffness: 300, damping: 20 }}
       >
-        <i className={icon}></i>
+        <i className={`${icon} relative z-[3]`}></i>
       </motion.button>
 
       {tooltip && showTooltip && (
         <motion.div
-          className="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 bg-black/80 text-white text-xs py-1 px-2 rounded whitespace-nowrap"
+          className="acrylic-tooltip absolute bottom-full mb-2 left-1/2 -translate-x-1/2 text-xs py-1 px-2.5 rounded-lg whitespace-nowrap pointer-events-none"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 10 }}

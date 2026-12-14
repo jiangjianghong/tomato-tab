@@ -71,23 +71,23 @@ export default function ViewSwitcher({ className = '' }: ViewSwitcherProps) {
   return (
     <div className={`view-switcher flex items-center space-x-4 select-none ${className}`} style={{ userSelect: 'none' }}>
       {/* 结果统计 */}
-      <div className="text-sm text-gray-600 dark:text-gray-400">
+      <div className="text-sm text-slate-600 dark:text-slate-300">
         <span className="font-medium">{filteredItems.length}</span> 个项目
       </div>
 
       {/* 视图切换按钮 */}
-      <div className="flex items-center bg-gray-100 dark:bg-gray-700 rounded-lg p-1">
+      <div className="flex items-center acrylic-subpanel rounded-xl p-1 gap-1">
         {viewOptions.map((option, index) => (
           <motion.button
             key={option.type}
             onClick={() => handleViewChange(option.type)}
             onKeyDown={(e) => handleKeyDown(e, () => handleViewChange(option.type), index)}
             className={`
-              view-switcher-button relative flex items-center space-x-2 px-3 py-1.5 rounded-md text-sm font-medium transition-all
+              view-switcher-button relative flex items-center space-x-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all
               focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1
               ${viewType === option.type
-                ? 'text-blue-700 dark:text-blue-300 bg-white dark:bg-gray-800 shadow-sm border border-blue-100 dark:border-blue-800'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                ? 'acrylic-btn text-blue-700 dark:text-blue-300'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/30 dark:hover:bg-white/10'
               }
             `}
             whileHover={{ scale: 1.02 }}

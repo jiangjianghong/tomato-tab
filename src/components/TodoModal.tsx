@@ -61,11 +61,11 @@ function TodoItemComponent({ todo, onToggle, onDelete, onStartEdit }: TodoItemPr
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
-      className={`flex items-center gap-3 p-3 h-12 rounded-2xl bg-gradient-to-r from-white/80 to-white/60 dark:from-gray-800/80 dark:to-gray-800/60 backdrop-blur-sm border border-gray-200/40 dark:border-gray-700/40 shadow-md hover:shadow-xl transition-all duration-200 group hover:scale-105 hover:-translate-y-1`}
+      className="acrylic-subpanel flex items-center gap-3 p-3 h-12 rounded-2xl hover:shadow-lg transition-all duration-200 group hover:scale-[1.02] hover:-translate-y-0.5"
     >
       <motion.button
         onClick={(e) => onToggle(todo.id, e)}
-        className="flex-shrink-0 w-5 h-5 rounded-full border-2 border-gray-300 hover:border-green-500 hover:bg-green-50 transition-all flex items-center justify-center"
+        className="flex-shrink-0 w-5 h-5 rounded-full border-2 border-slate-300 dark:border-slate-500 hover:border-emerald-500 hover:bg-emerald-500/15 transition-all flex items-center justify-center"
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.9 }}
       >
@@ -74,7 +74,7 @@ function TodoItemComponent({ todo, onToggle, onDelete, onStartEdit }: TodoItemPr
 
       <span
         onClick={(e) => onStartEdit(todo.id, todo.text, e)}
-        className={`flex-1 text-sm font-medium cursor-pointer transition-colors truncate ${todo.completed ? 'line-through text-gray-500 dark:text-gray-400' : 'text-blue-600 dark:text-blue-400'
+        className={`flex-1 text-sm font-medium cursor-pointer transition-colors truncate ${todo.completed ? 'line-through text-slate-500 dark:text-slate-400' : 'text-blue-700 dark:text-blue-300'
           }`}
         title={todo.text}
       >
@@ -83,7 +83,7 @@ function TodoItemComponent({ todo, onToggle, onDelete, onStartEdit }: TodoItemPr
 
       <button
         onClick={() => onDelete(todo.id)}
-        className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg hover:bg-red-50 text-red-400 hover:text-red-500 transition-all"
+        className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg hover:bg-red-500/10 text-red-500 dark:text-red-400 transition-all"
       >
         <TrashIcon />
       </button>
@@ -334,7 +334,7 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
         <>
           {/* 背景遮罩 - 点击关闭 */}
           <motion.div
-            className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40"
+            className="fixed inset-0 acrylic-backdrop z-40"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -365,7 +365,8 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
           >
             <motion.div
               ref={modalRef}
-              className="bg-white/95 dark:bg-gray-900/95 backdrop-blur-md rounded-2xl shadow-2xl border border-white/20 dark:border-gray-700/50 overflow-hidden pointer-events-auto"
+              data-acrylic-specular
+              className="relative acrylic-surface rounded-2xl overflow-hidden pointer-events-auto text-slate-900 dark:text-slate-100"
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -402,17 +403,17 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
               }}
             >
               {/* 标题栏 */}
-              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200/30 dark:border-gray-700/30">
+              <div className={`relative z-[3] flex items-center justify-between px-6 py-4 border-b border-slate-900/10 dark:border-white/10 transition-opacity duration-200 ${editingTodo ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
+                  <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center shadow-sm">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-white">
                       <path d="M9 12l2 2 4-4" />
                       <path d="M21 12c0-1.657-1.343-3-3-3H6c-1.657 0-3 1.343-3 3s1.343 3 3 3h12c1.657 0 3-1.343 3-3z" />
                     </svg>
                   </div>
                   <div>
-                    <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">TODO</h2>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">{activeTodos.length} 条代办</p>
+                    <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">TODO</h2>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">{activeTodos.length} 条代办</p>
                   </div>
                 </div>
                 <button
@@ -421,14 +422,14 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
                     e.preventDefault();
                     onClose();
                   }}
-                  className="p-2 rounded-lg hover:bg-gray-100/50 dark:hover:bg-gray-800/50 transition-colors text-gray-600 dark:text-gray-300"
+                  className="acrylic-btn p-2 rounded-lg text-slate-600 dark:text-slate-300"
                 >
                   <CloseIcon />
                 </button>
               </div>
 
               {/* 内容区域 */}
-              <div className="max-h-[600px] overflow-y-auto">
+              <div className={`relative z-[3] max-h-[600px] overflow-y-auto bg-transparent transition-opacity duration-200 ${editingTodo ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                 {/* 添加新Todo区域 */}
                 <div className="px-6 pt-5 pb-2">
                   <motion.button
@@ -441,9 +442,9 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
                       }
                     }}
                     disabled={activeTodos.length >= MAX_TODOS}
-                    className={`w-full flex items-center gap-3 p-3 h-12 rounded-2xl transition-all duration-200 group cursor-pointer ${activeTodos.length >= MAX_TODOS
-                        ? 'bg-gray-100/50 dark:bg-gray-800/50 text-gray-400 dark:text-gray-500 cursor-not-allowed shadow-sm'
-                        : 'bg-gradient-to-r from-blue-50/50 to-indigo-50/50 dark:from-blue-900/30 dark:to-indigo-900/30 hover:from-blue-100/50 hover:to-indigo-100/50 dark:hover:from-blue-900/50 dark:hover:to-indigo-900/50 text-blue-700 dark:text-blue-300 shadow-md hover:shadow-xl border border-blue-200/40 dark:border-blue-800/40'
+                    className={`acrylic-subpanel w-full flex items-center gap-3 p-3 h-12 rounded-2xl transition-all duration-200 group ${activeTodos.length >= MAX_TODOS
+                        ? 'opacity-50 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                        : 'cursor-pointer text-blue-700 dark:text-blue-300 hover:shadow-lg'
                       }`}
                     whileHover={activeTodos.length < MAX_TODOS ? { scale: 1.02, y: -2 } : {}}
                     whileTap={activeTodos.length < MAX_TODOS ? { scale: 0.98 } : {}}
@@ -476,34 +477,34 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
                   {/* 已完成的Todo */}
                   {completedTodos.length > 0 && (
                     <>
-                      <div className="pt-6 border-t border-gray-200/30 dark:border-gray-700/30 mt-6">
-                        <p className="text-xs text-gray-500 dark:text-gray-400 font-medium mb-3">已完成</p>
+                      <div className="pt-6 border-t border-slate-900/10 dark:border-white/10 mt-6">
+                        <p className="text-xs text-slate-600 dark:text-slate-300 font-medium mb-3">已完成</p>
                         {completedTodos.map((todo, index) => (
                           <div key={todo.id}>
                             <motion.div
                               layout
-                              className="flex items-center gap-3 p-2 rounded-lg bg-gray-50/50 dark:bg-gray-800/50 transition-all group opacity-60 mb-2"
+                              className="acrylic-subpanel flex items-center gap-3 p-2.5 rounded-xl transition-all group opacity-75 mb-2"
                             >
                               <motion.button
                                 onClick={(e) => toggleTodo(todo.id, e)}
-                                className="flex-shrink-0 w-4 h-4 rounded-full bg-green-500 flex items-center justify-center"
+                                className="flex-shrink-0 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center"
                                 whileHover={{ scale: 1.1 }}
                                 whileTap={{ scale: 0.9 }}
                               >
                                 <CheckIcon size={10} />
                               </motion.button>
-                              <span className="flex-1 text-sm line-through text-green-600">
+                              <span className="flex-1 text-sm line-through text-emerald-700 dark:text-emerald-400">
                                 {todo.text}
                               </span>
                               <button
                                 onClick={() => deleteTodo(todo.id)}
-                                className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-red-100 text-red-400 transition-all"
+                                className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-red-500/10 text-red-500 dark:text-red-400 transition-all"
                               >
                                 <TrashIcon size={12} />
                               </button>
                             </motion.div>
                             {index < completedTodos.length - 1 && (
-                              <div className="mx-2 h-px bg-gray-300/50 my-2"></div>
+                              <div className="mx-2 h-px bg-slate-900/10 dark:bg-white/10 my-2"></div>
                             )}
                           </div>
                         ))}
@@ -513,7 +514,7 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
 
                   {/* 空状态 */}
                   {todos.length === 0 && (
-                    <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+                    <div className="text-center py-8 text-slate-600 dark:text-slate-300">
                       <p className="text-sm">还没有TODO呢</p>
                       <p className="text-xs mt-1">点击上方按钮添加新的TODO</p>
                     </div>
@@ -536,7 +537,7 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
 
                   return (
                     <motion.div
-                      className="absolute inset-0 bg-white dark:bg-gray-900 rounded-2xl flex flex-col overflow-hidden"
+                      className="absolute inset-0 acrylic-subpanel rounded-2xl flex flex-col overflow-hidden"
                       initial={{ scale: 0.1, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
                       exit={{ scale: 0.1, opacity: 0 }}
@@ -553,22 +554,22 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
                       }}
                     >
                       {/* 编辑标题栏 */}
-                      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200/30 dark:border-gray-700/30 flex-shrink-0">
+                      <div className="flex items-center justify-between px-6 py-4 border-b border-slate-900/10 dark:border-white/10 flex-shrink-0">
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
+                          <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center shadow-sm">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-white">
                               <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
                               <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
                             </svg>
                           </div>
                           <div>
-                            <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">编辑TODO</h2>
-                            <p className="text-xs text-gray-500 dark:text-gray-400">按 Enter 保存，Escape 取消</p>
+                            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">编辑TODO</h2>
+                            <p className="text-xs text-slate-600 dark:text-slate-300">按 Enter 保存，Escape 取消</p>
                           </div>
                         </div>
                         <button
                           onClick={saveEdit}
-                          className="p-2 rounded-lg hover:bg-gray-100/50 dark:hover:bg-gray-800/50 transition-colors text-gray-600 dark:text-gray-300"
+                          className="acrylic-btn p-2 rounded-lg text-slate-600 dark:text-slate-300"
                         >
                           <CloseIcon />
                         </button>
@@ -585,8 +586,8 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
                             to bottom,
                             transparent 0px,
                             transparent 30px,
-                            rgba(156, 163, 175, 0.25) 30px,
-                            rgba(156, 163, 175, 0.25) 32px,
+                            rgba(148, 163, 184, 0.25) 30px,
+                            rgba(148, 163, 184, 0.25) 32px,
                             transparent 32px
                           )`,
                             backgroundSize: '100% 32px',
@@ -606,13 +607,12 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
                               }
                             }}
                             placeholder="写下你的TODO..."
-                            className="w-full h-full bg-transparent border-none focus:outline-none resize-none relative z-10"
+                            className="w-full h-full bg-transparent border-none focus:outline-none resize-none relative z-10 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500"
                             style={{
                               // 行高32px与背景线条间距完全匹配
                               lineHeight: '32px',
                               fontSize: '18px',
                               fontFamily: '"STXingkai", "KaiTi", "楷体", "FangSong", "仿宋", cursive, serif',
-                              color: '#6b7280',
                               // 让文字稍微离线条有一点距离，不要紧贴
                               paddingTop: '3px',
                               paddingLeft: '8px',
@@ -626,7 +626,7 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
 
                         {/* 字符计数 */}
                         <div className="flex justify-center mt-2">
-                          <span className="text-xs text-gray-500 dark:text-gray-400">
+                          <span className="text-xs text-slate-600 dark:text-slate-300">
                             {editingTodo.text.length}/400 字符
                           </span>
                         </div>

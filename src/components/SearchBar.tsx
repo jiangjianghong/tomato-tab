@@ -1403,7 +1403,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       <AnimatePresence>
         {isFocused && (
           <motion.div
-            className="fixed inset-0 bg-black/30 backdrop-blur-sm z-10"
+            className="fixed inset-0 acrylic-backdrop z-10"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -1446,7 +1446,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
             }}
           >
             <motion.div
-              animate={{ width: isHovered ? (isMobile ? 300 : 520) : isMobile ? 200 : 340 }}
+              animate={{ width: (isHovered || isFocused) ? (isMobile ? 300 : 520) : isMobile ? 200 : 340 }}
               initial={{ width: isMobile ? 200 : 340 }}
               transition={{
                 type: 'spring',
@@ -1490,13 +1490,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
                 {/* 自定义美观的 tooltip */}
                 {showEngineTooltip && (
-                  <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-gray-800/90 text-white text-sm rounded-lg shadow-lg backdrop-blur-sm border border-white/10 whitespace-nowrap z-30">
+                  <div className="acrylic-tooltip absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1.5 text-xs rounded-xl whitespace-nowrap z-30 pointer-events-none">
                     {(() => {
                       const idx = enabledEngines.findIndex(e => e.id === currentEngine.id);
                       const next = enabledEngines[(idx + 1) % enabledEngines.length];
                       return `切换至 ${next?.name || currentEngine.name}`;
                     })()}
-                    <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-l-transparent border-r-transparent border-t-gray-800/90"></div>
                   </div>
                 )}
               </div>
@@ -1504,85 +1503,93 @@ function SearchBarComponent(props: SearchBarProps = {}) {
               <span className="mx-2 text-white/30 select-none font-normal text-base z-10">|</span>
               <span className="text-white/60 select-none font-normal text-base z-10"></span>
               <div className="relative flex-1">
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  onFocus={() => {
-                    setIsFocused(true);
-                    setIsSearchFocused(true);
-                    // 聚焦时如果有搜索内容，重新生成并显示建议
-                    if (searchQuery.trim()) {
-                      const matchedWebsites = searchWebsites(searchQuery);
-                      setWebsiteSuggestions(matchedWebsites);
-
-                      // 检测是否为URL输入
-                      const isURL = isValidURL(searchQuery);
-
-                      if (isURL) {
-                        // 如果是URL，优先显示直接访问选项
-                        const formattedURL = formatURL(searchQuery);
-                        const urlSuggestion = {
-                          id: 'direct-visit',
-                          text: `直接访问: ${formattedURL}`,
-                          query: formattedURL,
-                          isDirectVisit: true,
-                          displayUrl: formattedURL,
-                        };
-
-                        // 生成常规搜索建议作为备选
-                        generateSuggestions(searchQuery).then((newSuggestions) => {
-                          // URL建议放在最前面
-                          const allSuggestions = [urlSuggestion, ...newSuggestions];
-                          setSuggestions(allSuggestions);
-                          // 只要有任一类型的建议就显示下拉框
-                          if (matchedWebsites.length > 0 || allSuggestions.length > 0) {
-                            setShowSuggestions(true);
-                            setSelectedSuggestionIndex(-1);
-                          }
-                        });
-                      } else {
-                        // 重新生成搜索建议
-                        generateSuggestions(searchQuery).then((newSuggestions) => {
-                          setSuggestions(newSuggestions);
-                          // 只要有任一类型的建议就显示下拉框
-                          if (matchedWebsites.length > 0 || newSuggestions.length > 0) {
-                            setShowSuggestions(true);
-                            setSelectedSuggestionIndex(-1);
-                          }
-                        });
-                      }
-                    }
-                  }}
-                  onBlur={() => {
-                    setTimeout(() => {
-                      setIsFocused(false);
-                      setIsSearchFocused(false);
-                      // 失去焦点时隐藏建议
-                      setShowSuggestions(false);
-                      setWebsiteSuggestions([]);
-                      // 失去焦点时，如果鼠标不在搜索框区域内，则缩短搜索框
-                      setIsHovered(false);
-                    }, 150);
-                  }}
-                  placeholder="🧸搜点啥捏..."
-                  className="backdrop-blur-md border border-white/20 pl-4 py-2 text-white placeholder-white/60 outline-none text-base transition-all duration-200 pr-12 w-full ml-3"
+                <div
+                  data-acrylic-specular
+                  className="relative acrylic-tinted w-full ml-3 transition-all duration-200"
                   style={{
-                    backgroundColor: `rgba(${searchBarColor}, ${searchBarOpacity})`,
+                    '--acrylic-tint-rgb': searchBarColor,
+                    '--acrylic-tint-alpha': searchBarOpacity,
                     minWidth: '4rem',
                     maxWidth: '100%',
                     borderRadius: `${searchBarBorderRadius}px`,
-                  }}
-                />
+                  } as React.CSSProperties}
+                >
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    onFocus={() => {
+                      setIsFocused(true);
+                      setIsSearchFocused(true);
+                      // 聚焦时如果有搜索内容，重新生成并显示建议
+                      if (searchQuery.trim()) {
+                        const matchedWebsites = searchWebsites(searchQuery);
+                        setWebsiteSuggestions(matchedWebsites);
+
+                        // 检测是否为URL输入
+                        const isURL = isValidURL(searchQuery);
+
+                        if (isURL) {
+                          // 如果是URL，优先显示直接访问选项
+                          const formattedURL = formatURL(searchQuery);
+                          const urlSuggestion = {
+                            id: 'direct-visit',
+                            text: `直接访问: ${formattedURL}`,
+                            query: formattedURL,
+                            isDirectVisit: true,
+                            displayUrl: formattedURL,
+                          };
+
+                          // 生成常规搜索建议作为备选
+                          generateSuggestions(searchQuery).then((newSuggestions) => {
+                            // URL建议放在最前面
+                            const allSuggestions = [urlSuggestion, ...newSuggestions];
+                            setSuggestions(allSuggestions);
+                            // 只要有任一类型的建议就显示下拉框
+                            if (matchedWebsites.length > 0 || allSuggestions.length > 0) {
+                              setShowSuggestions(true);
+                              setSelectedSuggestionIndex(-1);
+                            }
+                          });
+                        } else {
+                          // 重新生成搜索建议
+                          generateSuggestions(searchQuery).then((newSuggestions) => {
+                            setSuggestions(newSuggestions);
+                            // 只要有任一类型的建议就显示下拉框
+                            if (matchedWebsites.length > 0 || newSuggestions.length > 0) {
+                              setShowSuggestions(true);
+                              setSelectedSuggestionIndex(-1);
+                            }
+                          });
+                        }
+                      }
+                    }}
+                    onBlur={() => {
+                      setTimeout(() => {
+                        setIsFocused(false);
+                        setIsSearchFocused(false);
+                        // 失去焦点时隐藏建议
+                        setShowSuggestions(false);
+                        setWebsiteSuggestions([]);
+                        // 失去焦点时，如果鼠标不在搜索框区域内，则缩短搜索框
+                        setIsHovered(false);
+                      }, 150);
+                    }}
+                    placeholder="🧸搜点啥捏..."
+                    className="relative z-[3] bg-transparent border-0 pl-4 py-2 text-white placeholder-white/60 outline-none text-base transition-all duration-200 pr-12 w-full"
+                    style={{
+                      borderRadius: `${searchBarBorderRadius}px`,
+                    }}
+                  />
+                </div>
 
                 {/* 搜索建议列表 - 现在相对于输入框定位 */}
                 <AnimatePresence>
                   {showSuggestions && (websiteSuggestions.length > 0 || workspaceSuggestions.length > 0 || suggestions.length > 0) && (
                     <motion.div
-                      className={`absolute top-full left-3 right-0 mt-2 backdrop-blur-md rounded-lg shadow-lg border z-30 overflow-y-auto custom-scrollbar ${isMobile ? 'max-h-72' : 'max-h-96'
-                        } ${darkMode ? 'border-gray-700/50' : 'border-white/20'}`}
+                      className="acrylic-elevated absolute top-full left-3 right-0 mt-2 rounded-2xl z-30 overflow-hidden"
                       initial={{ opacity: 0, y: -10, scaleY: 0.8 }}
                       animate={{ opacity: 1, y: 0, scaleY: 1 }}
                       exit={{
@@ -1600,7 +1607,6 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                       }}
                       style={{
                         pointerEvents: 'auto',
-                        backgroundColor: darkMode ? 'rgba(31, 41, 55, 0.95)' : 'rgba(255, 255, 255, 0.95)',
                         transformOrigin: 'top center',
                       }}
                       onMouseEnter={() => {
@@ -1610,14 +1616,15 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                         // 建议保持显示，只有取消聚焦时才隐藏
                       }}
                     >
+                      <div className={`relative z-[3] overflow-y-auto custom-scrollbar ${isMobile ? 'max-h-72' : 'max-h-96'}`}>
                       {/* 网站建议部分 */}
                       {websiteSuggestions.length > 0 && (
-                        <div className={`border-b ${darkMode ? 'border-gray-700/50' : 'border-gray-200/50'}`}>
+                        <div className={`border-b ${darkMode ? 'border-white/10' : 'border-slate-900/10'}`}>
                           <div
-                            className={`${isMobile ? 'px-3 py-1.5' : 'px-4 py-2'} ${darkMode ? 'bg-gradient-to-r from-purple-900/30 to-violet-900/30 border-b border-purple-700/50' : 'bg-gradient-to-r from-purple-50 to-violet-50 border-b border-purple-100'}`}
+                            className={`${isMobile ? 'px-3 py-1.5' : 'px-4 py-2'} bg-purple-500/10 border-b ${darkMode ? 'border-purple-400/20' : 'border-purple-500/15'}`}
                           >
                             <div className="flex items-center gap-2">
-                              <i className={`fa-solid fa-globe ${darkMode ? 'text-purple-400' : 'text-purple-500'} text-sm`}></i>
+                              <i className={`fa-solid fa-globe ${darkMode ? 'text-purple-400' : 'text-purple-600'} text-sm`}></i>
                               <span
                                 className={`${isMobile ? 'text-xs' : 'text-sm'} font-medium ${darkMode ? 'text-purple-300' : 'text-purple-700'}`}
                               >
@@ -1630,14 +1637,10 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                             return (
                               <div
                                 key={website.id}
-                                className={`${isMobile ? 'px-3 py-2' : 'px-4 py-3'} cursor-pointer transition-all duration-200 border-b last:border-b-0 select-none ${darkMode ? 'border-gray-700/50' : 'border-gray-100/50'
+                                className={`${isMobile ? 'px-3 py-2' : 'px-4 py-3'} cursor-pointer transition-all duration-200 border-b last:border-b-0 select-none ${darkMode ? 'border-white/5' : 'border-slate-900/5'
                                   } ${isSelected
-                                    ? darkMode
-                                      ? 'bg-gradient-to-r from-purple-800/30 to-violet-800/30 border-purple-600/50'
-                                      : 'bg-gradient-to-r from-purple-500/10 to-violet-500/10 border-purple-200'
-                                    : darkMode
-                                      ? 'hover:bg-gradient-to-r hover:from-gray-700/50 hover:to-purple-900/30'
-                                      : 'hover:bg-gradient-to-r hover:from-gray-50 hover:to-purple-50'
+                                    ? 'bg-purple-500/15'
+                                    : 'hover:bg-white/50 dark:hover:bg-white/10'
                                   }`}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1651,7 +1654,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                 >
                                   {/* 网站图标 */}
                                   <div
-                                    className={`${isMobile ? 'w-6 h-6' : 'w-8 h-8'} rounded-lg overflow-hidden ${darkMode ? 'bg-gray-700' : 'bg-white'} shadow-sm border ${darkMode ? 'border-gray-600/50' : 'border-gray-200/50'} flex-shrink-0`}
+                                    className={`${isMobile ? 'w-6 h-6' : 'w-8 h-8'} rounded-lg overflow-hidden ${darkMode ? 'bg-white/10 border-white/15' : 'bg-white/70 border-white/60'} shadow-sm border flex-shrink-0`}
                                   >
                                     <img
                                       src={processFaviconUrl(website.favicon, website.url, website.favicon)}
@@ -1668,12 +1671,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                       className={`flex items-center gap-2 ${isMobile ? 'mb-0.5' : 'mb-1'}`}
                                     >
                                       <h4
-                                        className={`font-medium ${darkMode ? 'text-gray-100' : 'text-gray-800'} ${isMobile ? 'text-xs' : 'text-sm'} truncate`}
+                                        className={`font-medium ${darkMode ? 'text-slate-100' : 'text-slate-800'} ${isMobile ? 'text-xs' : 'text-sm'} truncate`}
                                       >
                                         {website.name}
                                       </h4>
                                       {(website as any).matchType && !isMobile && (
-                                        <span className={`px-2 py-0.5 ${darkMode ? 'bg-blue-900/50 text-blue-300' : 'bg-blue-100 text-blue-700'} text-xs rounded-full font-medium`}>
+                                        <span className={`px-2 py-0.5 ${darkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-500/15 text-blue-700'} text-xs rounded-full font-medium`}>
                                           {(website as any).matchType}
                                         </span>
                                       )}
@@ -1681,7 +1684,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
                                     {/* URL和标签 */}
                                     <div
-                                      className={`flex items-center gap-1 ${isMobile ? 'text-[10px]' : 'text-xs'} ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}
+                                      className={`flex items-center gap-1 ${isMobile ? 'text-[10px]' : 'text-xs'} ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}
                                     >
                                       <span
                                         className={`truncate ${isMobile ? 'max-w-[120px]' : 'max-w-[200px]'}`}
@@ -1703,13 +1706,13 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                             {website.tags.slice(0, 2).map((tag, tagIndex) => (
                                               <span
                                                 key={tagIndex}
-                                                className={`px-1.5 py-0.5 ${darkMode ? 'bg-gray-700 text-gray-300' : 'bg-gray-100 text-gray-600'} rounded text-xs`}
+                                                className={`px-1.5 py-0.5 ${darkMode ? 'bg-white/10 text-slate-300' : 'bg-slate-900/5 text-slate-600'} rounded text-xs`}
                                               >
                                                 {tag}
                                               </span>
                                             ))}
                                             {website.tags.length > 2 && (
-                                              <span className="text-gray-400">
+                                              <span className="text-slate-400">
                                                 +{website.tags.length - 2}
                                               </span>
                                             )}
@@ -1721,7 +1724,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                       {website.visitCount > 0 && !isMobile && (
                                         <>
                                           <span>•</span>
-                                          <span className="text-green-600">
+                                          <span className={darkMode ? 'text-emerald-400' : 'text-emerald-600'}>
                                             {website.visitCount}次访问
                                           </span>
                                         </>
@@ -1730,14 +1733,14 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
                                     {/* 备注显示 */}
                                     {website.note && (
-                                      <div className={`mt-1 text-xs ${darkMode ? 'text-gray-400' : 'text-gray-600'} truncate`}>
+                                      <div className={`mt-1 text-xs ${darkMode ? 'text-slate-400' : 'text-slate-600'} truncate`}>
                                         {website.note}
                                       </div>
                                     )}
                                   </div>
 
                                   {/* 快捷键提示 */}
-                                  <div className={`text-xs ${darkMode ? 'text-purple-300 bg-purple-900/50' : 'text-purple-600 bg-purple-100'} px-2 py-1 rounded`}>
+                                  <div className={`text-xs ${darkMode ? 'text-purple-300 bg-purple-500/20' : 'text-purple-700 bg-purple-500/15'} px-2 py-1 rounded`}>
                                     Enter
                                   </div>
                                 </div>
@@ -1749,12 +1752,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
                       {/* 工作空间建议部分 */}
                       {workspaceSuggestions.length > 0 && (
-                        <div className={`border-b ${darkMode ? 'border-gray-700/50' : 'border-gray-200/50'}`}>
+                        <div className={`border-b ${darkMode ? 'border-white/10' : 'border-slate-900/10'}`}>
                           <div
-                            className={`${isMobile ? 'px-3 py-1.5' : 'px-4 py-2'} ${darkMode ? 'bg-gradient-to-r from-blue-900/30 to-indigo-900/30 border-b border-blue-700/50' : 'bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-blue-100'}`}
+                            className={`${isMobile ? 'px-3 py-1.5' : 'px-4 py-2'} bg-blue-500/10 border-b ${darkMode ? 'border-blue-400/20' : 'border-blue-500/15'}`}
                           >
                             <div className="flex items-center gap-2">
-                              <i className={`fa-solid fa-briefcase ${darkMode ? 'text-blue-400' : 'text-blue-500'} text-sm`}></i>
+                              <i className={`fa-solid fa-briefcase ${darkMode ? 'text-blue-400' : 'text-blue-600'} text-sm`}></i>
                               <span
                                 className={`${isMobile ? 'text-xs' : 'text-sm'} font-medium ${darkMode ? 'text-blue-300' : 'text-blue-700'}`}
                               >
@@ -1768,14 +1771,10 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                             return (
                               <div
                                 key={workspace.id}
-                                className={`${isMobile ? 'px-3 py-2' : 'px-4 py-3'} cursor-pointer transition-all duration-200 border-b last:border-b-0 select-none ${darkMode ? 'border-gray-700/50' : 'border-gray-100/50'
+                                className={`${isMobile ? 'px-3 py-2' : 'px-4 py-3'} cursor-pointer transition-all duration-200 border-b last:border-b-0 select-none ${darkMode ? 'border-white/5' : 'border-slate-900/5'
                                   } ${isSelected
-                                    ? darkMode
-                                      ? 'bg-gradient-to-r from-blue-800/30 to-indigo-800/30 border-blue-600/50'
-                                      : 'bg-gradient-to-r from-blue-500/10 to-indigo-500/10 border-blue-200'
-                                    : darkMode
-                                      ? 'hover:bg-gradient-to-r hover:from-gray-700/50 hover:to-blue-900/30'
-                                      : 'hover:bg-gradient-to-r hover:from-gray-50 hover:to-blue-50'
+                                    ? 'bg-blue-500/15'
+                                    : 'hover:bg-white/50 dark:hover:bg-white/10'
                                   }`}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1793,7 +1792,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                 >
                                   {/* 工作空间图标 */}
                                   <div
-                                    className={`${isMobile ? 'w-6 h-6' : 'w-8 h-8'} rounded-lg overflow-hidden ${darkMode ? 'bg-gradient-to-br from-orange-900/50 to-amber-900/50 border-orange-700/50' : 'bg-gradient-to-br from-orange-100 to-amber-100 border-orange-200/50'} shadow-sm border flex items-center justify-center flex-shrink-0`}
+                                    className={`${isMobile ? 'w-6 h-6' : 'w-8 h-8'} rounded-lg overflow-hidden ${darkMode ? 'bg-orange-500/15 border-orange-400/25' : 'bg-orange-500/10 border-orange-500/20'} shadow-sm border flex items-center justify-center flex-shrink-0`}
                                   >
                                     {workspace.icon ? (
                                       <span className="text-lg">{workspace.icon}</span>
@@ -1808,12 +1807,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                       className={`flex items-center gap-2 ${isMobile ? 'mb-0.5' : 'mb-1'}`}
                                     >
                                       <h4
-                                        className={`font-medium ${darkMode ? 'text-gray-100' : 'text-gray-800'} ${isMobile ? 'text-xs' : 'text-sm'} truncate`}
+                                        className={`font-medium ${darkMode ? 'text-slate-100' : 'text-slate-800'} ${isMobile ? 'text-xs' : 'text-sm'} truncate`}
                                       >
                                         {workspace.title}
                                       </h4>
                                       {(workspace as any).matchType && !isMobile && (
-                                        <span className={`px-2 py-0.5 ${darkMode ? 'bg-orange-900/50 text-orange-300' : 'bg-orange-100 text-orange-700'} text-xs rounded-full font-medium`}>
+                                        <span className={`px-2 py-0.5 ${darkMode ? 'bg-orange-500/20 text-orange-300' : 'bg-orange-500/15 text-orange-700'} text-xs rounded-full font-medium`}>
                                           {(workspace as any).matchType}
                                         </span>
                                       )}
@@ -1821,12 +1820,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
                                     {/* 分类和描述 */}
                                     <div
-                                      className={`flex items-center gap-1 ${isMobile ? 'text-[10px]' : 'text-xs'} ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}
+                                      className={`flex items-center gap-1 ${isMobile ? 'text-[10px]' : 'text-xs'} ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}
                                     >
                                       {/* 分类标签 */}
                                       {workspace.category && (
                                         <>
-                                          <span className={`px-1.5 py-0.5 ${darkMode ? 'bg-orange-900/50 text-orange-300' : 'bg-orange-100 text-orange-600'} rounded text-xs font-medium`}>
+                                          <span className={`px-1.5 py-0.5 ${darkMode ? 'bg-orange-500/20 text-orange-300' : 'bg-orange-500/15 text-orange-700'} rounded text-xs font-medium`}>
                                             {workspace.category}
                                           </span>
                                         </>
@@ -1853,14 +1852,14 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
                                     {/* 描述显示 */}
                                     {workspace.description && !isMobile && (
-                                      <div className={`mt-1 text-xs ${darkMode ? 'text-gray-400' : 'text-gray-600'} truncate`}>
+                                      <div className={`mt-1 text-xs ${darkMode ? 'text-slate-400' : 'text-slate-600'} truncate`}>
                                         {workspace.description}
                                       </div>
                                     )}
                                   </div>
 
                                   {/* 快捷键提示 */}
-                                  <div className={`text-xs ${darkMode ? 'text-blue-300 bg-blue-900/50' : 'text-blue-600 bg-blue-100'} px-2 py-1 rounded`}>
+                                  <div className={`text-xs ${darkMode ? 'text-blue-300 bg-blue-500/20' : 'text-blue-700 bg-blue-500/15'} px-2 py-1 rounded`}>
                                     Enter
                                   </div>
                                 </div>
@@ -1872,12 +1871,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
                       {/* 搜索引擎建议部分 */}
                       {suggestions.length > 0 && (
-                        <div className={`border-b last:border-b-0 ${darkMode ? 'border-gray-700/50' : 'border-gray-200/50'}`}>
+                        <div className={`border-b last:border-b-0 ${darkMode ? 'border-white/10' : 'border-slate-900/10'}`}>
                           <div
-                            className={`${isMobile ? 'px-3 py-1.5' : 'px-4 py-2'} ${darkMode ? 'bg-gradient-to-r from-emerald-900/30 to-teal-900/30 border-b border-emerald-700/50' : 'bg-gradient-to-r from-emerald-50 to-teal-50 border-b border-emerald-100'}`}
+                            className={`${isMobile ? 'px-3 py-1.5' : 'px-4 py-2'} bg-emerald-500/10 border-b ${darkMode ? 'border-emerald-400/20' : 'border-emerald-500/15'}`}
                           >
                             <div className="flex items-center gap-2">
-                              <i className={`fa-solid fa-magnifying-glass ${darkMode ? 'text-emerald-400' : 'text-emerald-500'} text-sm`}></i>
+                              <i className={`fa-solid fa-magnifying-glass ${darkMode ? 'text-emerald-400' : 'text-emerald-600'} text-sm`}></i>
                               <span
                                 className={`${isMobile ? 'text-xs' : 'text-sm'} font-medium ${darkMode ? 'text-emerald-300' : 'text-emerald-700'}`}
                               >
@@ -1897,41 +1896,27 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                             return (
                               <div
                                 key={suggestion.id}
-                                className={`${isMobile ? 'px-3 py-2' : 'px-4 py-3'} ${isHint ? 'cursor-default' : 'cursor-pointer'} transition-all duration-200 border-b ${darkMode ? 'border-gray-700/50' : 'border-gray-100/50'} last:border-b-0 select-none ${isSelected
+                                className={`${isMobile ? 'px-3 py-2' : 'px-4 py-3'} ${isHint ? 'cursor-default' : 'cursor-pointer'} transition-all duration-200 border-b ${darkMode ? 'border-white/5' : 'border-slate-900/5'} last:border-b-0 select-none ${isSelected
                                   ? isTodoAction && !isHint
                                     ? isAdd
-                                      ? 'bg-gradient-to-r from-green-500/10 to-emerald-500/10 border-green-200'
-                                      : 'bg-gradient-to-r from-blue-500/10 to-indigo-500/10 border-blue-200'
+                                      ? 'bg-emerald-500/15'
+                                      : 'bg-blue-500/15'
                                     : isSettingsAction
-                                      ? 'bg-gradient-to-r from-purple-500/10 to-violet-500/10 border-purple-200'
+                                      ? 'bg-purple-500/15'
                                       : (suggestion as any).isHelpAction
-                                        ? 'bg-gradient-to-r from-teal-500/10 to-cyan-500/10 border-teal-200'
+                                        ? 'bg-teal-500/15'
                                         : (suggestion as any).isDeveloperAction
-                                          ? 'bg-gradient-to-r from-indigo-500/10 to-purple-500/10 border-indigo-200'
+                                          ? 'bg-indigo-500/15'
                                           : (suggestion as any).isWorkspaceAction
-                                            ? 'bg-gradient-to-r from-orange-500/10 to-amber-500/10 border-orange-200'
+                                            ? 'bg-orange-500/15'
                                             : isHint
-                                              ? 'bg-gray-100/50 text-gray-600'
+                                              ? 'bg-slate-500/10'
                                               : isDirectVisit
-                                                ? 'bg-gradient-to-r from-green-500/10 to-emerald-500/10 border-green-200'
-                                                : 'bg-gradient-to-r from-emerald-500/10 to-teal-500/10 border-emerald-200'
-                                  : isTodoAction && !isHint
-                                    ? isAdd
-                                      ? 'hover:bg-gradient-to-r hover:from-gray-50 hover:to-green-50'
-                                      : 'hover:bg-gradient-to-r hover:from-gray-50 hover:to-blue-50'
-                                    : isSettingsAction
-                                      ? 'hover:bg-gradient-to-r hover:from-gray-50 hover:to-purple-50'
-                                      : (suggestion as any).isHelpAction
-                                        ? 'hover:bg-gradient-to-r hover:from-gray-50 hover:to-teal-50'
-                                        : (suggestion as any).isDeveloperAction
-                                          ? 'hover:bg-gradient-to-r hover:from-gray-50 hover:to-indigo-50'
-                                          : (suggestion as any).isWorkspaceAction
-                                            ? 'hover:bg-gradient-to-r hover:from-gray-50 hover:to-orange-50'
-                                            : isHint
-                                              ? 'bg-gray-50/50 text-gray-600'
-                                              : isDirectVisit
-                                                ? 'hover:bg-gradient-to-r hover:from-gray-50 hover:to-green-50'
-                                                : 'hover:bg-gradient-to-r hover:from-gray-50 hover:to-emerald-50'
+                                                ? 'bg-emerald-500/15'
+                                                : 'bg-emerald-500/15'
+                                  : isHint
+                                    ? 'bg-slate-500/5'
+                                    : 'hover:bg-white/50 dark:hover:bg-white/10'
                                   }`}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1992,77 +1977,77 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                 <div className="flex items-center gap-3 select-none">
                                   {(suggestion as any).isTodoAction ? (
                                     <div className="flex items-center gap-2">
-                                      <i className={`${isHint ? 'fa-solid fa-pencil-alt text-gray-500' : isAdd ? 'fa-solid fa-plus text-green-600' : 'fa-solid fa-check-square text-blue-600'} text-sm w-4 select-none`}></i>
-                                      <div className={`${isHint ? 'bg-gray-100 text-gray-600' : isAdd ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'} px-2 py-1 rounded-full text-xs font-medium`}>
+                                      <i className={`${isHint ? 'fa-solid fa-pencil-alt text-slate-400' : isAdd ? 'fa-solid fa-plus text-emerald-500' : 'fa-solid fa-check-square text-blue-500'} text-sm w-4 select-none`}></i>
+                                      <div className={`${isHint ? (darkMode ? 'bg-white/10 text-slate-300' : 'bg-slate-900/5 text-slate-600') : isAdd ? (darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-700') : (darkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-500/15 text-blue-700')} px-2 py-1 rounded-full text-xs font-medium`}>
                                         {isHint ? '提示' : isAdd ? '添加' : 'TODO'}
                                       </div>
                                     </div>
                                   ) : (suggestion as any).isWorkspaceAction ? (
                                     <div className="flex items-center gap-2">
-                                      <i className="fa-solid fa-briefcase text-orange-600 text-sm w-4 select-none"></i>
-                                      <div className="bg-orange-100 text-orange-700 px-2 py-1 rounded-full text-xs font-medium">
+                                      <i className="fa-solid fa-briefcase text-orange-500 text-sm w-4 select-none"></i>
+                                      <div className={`${darkMode ? 'bg-orange-500/20 text-orange-300' : 'bg-orange-500/15 text-orange-700'} px-2 py-1 rounded-full text-xs font-medium`}>
                                         工作空间
                                       </div>
                                     </div>
                                   ) : (suggestion as any).isSettingsAction ? (
                                     <div className="flex items-center gap-2">
-                                      <i className="fa-solid fa-cogs text-purple-600 text-sm w-4 select-none"></i>
-                                      <div className="bg-purple-100 text-purple-700 px-2 py-1 rounded-full text-xs font-medium">
+                                      <i className="fa-solid fa-cogs text-purple-500 text-sm w-4 select-none"></i>
+                                      <div className={`${darkMode ? 'bg-purple-500/20 text-purple-300' : 'bg-purple-500/15 text-purple-700'} px-2 py-1 rounded-full text-xs font-medium`}>
                                         设置
                                       </div>
                                     </div>
                                   ) : (suggestion as any).isHelpAction ? (
                                     <div className="flex items-center gap-2">
-                                      <i className="fa-solid fa-question-circle text-teal-600 text-sm w-4 select-none"></i>
-                                      <div className="bg-teal-100 text-teal-700 px-2 py-1 rounded-full text-xs font-medium">
+                                      <i className="fa-solid fa-question-circle text-teal-500 text-sm w-4 select-none"></i>
+                                      <div className={`${darkMode ? 'bg-teal-500/20 text-teal-300' : 'bg-teal-500/15 text-teal-700'} px-2 py-1 rounded-full text-xs font-medium`}>
                                         帮助
                                       </div>
                                     </div>
                                   ) : (suggestion as any).isDeveloperAction ? (
                                     <div className="flex items-center gap-2">
-                                      <i className="fa-solid fa-user-circle text-indigo-600 text-sm w-4 select-none"></i>
-                                      <div className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full text-xs font-medium">
+                                      <i className="fa-solid fa-user-circle text-indigo-500 text-sm w-4 select-none"></i>
+                                      <div className={`${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-500/15 text-indigo-700'} px-2 py-1 rounded-full text-xs font-medium`}>
                                         开发者
                                       </div>
                                     </div>
                                   ) : isDirectVisit ? (
                                     <div className="flex items-center gap-2">
-                                      <i className="fa-solid fa-external-link-alt text-green-600 text-sm w-4 select-none"></i>
-                                      <div className="bg-green-100 text-green-700 px-2 py-1 rounded-full text-xs font-medium">
+                                      <i className="fa-solid fa-external-link-alt text-emerald-500 text-sm w-4 select-none"></i>
+                                      <div className={`${darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-700'} px-2 py-1 rounded-full text-xs font-medium`}>
                                         直接访问
                                       </div>
                                     </div>
                                   ) : (
-                                    <i className="fa-solid fa-magnifying-glass text-gray-400 text-sm w-4 select-none"></i>
+                                    <i className="fa-solid fa-magnifying-glass text-slate-400 text-sm w-4 select-none"></i>
                                   )}
                                   <div className="flex-1 min-w-0 select-none">
                                     {(suggestion as any).isTodoAction ? (
-                                      <div className={`font-medium text-sm ${isHint ? 'text-gray-600 italic' : isAdd ? 'text-green-700' : 'text-blue-700'} select-none`}>
+                                      <div className={`font-medium text-sm ${isHint ? (darkMode ? 'text-slate-400 italic' : 'text-slate-600 italic') : isAdd ? (darkMode ? 'text-emerald-300' : 'text-emerald-700') : (darkMode ? 'text-blue-300' : 'text-blue-700')} select-none`}>
                                         {suggestion.text}
                                       </div>
                                     ) : (suggestion as any).isSettingsAction ? (
-                                      <div className="font-medium text-sm text-purple-700 select-none">
+                                      <div className={`font-medium text-sm ${darkMode ? 'text-purple-300' : 'text-purple-700'} select-none`}>
                                         {suggestion.text}
                                       </div>
                                     ) : (suggestion as any).isHelpAction ? (
-                                      <div className="font-medium text-sm text-teal-700 select-none">
+                                      <div className={`font-medium text-sm ${darkMode ? 'text-teal-300' : 'text-teal-700'} select-none`}>
                                         {suggestion.text}
                                       </div>
                                     ) : (suggestion as any).isDeveloperAction ? (
-                                      <div className="font-medium text-sm text-indigo-700 select-none">
+                                      <div className={`font-medium text-sm ${darkMode ? 'text-indigo-300' : 'text-indigo-700'} select-none`}>
                                         {suggestion.text}
                                       </div>
                                     ) : isDirectVisit ? (
                                       <div>
-                                        <div className="font-medium text-sm text-green-700 select-none">
+                                        <div className={`font-medium text-sm ${darkMode ? 'text-emerald-300' : 'text-emerald-700'} select-none`}>
                                           直接访问网站
                                         </div>
-                                        <div className="text-xs text-green-600 truncate select-none">
+                                        <div className={`text-xs ${darkMode ? 'text-emerald-400' : 'text-emerald-600'} truncate select-none`}>
                                           {(suggestion as any).displayUrl}
                                         </div>
                                       </div>
                                     ) : (
-                                      <div className={`font-medium text-sm truncate select-none ${darkMode ? 'text-gray-100' : 'text-gray-800'}`}>
+                                      <div className={`font-medium text-sm truncate select-none ${darkMode ? 'text-slate-100' : 'text-slate-800'}`}>
                                         {suggestion.text}
                                       </div>
                                     )}
@@ -2070,19 +2055,19 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                   <div
                                     className={`text-xs px-2 py-1 rounded ${(suggestion as any).isTodoAction && !isHint
                                       ? isAdd
-                                        ? 'text-green-600 bg-green-100'
-                                        : 'text-blue-600 bg-blue-100'
+                                        ? (darkMode ? 'text-emerald-300 bg-emerald-500/20' : 'text-emerald-700 bg-emerald-500/15')
+                                        : (darkMode ? 'text-blue-300 bg-blue-500/20' : 'text-blue-700 bg-blue-500/15')
                                       : (suggestion as any).isSettingsAction
-                                        ? 'text-purple-600 bg-purple-100'
+                                        ? (darkMode ? 'text-purple-300 bg-purple-500/20' : 'text-purple-700 bg-purple-500/15')
                                         : (suggestion as any).isHelpAction
-                                          ? 'text-teal-600 bg-teal-100'
+                                          ? (darkMode ? 'text-teal-300 bg-teal-500/20' : 'text-teal-700 bg-teal-500/15')
                                           : (suggestion as any).isDeveloperAction
-                                            ? 'text-indigo-600 bg-indigo-100'
+                                            ? (darkMode ? 'text-indigo-300 bg-indigo-500/20' : 'text-indigo-700 bg-indigo-500/15')
                                             : isHint
-                                              ? 'text-gray-500 bg-gray-200'
+                                              ? (darkMode ? 'text-slate-400 bg-white/10' : 'text-slate-500 bg-slate-900/5')
                                               : isDirectVisit
-                                                ? 'text-green-600 bg-green-100'
-                                                : 'text-gray-400 bg-gray-100'
+                                                ? (darkMode ? 'text-emerald-300 bg-emerald-500/20' : 'text-emerald-700 bg-emerald-500/15')
+                                                : (darkMode ? 'text-slate-300 bg-white/10' : 'text-slate-500 bg-slate-900/5')
                                       }`}
                                   >
                                     {isHint ? '输入...' : 'Enter'}
@@ -2093,6 +2078,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                           })}
                         </div>
                       )}
+                      </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -2101,7 +2087,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                 ref={searchBtnRef}
                 type="submit"
                 whileTap={{ scale: 0.9, filter: 'brightness(0.8)' }}
-                className="absolute right-3 top-1/2 p-1 text-white/70 hover:text-white transition-colors bg-transparent border-none outline-none group select-none"
+                className="absolute right-3 top-1/2 z-20 p-1 text-white/70 hover:text-white transition-colors bg-transparent border-none outline-none group select-none"
                 style={{ pointerEvents: 'auto', y: '-50%' }}
               >
                 <motion.i
@@ -2179,9 +2165,9 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                             onMouseEnter={() => setHoveredEmojiIdx(i)}
                             onMouseLeave={() => setHoveredEmojiIdx(null)}
                           >
-                            {/* 圆形背景 - 纯模糊效果，无实色背景 */}
+                            {/* 圆形背景 - 动态着色磨砂玻璃 */}
                             <div
-                              className="backdrop-blur-md"
+                              className="acrylic-tinted rounded-full"
                               style={{
                                 position: 'absolute',
                                 left: '50%',
@@ -2189,36 +2175,27 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                 transform: 'translate(-50%, -50%)',
                                 width: 25,
                                 height: 25,
-                                borderRadius: '50%',
-                                backgroundColor: `rgba(${searchBarColor}, ${searchBarOpacity})`,
-                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                '--acrylic-tint-rgb': searchBarColor,
+                                '--acrylic-tint-alpha': searchBarOpacity,
                                 zIndex: -1,
                                 pointerEvents: 'none',
-                              }}
+                              } as React.CSSProperties}
                             />
                             {emoji}
                             {hoveredEmojiIdx === i && (
                               <div
+                                className="acrylic-tooltip rounded-full flex items-center justify-center px-2.5 whitespace-nowrap"
                                 style={{
                                   position: 'absolute',
                                   left: 28,
                                   top: '50%',
                                   transform: 'translateY(-50%)',
                                   height: rectHeight,
-                                  width: rectWidth,
-                                  background: 'rgba(255,255,255,0.98)',
-                                  color: '#222',
-                                  borderRadius: rectHeight / 2,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  boxShadow: '0 2px 12px #0003',
-                                  fontSize: 14,
+                                  minWidth: rectWidth,
+                                  fontSize: 12,
                                   fontWeight: 500,
                                   pointerEvents: 'auto',
                                   zIndex: 10,
-                                  padding: '0 10px',
-                                  whiteSpace: 'nowrap',
                                 }}
                               >
                                 <span style={{ userSelect: 'none' }}>{emojiNames[i]}</span>
@@ -2247,14 +2224,16 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                   }}
                 >
                   <div
-                    className="rounded-xl px-2 py-1 backdrop-blur-md border border-white/20"
+                    data-acrylic-specular
+                    className="relative acrylic-tinted rounded-xl px-2 py-1"
                     style={{
-                      backgroundColor: `rgba(${searchBarColor}, ${searchBarOpacity})`,
+                      '--acrylic-tint-rgb': searchBarColor,
+                      '--acrylic-tint-alpha': searchBarOpacity,
                       pointerEvents: 'auto',
                       marginLeft: 120,
-                    }}
+                    } as React.CSSProperties}
                   >
-                    <div className="flex items-center gap-1.5">
+                    <div className="relative z-[3] flex items-center gap-1.5">
                       {emojiList.map((emoji, i) => (
                         <div
                           key={i}
@@ -2291,15 +2270,15 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       <AnimatePresence>
         {todoFeedback && (
           <motion.div
-            className="fixed top-4 right-4 z-[60] bg-green-500 text-white px-4 py-2 rounded-lg shadow-lg"
+            className="fixed top-4 right-4 z-[60] acrylic-elevated rounded-xl px-4 py-2.5 text-slate-900 dark:text-slate-100"
             initial={{ opacity: 0, y: -20, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.9 }}
             transition={{ duration: 0.3 }}
           >
-            <div className="flex items-center gap-2">
-              <i className="fa-solid fa-check-circle"></i>
-              <span>{todoFeedback}</span>
+            <div className="relative z-[3] flex items-center gap-2">
+              <i className="fa-solid fa-check-circle text-emerald-500"></i>
+              <span className="text-sm font-medium">{todoFeedback}</span>
             </div>
           </motion.div>
         )}

@@ -250,20 +250,20 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
         transitionSpeed={1000}
         scale={1.02}
         glareEnable={!isMobile && !autoSortEnabled}
-        glareMaxOpacity={0.3}
+        glareMaxOpacity={0.18}
         glareColor="lightblue"
         glarePosition="all"
       >
         {/* 简化的卡片容器 - 保留圆角 */}
         <motion.div
           data-website-card="true"
-          className={`${getCardClasses()} relative rounded-lg`}
+          data-acrylic-specular
+          className={`${getCardClasses()} relative rounded-xl acrylic-tinted acrylic-card-perf ${!isMobile && !isDragging ? 'hover:ring-1 hover:ring-white/40 hover:shadow-[0_12px_28px_-8px_rgba(0,0,0,0.22)] transition-shadow duration-200' : ''}`}
           style={{
-            backgroundColor: `rgba(${cardColor}, ${cardOpacity})`,
-            backdropFilter: 'blur(10px)',
-            border: '1px solid rgba(255, 255, 255, 0.2)',
-            boxShadow: isDragging ? '0 20px 40px rgba(0,0,0,0.3)' : 'none', // 拖拽时添加阴影
-          }}
+            '--acrylic-tint-rgb': cardColor,
+            '--acrylic-tint-alpha': cardOpacity,
+            boxShadow: isDragging ? '0 20px 40px rgba(0,0,0,0.3)' : undefined, // 拖拽时添加阴影
+          } as React.CSSProperties}
           animate={{
             opacity: isDragging ? 0.5 : 1,
             zIndex: isDragging ? 50 : 0,
@@ -317,7 +317,7 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
             </div>
           )}
 
-          <div className={`h-full flex flex-col ${isMobile ? 'pt-1.5 pb-1' : 'pt-3'} select-none`}>
+          <div className={`relative z-[3] h-full flex flex-col ${isMobile ? 'pt-1.5 pb-1' : 'pt-3'} select-none`}>
             {/* 网站图标和名称区域 */}
             <div className={`flex flex-col items-center ${isMobile ? 'px-0.5' : 'px-2'} select-none`}>
               <div
@@ -394,21 +394,10 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
             <div className="flex-1"></div>
           </div>
 
-          {/* 悬停效果边框 */}
-          {!isMobile && isHovered && !isDragging && (
-            <motion.div
-              className="absolute inset-0 rounded-lg ring-2 ring-white/30 pointer-events-none"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.4, ease: 'easeOut' }}
-            />
-          )}
-
           {/* 拖拽时的占位提示 */}
           {isDragging && (
             <motion.div
-              className="absolute inset-0 rounded-lg border-2 border-dashed border-white/50 bg-white/10 pointer-events-none flex items-center justify-center"
+              className="absolute inset-0 rounded-xl border-2 border-dashed border-white/50 bg-white/10 pointer-events-none flex items-center justify-center"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -421,21 +410,6 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
                 <i className="fa-solid fa-arrows-up-down-left-right"></i>
               </motion.div>
             </motion.div>
-          )}
-
-          {/* 悬停时的阴影效果 */}
-          {!isMobile && isHovered && (
-            <motion.div
-              className="absolute inset-0 rounded-lg pointer-events-none"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.5, ease: 'easeOut' }}
-              style={{
-                boxShadow: '0 8px 25px rgba(0,0,0,0.2)',
-                zIndex: -1,
-              }}
-            />
           )}
         </motion.div>
       </Tilt >

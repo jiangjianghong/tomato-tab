@@ -136,13 +136,13 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="p-4 bg-green-50 border border-green-200 rounded-lg"
+        className="p-4 bg-emerald-500/12 dark:bg-emerald-500/15 border border-emerald-500/30 rounded-xl"
       >
         <div className="flex items-start space-x-2">
-          <i className="fa-solid fa-envelope-circle-check text-green-600 mt-0.5"></i>
+          <i className="fa-solid fa-envelope-circle-check text-emerald-600 dark:text-emerald-400 mt-0.5"></i>
           <div>
-            <h4 className="text-sm font-medium text-green-800">注册成功！请验证您的邮箱</h4>
-            <p className="text-sm text-green-700 mt-1">
+            <h4 className="text-sm font-medium text-emerald-800 dark:text-emerald-200">注册成功！请验证您的邮箱</h4>
+            <p className="text-sm text-emerald-700 dark:text-emerald-300 mt-1">
               我们已向 <strong>{verificationEmail}</strong> 发送了验证邮件。
               请点击邮件中的链接完成验证后即可使用完整功能。
             </p>
@@ -150,7 +150,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
               <button
                 onClick={handleResendVerification}
                 disabled={cooldown > 0}
-                className="text-xs bg-green-100 hover:bg-green-200 text-green-800 px-2 py-1 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-xs acrylic-btn text-emerald-800 dark:text-emerald-200 px-2.5 py-1 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {cooldown > 0 ? `${cooldown}秒后重试` : '重新发送验证邮件'}
               </button>
@@ -162,7 +162,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
                   setPassword('');
                   setDisplayName('');
                 }}
-                className="text-xs bg-blue-100 hover:bg-blue-200 text-blue-800 px-2 py-1 rounded"
+                className="text-xs acrylic-btn text-blue-700 dark:text-blue-300 px-2.5 py-1 rounded-lg"
               >
                 返回登录
               </button>
@@ -176,10 +176,10 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
   return (
     <div className="space-y-4">
       <div className="text-center mb-4">
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
+        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
           {showForgotPassword ? '重置密码' : isLogin ? '登录账号' : '注册账号'}
         </h3>
-        <p className="text-sm text-gray-600 dark:text-gray-400">
+        <p className="text-sm text-slate-600 dark:text-slate-300">
           {showForgotPassword
             ? '请输入您的邮箱地址'
             : isLogin
@@ -189,7 +189,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
       </div>
 
       {displayError && (
-        <div className="mb-4 p-3 bg-red-100 dark:bg-red-900/50 border border-red-400 dark:border-red-700 text-red-700 dark:text-red-300 rounded">
+        <div className="mb-4 p-3 bg-red-500/12 dark:bg-red-500/20 border border-red-500/30 text-red-700 dark:text-red-300 rounded-xl text-sm">
           {displayError}
         </div>
       )}
@@ -198,12 +198,12 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
         /* 忘记密码表单 */
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">邮箱 *</label>
+            <label className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">邮箱 *</label>
             <input
               type="email"
               value={resetEmail}
               onChange={(e) => setResetEmail(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 acrylic-input rounded-lg text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none text-sm"
               placeholder="请输入您的邮箱"
               disabled={loading}
             />
@@ -212,7 +212,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
           <button
             onClick={handleForgotPassword}
             disabled={loading || !resetEmail || cooldown > 0}
-            className="w-full bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white py-2 px-4 rounded-md transition-colors"
+            className="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2 px-4 rounded-xl shadow-md shadow-blue-500/20 transition-all font-medium"
           >
             {loading ? '发送中...' : cooldown > 0 ? `${cooldown}秒后可重试` : '发送重置邮件'}
           </button>
@@ -224,7 +224,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
                 setResetEmail('');
                 setLocalError('');
               }}
-              className="text-blue-500 hover:text-blue-600 text-sm"
+              className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 text-sm"
               disabled={loading}
             >
               返回登录
@@ -237,39 +237,39 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
           <form onSubmit={handleSubmit} className="space-y-4">
             {!isLogin && (
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">用户名 *</label>
+                <label className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">用户名 *</label>
                 <input
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 acrylic-input rounded-lg text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none text-sm"
                   placeholder="请输入用户名（2-20个字符）"
                   disabled={loading}
                   maxLength={20}
                 />
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">支持中文、英文、数字、下划线和短横线</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">支持中文、英文、数字、下划线和短横线</p>
               </div>
             )}
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">邮箱 *</label>
+              <label className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">邮箱 *</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 acrylic-input rounded-lg text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none text-sm"
                 placeholder="请输入邮箱"
                 disabled={loading}
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">密码 *</label>
+              <label className="block text-sm font-medium text-slate-800 dark:text-slate-200 mb-1">密码 *</label>
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 acrylic-input rounded-lg text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none text-sm"
                 placeholder="请输入密码（至少6位）"
                 disabled={loading}
                 minLength={6}
@@ -279,7 +279,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white py-2 px-4 rounded-md transition-colors"
+              className="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2 px-4 rounded-xl shadow-md shadow-blue-500/20 transition-all font-medium"
             >
               {loading ? '处理中...' : isLogin ? '登录' : '注册'}
             </button>
@@ -292,7 +292,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
                     setShowForgotPassword(true);
                     setLocalError('');
                   }}
-                  className="text-sm text-blue-500 hover:text-blue-600 hover:underline font-medium"
+                  className="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline font-medium"
                 >
                   忘记密码？
                 </button>
@@ -302,13 +302,10 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
 
           {!showForgotPassword && (
             <div className="mt-6">
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-gray-300 dark:border-gray-600"></div>
-                </div>
-                <div className="relative flex justify-center text-sm">
-                  <span className="px-2 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400">或者</span>
-                </div>
+              <div className="flex items-center gap-3">
+                <div className="flex-1 border-t border-slate-300/60 dark:border-white/15"></div>
+                <span className="text-sm text-slate-500 dark:text-slate-400">或者</span>
+                <div className="flex-1 border-t border-slate-300/60 dark:border-white/15"></div>
               </div>
 
               <div className="mt-6 space-y-3">
@@ -316,7 +313,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
                 <button
                   onClick={() => loginWithGoogle()}
                   disabled={loading}
-                  className="w-full inline-flex justify-center items-center py-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:bg-gray-100 dark:disabled:bg-gray-800 disabled:cursor-not-allowed transition-colors"
+                  className="w-full inline-flex justify-center items-center py-2 px-4 rounded-xl text-sm font-medium acrylic-btn text-slate-800 dark:text-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <img
                     className="h-5 w-5 mr-2"
@@ -330,7 +327,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
                 <button
                   onClick={() => loginWithGithub()}
                   disabled={loading}
-                  className="w-full inline-flex justify-center items-center py-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:bg-gray-100 dark:disabled:bg-gray-800 disabled:cursor-not-allowed transition-colors"
+                  className="w-full inline-flex justify-center items-center py-2 px-4 rounded-xl text-sm font-medium acrylic-btn text-slate-800 dark:text-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <i className="fa-brands fa-github text-xl mr-2"></i>
                   使用 GitHub 账号登录
@@ -340,7 +337,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
                 <button
                   onClick={() => loginWithNotion()}
                   disabled={loading}
-                  className="w-full inline-flex justify-center items-center py-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-white dark:bg-gray-700 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:bg-gray-100 dark:disabled:bg-gray-800 disabled:cursor-not-allowed transition-colors"
+                  className="w-full inline-flex justify-center items-center py-2 px-4 rounded-xl text-sm font-medium acrylic-btn text-slate-800 dark:text-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <img src="https://www.notion.so/images/favicon.ico" alt="Notion" className="h-5 w-5 mr-2" />
                   使用 Notion 账号登录
@@ -350,7 +347,7 @@ export default function AuthForm({ onSuccess }: AuthFormProps) {
               <div className="mt-6 text-center">
                 <button
                   onClick={() => setIsLogin(!isLogin)}
-                  className="text-blue-500 hover:text-blue-600"
+                  className="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-medium"
                   disabled={loading}
                 >
                   {isLogin ? '没有账号？点击注册' : '已有账号？点击登录'}

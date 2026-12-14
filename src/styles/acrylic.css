@@ -1,0 +1,319 @@
+/* ==========================================================================
+   Win 11 Soft Frosted Glass (Acrylic + Mica) Design System for Tomato Tab
+   Performance-tuned GPU compositing:
+   - Zero mask-composite offscreen passes (uses crisp border + multi-edge inset bevels)
+   - Zero per-frame CSS variable pointer recalcs
+   - Optimized blur radii + saturation boost for silky 60fps rendering
+   ========================================================================== */
+
+:root {
+  --acrylic-noise-light: none;
+  --acrylic-noise-dark: none;
+  --acrylic-noise-url: var(--acrylic-noise-light);
+
+  --acrylic-blur: 18px;
+  --acrylic-blur-elevated: 20px;
+  --acrylic-blur-tinted: 12px;
+  --acrylic-sat: 168%;
+
+  --acrylic-fill: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.80) 0%,
+    rgba(248, 251, 255, 0.66) 54%,
+    rgba(241, 246, 253, 0.74) 100%
+  );
+  --acrylic-fill-elevated: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.89) 0%,
+    rgba(250, 252, 255, 0.78) 55%,
+    rgba(244, 248, 253, 0.85) 100%
+  );
+  --acrylic-sub-fill: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(246, 250, 255, 0.50) 100%
+  );
+  --acrylic-border: rgba(255, 255, 255, 0.72);
+  --acrylic-sub-border: rgba(255, 255, 255, 0.76);
+  --acrylic-specular: rgba(255, 255, 255, 0.34);
+
+  --acrylic-shadow:
+    0 22px 52px -16px rgba(14, 28, 48, 0.20),
+    0 6px 16px -4px rgba(14, 28, 48, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    inset 1px 0 0 rgba(255, 255, 255, 0.58),
+    inset 0 -1px 0 rgba(214, 228, 246, 0.68);
+
+  --acrylic-shadow-elevated:
+    0 26px 58px -14px rgba(12, 24, 42, 0.25),
+    0 8px 20px -6px rgba(12, 24, 42, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 1px 0 0 rgba(255, 255, 255, 0.62),
+    inset 0 -1px 0 rgba(214, 228, 246, 0.72);
+
+  --acrylic-shadow-tinted:
+    0 12px 30px -12px rgba(10, 22, 40, 0.20),
+    inset 0 1px 0 rgba(255, 255, 255, 0.74),
+    inset 1px 0 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(205, 226, 252, 0.42);
+}
+
+html.dark {
+  --acrylic-noise-url: var(--acrylic-noise-dark);
+
+  --acrylic-fill: linear-gradient(
+    150deg,
+    rgba(26, 34, 46, 0.80) 0%,
+    rgba(18, 24, 34, 0.70) 55%,
+    rgba(23, 30, 42, 0.77) 100%
+  );
+  --acrylic-fill-elevated: linear-gradient(
+    150deg,
+    rgba(32, 41, 55, 0.88) 0%,
+    rgba(22, 29, 40, 0.79) 55%,
+    rgba(27, 36, 48, 0.86) 100%
+  );
+  --acrylic-sub-fill: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.035) 100%
+  );
+  --acrylic-border: rgba(255, 255, 255, 0.16);
+  --acrylic-sub-border: rgba(255, 255, 255, 0.14);
+  --acrylic-specular: rgba(255, 255, 255, 0.14);
+
+  --acrylic-shadow:
+    0 24px 56px -16px rgba(0, 0, 0, 0.54),
+    0 8px 20px -6px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 1px 0 0 rgba(255, 255, 255, 0.11),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+
+  --acrylic-shadow-elevated:
+    0 28px 64px -14px rgba(0, 0, 0, 0.62),
+    0 10px 24px -6px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.10);
+
+  --acrylic-shadow-tinted:
+    0 14px 32px -12px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.10);
+}
+
+/* ==========================================================================
+   1. PRIMARY ACRYLIC SURFACE (Modals, Panels, Banners)
+   ========================================================================== */
+.acrylic-surface,
+.acrylic-elevated {
+  background-image: var(--acrylic-noise-url), var(--acrylic-fill);
+  background-repeat: repeat, no-repeat;
+  background-size: 128px 128px, 100% 100%;
+  border: 1px solid var(--acrylic-border);
+  box-shadow: var(--acrylic-shadow);
+  backdrop-filter: blur(var(--acrylic-blur)) saturate(var(--acrylic-sat));
+  -webkit-backdrop-filter: blur(var(--acrylic-blur)) saturate(var(--acrylic-sat));
+}
+
+.acrylic-elevated {
+  background-image: var(--acrylic-noise-url), var(--acrylic-fill-elevated);
+  box-shadow: var(--acrylic-shadow-elevated);
+  backdrop-filter: blur(var(--acrylic-blur-elevated)) saturate(var(--acrylic-sat));
+  -webkit-backdrop-filter: blur(var(--acrylic-blur-elevated)) saturate(var(--acrylic-sat));
+}
+
+/* ==========================================================================
+   2. DYNAMICALLY TINTED ACRYLIC (WebsiteCard, SearchBar, Poem, Floating Pills)
+   ========================================================================== */
+.acrylic-tinted {
+  background-image:
+    var(--acrylic-noise-url),
+    linear-gradient(
+      148deg,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.45 + 0.08)) 0%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), var(--acrylic-tint-alpha, 0.16)) 52%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.2 + 0.04)) 100%
+    );
+  background-repeat: repeat, no-repeat;
+  background-size: 128px 128px, 100% 100%;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: var(--acrylic-shadow-tinted);
+  backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat));
+  -webkit-backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat));
+}
+
+/* Pure GPU-composited static diagonal sheen on small interactive tinted elements */
+.acrylic-tinted[data-acrylic-specular]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    135deg,
+    var(--acrylic-specular) 0%,
+    rgba(255, 255, 255, 0.06) 42%,
+    transparent 70%
+  );
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 0.22s ease;
+}
+
+.acrylic-tinted[data-acrylic-specular]:hover::after {
+  opacity: 0.78;
+}
+
+/* Layout/Paint isolation helper for dense bookmark cards */
+.acrylic-card-perf {
+  contain: layout style paint;
+}
+
+/* ==========================================================================
+   3. NESTING-SAFE SUBPANEL, INPUTS, BUTTONS & TOOLTIPS
+   ========================================================================== */
+.acrylic-subpanel {
+  background-image: var(--acrylic-noise-url), var(--acrylic-sub-fill);
+  background-repeat: repeat, no-repeat;
+  background-size: 128px 128px, 100% 100%;
+  border: 1px solid var(--acrylic-sub-border);
+  box-shadow:
+    0 6px 20px -12px rgba(14, 28, 48, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+html.dark .acrylic-subpanel {
+  box-shadow:
+    0 8px 22px -12px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.acrylic-input {
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(15, 23, 42, 0.11);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.acrylic-input:focus {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: rgba(59, 130, 246, 0.58);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
+}
+
+html.dark .acrylic-input {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+html.dark .acrylic-input:focus {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(96, 165, 250, 0.65);
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.20);
+}
+
+.acrylic-btn {
+  background: rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 4px 12px -4px rgba(15, 23, 42, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  transition: transform 0.18s cubic-bezier(0.34, 1.38, 0.64, 1), background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.acrylic-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow:
+    0 8px 18px -6px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.acrylic-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+html.dark .acrylic-btn {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 6px 14px -4px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html.dark .acrylic-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+/* Soft Frosted Tooltips & Backdrop (Zero full-screen backdrop blur overhead) */
+.acrylic-tooltip {
+  background-image: var(--acrylic-noise-url), linear-gradient(150deg, rgba(22, 29, 41, 0.84), rgba(14, 19, 28, 0.76));
+  background-repeat: repeat, no-repeat;
+  background-size: 128px 128px, 100% 100%;
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 12px 26px -6px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  color: #f8fafc;
+}
+
+.acrylic-backdrop {
+  background: radial-gradient(ellipse at center, rgba(10, 16, 26, 0.28) 0%, rgba(6, 10, 18, 0.54) 100%);
+}
+
+/* Standalone Route Pages Win 11 Mica Background */
+.acrylic-mica-bg {
+  background:
+    radial-gradient(circle at 18% 18%, rgba(147, 197, 253, 0.34) 0%, transparent 46%),
+    radial-gradient(circle at 82% 24%, rgba(167, 243, 208, 0.24) 0%, transparent 44%),
+    radial-gradient(circle at 55% 86%, rgba(196, 181, 253, 0.24) 0%, transparent 48%),
+    linear-gradient(135deg, #eef4fb 0%, #e7eef7 50%, #f1f5fb 100%);
+}
+
+html.dark .acrylic-mica-bg {
+  background:
+    radial-gradient(circle at 18% 18%, rgba(56, 189, 248, 0.16) 0%, transparent 46%),
+    radial-gradient(circle at 82% 24%, rgba(52, 211, 153, 0.12) 0%, transparent 44%),
+    radial-gradient(circle at 55% 86%, rgba(129, 140, 248, 0.14) 0%, transparent 48%),
+    linear-gradient(135deg, #0b111b 0%, #101827 52%, #0c1320 100%);
+}
+
+/* Sonner Toasts Frosted Integration */
+[data-sonner-toast] {
+  background-image: var(--acrylic-noise-url), var(--acrylic-fill-elevated) !important;
+  background-repeat: repeat, no-repeat !important;
+  background-size: 128px 128px, 100% 100% !important;
+  backdrop-filter: blur(var(--acrylic-blur)) saturate(var(--acrylic-sat)) !important;
+  -webkit-backdrop-filter: blur(var(--acrylic-blur)) saturate(var(--acrylic-sat)) !important;
+  border: 1px solid var(--acrylic-sub-border) !important;
+  box-shadow: var(--acrylic-shadow-elevated) !important;
+}
+
+/* Reduced Transparency Accessibility Fallback */
+@media (prefers-reduced-transparency: reduce) {
+  .acrylic-surface,
+  .acrylic-elevated,
+  .acrylic-tinted,
+  .acrylic-tooltip,
+  [data-sonner-toast] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-image: none !important;
+    background-color: rgba(248, 250, 252, 0.96) !important;
+    color: #0f172a !important;
+  }
+
+  html.dark .acrylic-surface,
+  html.dark .acrylic-elevated,
+  html.dark .acrylic-tinted,
+  html.dark .acrylic-tooltip,
+  html.dark [data-sonner-toast] {
+    background-color: rgba(20, 26, 36, 0.96) !important;
+    color: #f8fafc !important;
+  }
+}

@@ -76,35 +76,38 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 px-4">
-          <div className="max-w-md w-full bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 text-center">
+        <div className="min-h-screen flex items-center justify-center acrylic-mica-bg px-4">
+          <div
+            data-acrylic-specular=""
+            className="relative max-w-md w-full acrylic-surface rounded-2xl p-6 text-center"
+          >
             <div className="mb-4">
               <i className="fa-solid fa-exclamation-triangle text-red-500 text-4xl"></i>
             </div>
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-2">应用出现错误</h2>
-            <p className="text-gray-600 dark:text-gray-300 mb-4">
+            <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-2">应用出现错误</h2>
+            <p className="text-slate-600 dark:text-slate-300 mb-4">
               很抱歉，应用遇到了一个问题。您可以尝试刷新页面或联系技术支持。
             </p>
             <div className="space-y-3">
               <button
                 onClick={this.handleReset}
-                className="w-full px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-md transition-colors"
+                className="w-full px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-colors font-medium shadow-sm"
               >
                 重试
               </button>
               <button
                 onClick={() => window.location.reload()}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-md transition-colors"
+                className="w-full px-4 py-2 acrylic-btn text-slate-700 dark:text-slate-200 rounded-xl font-medium"
               >
                 刷新页面
               </button>
             </div>
             {process.env.NODE_ENV === 'development' && (
               <details className="mt-4 text-left">
-                <summary className="cursor-pointer text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">
+                <summary className="cursor-pointer text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
                   开发调试信息
                 </summary>
-                <pre className="mt-2 p-3 bg-gray-100 dark:bg-gray-700 rounded text-xs overflow-auto max-h-40 text-gray-800 dark:text-gray-200">
+                <pre className="mt-2 p-3 acrylic-subpanel rounded-xl text-xs overflow-auto max-h-40 text-slate-800 dark:text-slate-200">
                   {this.state.error.stack}
                 </pre>
               </details>

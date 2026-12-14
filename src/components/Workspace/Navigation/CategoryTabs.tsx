@@ -90,7 +90,7 @@ export default function CategoryTabs({ className = '' }: CategoryTabsProps) {
             ? 'flex overflow-x-auto gap-1.5 px-3 py-2 scrollbar-hide'
             : 'flex flex-wrap gap-2 p-4'
           }
-          bg-gradient-to-r from-gray-50 to-white dark:from-gray-800 dark:to-gray-900 border-b border-gray-100 dark:border-gray-700 select-none
+          bg-transparent border-b border-white/30 dark:border-white/10 select-none
         `}
         style={{ userSelect: 'none' }}
       >
@@ -127,7 +127,7 @@ export default function CategoryTabs({ className = '' }: CategoryTabsProps) {
               )}
 
               {/* 内容层 - 始终在最上层 */}
-              <div className={`relative z-10 flex items-center gap-1.5 ${isActive ? 'text-white' : 'text-gray-600 dark:text-gray-300'}`}>
+              <div className={`relative z-10 flex items-center gap-1.5 ${isActive ? 'text-white' : 'text-slate-700 dark:text-slate-200'}`}>
                 <span className={isMobile ? 'text-sm' : 'text-base'}>{category.icon}</span>
                 <span className={`${isMobile ? 'text-xs' : 'text-sm'} font-medium whitespace-nowrap`}>{displayName}</span>
                 <span
@@ -135,7 +135,7 @@ export default function CategoryTabs({ className = '' }: CategoryTabsProps) {
                     inline-flex items-center justify-center ${isMobile ? 'min-w-[16px] h-4 px-1 text-[10px]' : 'min-w-[20px] h-5 px-1.5 text-xs'} font-bold rounded-full
                     ${isActive
                       ? 'bg-white/20 text-white'
-                      : 'bg-gradient-to-r from-gray-100 to-gray-50 dark:from-gray-700 dark:to-gray-600 text-gray-600 dark:text-gray-300'
+                      : 'bg-slate-900/5 dark:bg-white/10 text-slate-700 dark:text-slate-200'
                     }
                   `}
                 >
@@ -145,7 +145,7 @@ export default function CategoryTabs({ className = '' }: CategoryTabsProps) {
 
               {/* 非激活状态的背景 */}
               {!isActive && (
-                <div className="absolute inset-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 hover:border-gray-300 dark:hover:border-gray-500 transition-colors" />
+                <div className="absolute inset-0 acrylic-btn rounded-xl" />
               )}
             </motion.button>
           );

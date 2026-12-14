@@ -10,7 +10,7 @@ interface ColorPickerProps {
 export function ColorPicker({ label, selectedColor, onChange }: ColorPickerProps) {
   return (
     <div className="space-y-3 select-none">
-      <label className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">{label}</label>
+      <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">{label}</label>
       <div className="flex gap-2 flex-wrap">
         {colorOptions.map((color: ColorOption) => (
           <motion.button
@@ -18,8 +18,8 @@ export function ColorPicker({ label, selectedColor, onChange }: ColorPickerProps
             type="button"
             onClick={() => onChange(color.rgb)}
             className={`w-8 h-8 rounded-lg border-2 transition-all duration-200 hover:scale-110 ${selectedColor === color.rgb
-                ? 'border-blue-500 shadow-lg'
-                : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500'
+                ? 'border-blue-500 ring-2 ring-blue-500/30 shadow-lg'
+                : 'border-white/75 dark:border-white/20 hover:border-blue-400/70 dark:hover:border-white/40 shadow-sm'
               }`}
             style={{ backgroundColor: color.preview }}
             title={color.name}

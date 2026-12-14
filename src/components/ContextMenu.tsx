@@ -83,7 +83,8 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
         <AnimatePresence>
             <motion.div
                 ref={menuRef}
-                className="fixed z-[99999] min-w-[180px] py-2 bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl rounded-xl shadow-2xl border border-gray-200/50 dark:border-gray-700/50 overflow-hidden"
+                data-acrylic-specular
+                className="fixed z-[99999] min-w-[180px] py-1.5 acrylic-elevated rounded-xl overflow-hidden"
                 style={{
                     left: position.x,
                     top: position.y,
@@ -104,10 +105,10 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
                             item.onClick();
                             onClose();
                         }}
-                        className={`w-full px-4 py-2.5 flex items-center gap-3 text-left transition-colors duration-150
+                        className={`relative z-[3] w-full px-4 py-2.5 flex items-center gap-3 text-left transition-colors duration-150
               ${item.danger
-                                ? 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/30'
-                                : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700/50'
+                                ? 'text-red-600 hover:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/15'
+                                : 'text-slate-800 hover:bg-black/5 dark:text-slate-100 dark:hover:bg-white/10'
                             }`}
                         whileHover={{ x: 4 }}
                         transition={{ duration: 0.1 }}

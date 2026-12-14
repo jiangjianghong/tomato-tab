@@ -309,7 +309,7 @@ export default function CardEditModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center acrylic-backdrop select-none">
       <Tilt
         tiltEnable={true}
         tiltReverse={false} // 正常倾斜方向
@@ -324,7 +324,8 @@ export default function CardEditModal({
         glarePosition="all"
       >
         <motion.div
-          className="w-full max-w-md bg-white dark:bg-gray-900 rounded-xl shadow-xl p-6 select-none"
+          data-acrylic-specular=""
+          className="relative w-full max-w-md acrylic-surface rounded-2xl p-6 select-none"
           initial={{ opacity: 0, scale: 0.8, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.8, y: 20 }}
@@ -333,17 +334,14 @@ export default function CardEditModal({
             damping: 25,
             stiffness: 400,
           }}
-          style={{
-            backdropFilter: 'blur(20px)',
-          }}
         >
           <div className="flex justify-between items-center mb-4 select-none">
-            <h2 className="text-xl font-semibold select-none bg-gradient-to-r from-gray-800 to-gray-600 dark:from-gray-100 dark:to-gray-300 bg-clip-text text-transparent">
+            <h2 className="text-xl font-semibold select-none text-slate-900 dark:text-slate-100">
               编辑卡片
             </h2>
             <motion.button
               onClick={onClose}
-              className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 select-none p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white select-none p-2 rounded-full acrylic-btn"
               whileHover={{ scale: 1.1, rotate: 90 }}
               whileTap={{ scale: 0.9 }}
             >
@@ -353,7 +351,7 @@ export default function CardEditModal({
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1 select-none">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1 select-none">
                 网址
               </label>
               <div className="flex gap-2">
@@ -362,7 +360,7 @@ export default function CardEditModal({
                   name="url"
                   value={formData.url}
                   onChange={handleChange}
-                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="flex-1 px-3 py-2 acrylic-input text-slate-900 dark:text-slate-100 rounded-lg focus:outline-none"
                   placeholder="https://example.com"
                 />
                 <motion.button
@@ -392,7 +390,7 @@ export default function CardEditModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1 select-none">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1 select-none">
                 网站名
               </label>
               <input
@@ -400,7 +398,7 @@ export default function CardEditModal({
                 name="name"
                 value={formData.name}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 acrylic-input text-slate-900 dark:text-slate-100 rounded-lg focus:outline-none"
                 placeholder="网站名称"
               />
               {errors.name && (
@@ -409,7 +407,7 @@ export default function CardEditModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1 select-none">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1 select-none">
                 图标
               </label>
               <div className="flex items-center gap-3">
@@ -419,11 +417,11 @@ export default function CardEditModal({
                     name="favicon"
                     value={formData.favicon}
                     onChange={handleChange}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 acrylic-input text-slate-900 dark:text-slate-100 rounded-lg focus:outline-none"
                     placeholder="https://example.com/favicon.ico"
                   />
                 </div>
-                <span className="text-gray-400 select-none">或</span>
+                <span className="text-slate-500 dark:text-slate-400 select-none">或</span>
                 <label className="cursor-pointer select-none">
                   <input
                     type="file"
@@ -445,7 +443,7 @@ export default function CardEditModal({
                       }
                     }}
                   />
-                  <div className="px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded-md text-sm text-gray-700 transition-colors select-none">
+                  <div className="px-3 py-2 acrylic-btn rounded-lg text-sm text-slate-700 dark:text-slate-200 select-none">
                     <i className="fa-solid fa-upload mr-1 select-none"></i>上传
                   </div>
                 </label>
@@ -457,7 +455,7 @@ export default function CardEditModal({
                     alt="图标预览"
                     className="w-8 h-8 rounded mr-2 select-none"
                   />
-                  <span className="text-xs text-gray-500 truncate max-w-xs select-none">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-xs select-none">
                     {formData.favicon.startsWith('data:image') ? '上传的图标' : formData.favicon}
                   </span>
                 </div>
@@ -469,7 +467,7 @@ export default function CardEditModal({
 
             {/* 独立的标签编辑区域 */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1 select-none">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1 select-none">
                 标签 (最多2个)
               </label>
               <div className="space-y-2">
@@ -479,13 +477,13 @@ export default function CardEditModal({
                     {formTags.map((tag, index) => (
                       <span
                         key={index}
-                        className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full"
+                        className="inline-flex items-center gap-1 px-2 py-1 bg-blue-500/15 text-blue-700 dark:text-blue-300 text-xs rounded-full"
                       >
                         {tag}
                         <button
                           type="button"
                           onClick={() => handleRemoveTag(index)}
-                          className="hover:bg-blue-200 rounded-full p-0.5 transition-colors"
+                          className="hover:bg-blue-500/20 rounded-full p-0.5 transition-colors"
                         >
                           <i className="fa-solid fa-times text-xs"></i>
                         </button>
@@ -502,7 +500,7 @@ export default function CardEditModal({
                       value={newTag}
                       onChange={(e) => setNewTag(e.target.value)}
                       onKeyDown={handleTagKeyDown}
-                      className="flex-1 px-3 py-2 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="flex-1 px-3 py-2 text-sm acrylic-input text-slate-900 dark:text-slate-100 rounded-lg focus:outline-none"
                       placeholder="输入标签名称..."
                       maxLength={10}
                     />
@@ -528,7 +526,7 @@ export default function CardEditModal({
                   </div>
                 )}
 
-                <div className="text-xs text-gray-500">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
                   {formTags.length === 0 && '为网站添加分类标签，便于管理'}
                   {formTags.length === 1 && '还可以添加1个标签'}
                   {formTags.length === 2 && '已达到标签数量上限'}
@@ -537,14 +535,14 @@ export default function CardEditModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1 select-none">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1 select-none">
                 备注
               </label>
               <textarea
                 name="note"
                 value={formData.note}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 acrylic-input text-slate-900 dark:text-slate-100 rounded-lg focus:outline-none"
                 rows={3}
                 placeholder="网站用途说明..."
               />
@@ -555,7 +553,7 @@ export default function CardEditModal({
                 <motion.button
                   type="button"
                   onClick={onClose}
-                  className="flex-1 px-4 py-2 text-gray-700 border rounded-md select-none bg-gradient-to-b from-gray-50 to-gray-100 hover:from-gray-100 hover:to-gray-200 shadow-sm border-gray-200"
+                  className="flex-1 px-4 py-2 text-slate-700 dark:text-slate-200 rounded-lg select-none acrylic-btn"
                   whileHover={{ scale: 1.02, y: -1 }}
                   whileTap={{ scale: 0.98, y: 0 }}
                   transition={{ type: 'spring', stiffness: 400, damping: 25 }}

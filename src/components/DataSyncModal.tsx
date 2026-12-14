@@ -51,9 +51,10 @@ export default function DataSyncModal({
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="absolute inset-0 acrylic-backdrop" onClick={onClose} />
       <motion.div
-        className="w-full max-w-[384px] mx-4 bg-white dark:bg-gray-900 rounded-xl shadow-2xl z-50 max-h-[80vh] flex flex-col"
+        data-acrylic-specular=""
+        className="relative w-full max-w-[384px] mx-4 acrylic-surface rounded-2xl z-50 max-h-[80vh] flex flex-col"
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
@@ -61,10 +62,10 @@ export default function DataSyncModal({
       >
         <div className="p-6 pb-0">
           <div className="flex justify-between items-center mb-4">
-            <h2 className="text-xl font-medium text-gray-800 dark:text-gray-100">数据同步选择</h2>
+            <h2 className="text-xl font-medium text-slate-900 dark:text-slate-100">数据同步选择</h2>
             <button
               onClick={onClose}
-              className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+              className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 p-2 rounded-full acrylic-btn"
               disabled={loading}
             >
               <i className="fa-solid fa-xmark text-lg"></i>
@@ -72,9 +73,9 @@ export default function DataSyncModal({
           </div>
         </div>
 
-        <div className="flex-1 px-6 py-2 pb-6 space-y-4 overflow-y-auto">
-          <div className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-            <p className="text-sm text-blue-800 dark:text-blue-300 mb-2">
+        <div className="flex-1 px-6 py-2 pb-6 space-y-4 overflow-y-auto bg-transparent">
+          <div className="acrylic-subpanel bg-blue-500/10 border-blue-400/30 rounded-xl p-4">
+            <p className="text-sm text-blue-700 dark:text-blue-300 mb-2">
               <i className="fa-solid fa-info-circle mr-2"></i>
               检测到您有本地数据和云端数据，请选择如何处理：
             </p>
@@ -82,19 +83,19 @@ export default function DataSyncModal({
 
           <div className="space-y-3">
             {/* 本地数据信息 */}
-            <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
-              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
+            <div className="acrylic-subpanel rounded-xl p-3">
+              <h4 className="text-sm font-medium text-slate-800 dark:text-slate-100 mb-2">
                 <i className="fa-solid fa-computer mr-2"></i>本地数据
               </h4>
-              <p className="text-xs text-gray-600 dark:text-gray-400">{localWebsites.length} 个网站卡片</p>
+              <p className="text-xs text-slate-600 dark:text-slate-300">{localWebsites.length} 个网站卡片</p>
             </div>
 
             {/* 云端数据信息 */}
-            <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
-              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
+            <div className="acrylic-subpanel rounded-xl p-3">
+              <h4 className="text-sm font-medium text-slate-800 dark:text-slate-100 mb-2">
                 <i className="fa-solid fa-cloud mr-2"></i>云端数据
               </h4>
-              <p className="text-xs text-gray-600 dark:text-gray-400">{cloudWebsites.length} 个网站卡片</p>
+              <p className="text-xs text-slate-600 dark:text-slate-300">{cloudWebsites.length} 个网站卡片</p>
             </div>
           </div>
 

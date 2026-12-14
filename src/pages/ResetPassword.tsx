@@ -60,21 +60,22 @@ export default function ResetPassword() {
 
   if (success) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
+      <div className="min-h-screen flex items-center justify-center acrylic-mica-bg p-4">
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full"
+          data-acrylic-specular=""
+          className="relative acrylic-surface rounded-2xl p-8 max-w-md w-full"
         >
           <div className="text-center">
-            <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <div className="w-16 h-16 bg-green-500/15 rounded-full flex items-center justify-center mx-auto mb-4">
               <i className="fa-solid fa-check text-green-500 text-2xl"></i>
             </div>
-            <h2 className="text-2xl font-bold text-gray-800 mb-2">密码重置成功！</h2>
-            <p className="text-gray-600 mb-6">
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">密码重置成功！</h2>
+            <p className="text-slate-600 dark:text-slate-300 mb-6">
               您的密码已成功重置，即将跳转到首页...
             </p>
-            <div className="flex items-center justify-center space-x-2 text-sm text-gray-500">
+            <div className="flex items-center justify-center space-x-2 text-sm text-slate-500 dark:text-slate-400">
               <i className="fa-solid fa-spinner fa-spin"></i>
               <span>正在跳转...</span>
             </div>
@@ -85,40 +86,41 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+    <div className="min-h-screen flex items-center justify-center acrylic-mica-bg p-4">
       <motion.div
         initial={{ scale: 0.8, opacity: 0, y: 20 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         transition={{ type: 'spring', damping: 20, stiffness: 300 }}
-        className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full"
+        data-acrylic-specular=""
+        className="relative acrylic-surface rounded-2xl p-8 max-w-md w-full"
       >
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="w-16 h-16 bg-blue-500/15 rounded-full flex items-center justify-center mx-auto mb-4">
             <i className="fa-solid fa-key text-blue-500 text-2xl"></i>
           </div>
-          <h1 className="text-3xl font-bold text-gray-800 mb-2">重置密码</h1>
-          <p className="text-gray-600">请输入您的新密码</p>
+          <h1 className="text-3xl font-bold text-slate-900 dark:text-slate-100 mb-2">重置密码</h1>
+          <p className="text-slate-600 dark:text-slate-300">请输入您的新密码</p>
         </div>
 
         {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+          <div className="mb-6 p-4 acrylic-subpanel bg-red-500/10 border-red-400/40 rounded-xl">
             <div className="flex items-center space-x-2">
               <i className="fa-solid fa-exclamation-circle text-red-500"></i>
-              <p className="text-sm text-red-700">{error}</p>
+              <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
             </div>
           </div>
         )}
 
         <form onSubmit={handleResetPassword} className="space-y-6">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-2">
               新密码
             </label>
             <input
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+              className="w-full px-4 py-3 acrylic-input text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none"
               placeholder="请输入新密码（至少6位）"
               disabled={loading}
               minLength={6}
@@ -126,14 +128,14 @@ export default function ResetPassword() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-2">
               确认新密码
             </label>
             <input
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+              className="w-full px-4 py-3 acrylic-input text-slate-900 dark:text-slate-100 rounded-xl focus:outline-none"
               placeholder="请再次输入新密码"
               disabled={loading}
               minLength={6}
@@ -143,7 +145,7 @@ export default function ResetPassword() {
           <button
             type="submit"
             disabled={loading || !newPassword || !confirmPassword}
-            className="w-full bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 disabled:from-gray-400 disabled:to-gray-500 text-white py-3 px-4 rounded-lg font-medium transition-all shadow-lg hover:shadow-xl transform hover:scale-[1.02] disabled:transform-none"
+            className="w-full bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 disabled:from-gray-400 disabled:to-gray-500 text-white py-3 px-4 rounded-xl font-medium transition-all shadow-lg hover:shadow-xl transform hover:scale-[1.02] disabled:transform-none"
           >
             {loading ? (
               <span className="flex items-center justify-center space-x-2">
@@ -162,7 +164,7 @@ export default function ResetPassword() {
         <div className="mt-6 text-center">
           <button
             onClick={() => navigate('/')}
-            className="text-sm text-blue-500 hover:text-blue-600 transition-colors"
+            className="px-4 py-1.5 text-sm text-blue-600 dark:text-blue-400 rounded-lg acrylic-btn"
           >
             返回首页
           </button>

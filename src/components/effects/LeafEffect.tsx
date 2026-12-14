@@ -28,6 +28,7 @@ interface LeafEffectProps {
     particleCount?: number;
     windEnabled?: boolean; // 风力开关
     isSlowMotion?: boolean; // 慢放效果
+    isPaused?: boolean;
     isExiting?: boolean;
     onExitComplete?: () => void;
 }
@@ -48,7 +49,7 @@ const LEAF_SVGS = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 50"><path fill="#F39C12" stroke="#D68910" stroke-width="0.5" d="M15 2 Q26 17 21 32 Q17 44 15 48 Q13 44 9 32 Q4 17 15 2 Z"/><line x1="15" y1="8" x2="15" y2="45" stroke="#D68910" stroke-width="0.6"/></svg>`,
 ];
 
-export default function LeafEffect({ particleCount = 100, windEnabled = true, isSlowMotion = false, isExiting = false, onExitComplete }: LeafEffectProps) {
+export default function LeafEffect({ particleCount = 100, windEnabled = true, isSlowMotion = false, isPaused = false, isExiting = false, onExitComplete }: LeafEffectProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const sceneRef = useRef<HTMLDivElement>(null);
     const nearSceneRef = useRef<HTMLDivElement>(null); // 近景层
@@ -56,6 +57,8 @@ export default function LeafEffect({ particleCount = 100, windEnabled = true, is
     const timerRef = useRef(0);
     const animationRef = useRef<number | null>(null);
     const isSlowMotionRef = useRef(isSlowMotion); // 使用 ref 存储最新值
+    const isPausedRef = useRef(isPaused);
+    isPausedRef.current = isPaused;
     const currentMotionFactorRef = useRef(1); // 当前运动系数，用于平滑过渡
     const isExitingRef = useRef(isExiting);
     const onExitCompleteRef = useRef(onExitComplete);
@@ -257,6 +260,10 @@ export default function LeafEffect({ particleCount = 100, windEnabled = true, is
 
         // 动画循环
         const animate = () => {
+            if (isPausedRef.current || document.visibilityState !== 'visible') {
+                animationRef.current = requestAnimationFrame(animate);
+                return;
+            }
             const w = container.offsetWidth;
             const h = container.offsetHeight;
 

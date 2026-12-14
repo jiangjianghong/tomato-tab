@@ -265,9 +265,10 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
     return (
         <AnimatePresence>
             <div className="fixed inset-0 z-[9999] flex items-center justify-center">
-                <div className="absolute inset-0 bg-black/50" onClick={handleClose} />
+                <div className="absolute inset-0 acrylic-backdrop" onClick={handleClose} />
                 <motion.div
-                    className="w-full max-w-2xl bg-white dark:bg-gray-900 rounded-xl shadow-2xl z-50 max-h-[90vh] flex flex-col mx-4"
+                    data-acrylic-specular=""
+                    className="relative w-full max-w-2xl acrylic-surface rounded-2xl z-50 max-h-[90vh] flex flex-col mx-4"
                     initial={{ scale: 0.9, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.9, opacity: 0 }}
@@ -278,19 +279,19 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                         <div className="flex justify-between items-center mb-4">
                             <div className="flex items-center gap-3">
                                 <i className="fa-solid fa-shield-halved text-blue-600 dark:text-blue-400 text-2xl"></i>
-                                <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-100">账号与安全</h2>
+                                <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">账号与安全</h2>
                             </div>
-                            <button onClick={handleClose} className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 text-xl">
+                            <button onClick={handleClose} className="text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 text-xl p-2 rounded-full acrylic-btn">
                                 <i className="fa-solid fa-xmark"></i>
                             </button>
                         </div>
                     </div>
 
                     {/* 内容 */}
-                    <div className="flex-1 px-6 py-4 space-y-5 overflow-y-auto">
+                    <div className="flex-1 px-6 py-4 space-y-5 overflow-y-auto bg-transparent">
                         {/* 个人资料 */}
                         <div className="space-y-3">
-                            <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 flex items-center gap-2">
+                            <h3 className="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-2">
                                 <i className="fa-solid fa-user text-xs"></i>
                                 个人资料
                             </h3>
@@ -329,7 +330,7 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                                 type="text"
                                                 value={newName}
                                                 onChange={(e) => setNewName(e.target.value)}
-                                                className="w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white dark:bg-gray-800 dark:text-gray-100"
+                                                className="w-full px-2.5 py-1.5 text-sm rounded-lg focus:outline-none acrylic-input text-slate-900 dark:text-slate-100"
                                                 placeholder="请输入用户名"
                                                 maxLength={20}
                                                 disabled={nameLoading}
@@ -340,14 +341,14 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                                 <button
                                                     onClick={handleSaveName}
                                                     disabled={nameLoading || !newName.trim()}
-                                                    className="text-xs bg-blue-500 hover:bg-blue-600 text-white px-2 py-1 rounded transition-colors"
+                                                    className="text-xs bg-blue-500 hover:bg-blue-600 text-white px-2.5 py-1 rounded-lg transition-colors"
                                                 >
                                                     {nameLoading ? '...' : '保存'}
                                                 </button>
                                                 <button
                                                     onClick={handleCancelName}
                                                     disabled={nameLoading}
-                                                    className="text-xs text-gray-500 hover:text-gray-700 px-2 py-1"
+                                                    className="text-xs text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-lg acrylic-btn"
                                                 >
                                                     取消
                                                 </button>
@@ -356,12 +357,12 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                     ) : (
                                         <div className="flex items-center justify-between">
                                             <div>
-                                                <div className="font-medium text-gray-800 dark:text-gray-100">{displayName || '用户'}</div>
-                                                <div className="text-xs text-gray-400 dark:text-gray-500">{primaryEmail}</div>
+                                                <div className="font-medium text-slate-900 dark:text-slate-100">{displayName || '用户'}</div>
+                                                <div className="text-xs text-slate-500 dark:text-slate-400">{primaryEmail}</div>
                                             </div>
                                             <button
                                                 onClick={() => setIsEditingName(true)}
-                                                className="text-xs text-blue-500 hover:text-blue-600"
+                                                className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
                                             >
                                                 修改
                                             </button>
@@ -372,36 +373,36 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                         </div>
 
                         {/* 分割线 */}
-                        <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                        <div className="border-t border-white/40 dark:border-white/10"></div>
 
                         {/* 安全设置 */}
                         <div className="space-y-3">
-                            <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 flex items-center gap-2">
+                            <h3 className="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-2">
                                 <i className="fa-solid fa-key text-xs"></i>
                                 安全设置
                             </h3>
                             {!showChangePassword ? (
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-sm text-gray-700 dark:text-gray-200">登录密码</span>
+                                        <span className="text-sm text-slate-800 dark:text-slate-200">登录密码</span>
                                         <button
                                             onClick={() => setShowChangePassword(true)}
-                                            className="text-xs text-blue-500 hover:text-blue-600"
+                                            className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
                                         >
                                             {hasEmailPassword ? '修改' : '设置'}
                                         </button>
                                     </div>
                                     {!hasEmailPassword && (
-                                        <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-2 py-1.5 rounded">
+                                        <p className="text-xs text-amber-700 dark:text-amber-300 acrylic-subpanel bg-amber-500/10 border-amber-400/30 px-2.5 py-1.5 rounded-lg">
                                             💡 您通过第三方登录，尚未设置密码。建议设置密码以便使用邮箱+密码登录。
                                         </p>
                                     )}
                                 </div>
                             ) : (
-                                <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3 space-y-2">
+                                <div className="acrylic-subpanel rounded-xl p-3 space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-sm text-gray-700 dark:text-gray-200">{hasEmailPassword ? '修改密码' : '设置密码'}</span>
-                                        <button onClick={handleCancelChangePassword} className="text-xs text-gray-400 hover:text-gray-600">
+                                        <span className="text-sm text-slate-800 dark:text-slate-200">{hasEmailPassword ? '修改密码' : '设置密码'}</span>
+                                        <button onClick={handleCancelChangePassword} className="text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
                                             取消
                                         </button>
                                     </div>
@@ -412,20 +413,20 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                         type="password"
                                         value={newPassword}
                                         onChange={(e) => setNewPassword(e.target.value)}
-                                        className="w-full px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white dark:bg-gray-700 dark:text-gray-100"
+                                        className="w-full px-2.5 py-1.5 text-sm rounded-lg focus:outline-none acrylic-input text-slate-900 dark:text-slate-100"
                                         placeholder="新密码（至少6位）"
                                     />
                                     <input
                                         type="password"
                                         value={confirmPassword}
                                         onChange={(e) => setConfirmPassword(e.target.value)}
-                                        className="w-full px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white dark:bg-gray-700 dark:text-gray-100"
+                                        className="w-full px-2.5 py-1.5 text-sm rounded-lg focus:outline-none acrylic-input text-slate-900 dark:text-slate-100"
                                         placeholder="确认新密码"
                                     />
                                     <button
                                         onClick={handleChangePassword}
                                         disabled={passwordLoading || !newPassword || !confirmPassword}
-                                        className="w-full py-1.5 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 text-white rounded text-xs transition-colors"
+                                        className="w-full py-1.5 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white rounded-lg text-xs transition-colors"
                                     >
                                         {passwordLoading ? '修改中...' : '确认修改'}
                                     </button>
@@ -435,23 +436,23 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                             {/* 修改邮箱 */}
                             {!showChangeEmail ? (
                                 <div className="flex items-center justify-between mt-2">
-                                    <span className="text-sm text-gray-700 dark:text-gray-200">主邮箱地址</span>
+                                    <span className="text-sm text-slate-800 dark:text-slate-200">主邮箱地址</span>
                                     <button
                                         onClick={() => setShowChangeEmail(true)}
-                                        className="text-xs text-blue-500 hover:text-blue-600"
+                                        className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
                                     >
                                         修改
                                     </button>
                                 </div>
                             ) : (
-                                <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3 space-y-2 mt-2">
+                                <div className="acrylic-subpanel rounded-xl p-3 space-y-2 mt-2">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-sm text-gray-700 dark:text-gray-200">修改邮箱</span>
-                                        <button onClick={handleCancelChangeEmail} className="text-xs text-gray-400 hover:text-gray-600">
+                                        <span className="text-sm text-slate-800 dark:text-slate-200">修改邮箱</span>
+                                        <button onClick={handleCancelChangeEmail} className="text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
                                             取消
                                         </button>
                                     </div>
-                                    <p className="text-xs text-gray-500">修改后需要验证新邮箱才能生效</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">修改后需要验证新邮箱才能生效</p>
                                     {emailError && (
                                         <p className="text-xs text-red-500">{emailError}</p>
                                     )}
@@ -459,13 +460,13 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                         type="email"
                                         value={newEmail}
                                         onChange={(e) => setNewEmail(e.target.value)}
-                                        className="w-full px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white dark:bg-gray-700 dark:text-gray-100"
+                                        className="w-full px-2.5 py-1.5 text-sm rounded-lg focus:outline-none acrylic-input text-slate-900 dark:text-slate-100"
                                         placeholder="请输入新邮箱地址"
                                     />
                                     <button
                                         onClick={handleChangeEmail}
                                         disabled={emailLoading || !newEmail}
-                                        className="w-full py-1.5 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 text-white rounded text-xs transition-colors"
+                                        className="w-full py-1.5 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white rounded-lg text-xs transition-colors"
                                     >
                                         {emailLoading ? '发送中...' : '发送验证邮件'}
                                     </button>
@@ -474,11 +475,11 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                         </div>
 
                         {/* 分割线 */}
-                        <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                        <div className="border-t border-white/40 dark:border-white/10"></div>
 
                         {/* 关联账号 */}
                         <div className="space-y-3">
-                            <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 flex items-center gap-2">
+                            <h3 className="text-sm font-medium text-slate-600 dark:text-slate-300 flex items-center gap-2">
                                 <i className="fa-solid fa-link text-xs"></i>
                                 关联账号
                             </h3>
@@ -487,7 +488,7 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                 <div className="flex items-center justify-between py-1">
                                     <div className="flex items-center gap-2">
                                         <img src="https://www.google.com/favicon.ico" alt="Google" className="w-4 h-4" />
-                                        <span className="text-sm text-gray-700 dark:text-gray-200">Google</span>
+                                        <span className="text-sm text-slate-800 dark:text-slate-200">Google</span>
                                         {currentUser.identities?.some(id => id.provider === 'google') && (
                                             <span className="text-xs text-green-500">已绑定</span>
                                         )}
@@ -502,7 +503,7 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                     ) : (
                                         <button
                                             onClick={() => linkWithGoogle().catch((e: any) => alert('绑定失败: ' + (e.message || '未知错误')))}
-                                            className="text-xs text-blue-500 hover:text-blue-600"
+                                            className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700"
                                         >
                                             绑定
                                         </button>
@@ -512,8 +513,8 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                 {/* GitHub */}
                                 <div className="flex items-center justify-between py-1">
                                     <div className="flex items-center gap-2">
-                                        <i className="fa-brands fa-github text-sm text-gray-700"></i>
-                                        <span className="text-sm text-gray-700 dark:text-gray-200">GitHub</span>
+                                        <i className="fa-brands fa-github text-sm text-slate-700 dark:text-slate-200"></i>
+                                        <span className="text-sm text-slate-800 dark:text-slate-200">GitHub</span>
                                         {currentUser.identities?.some(id => id.provider === 'github') && (
                                             <span className="text-xs text-green-500">已绑定</span>
                                         )}
@@ -528,7 +529,7 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                     ) : (
                                         <button
                                             onClick={() => linkWithGithub().catch((e: any) => alert('绑定失败: ' + (e.message || '未知错误')))}
-                                            className="text-xs text-blue-500 hover:text-blue-600"
+                                            className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700"
                                         >
                                             绑定
                                         </button>
@@ -539,7 +540,7 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                 <div className="flex items-center justify-between py-1">
                                     <div className="flex items-center gap-2">
                                         <img src="https://www.notion.so/images/favicon.ico" alt="Notion" className="w-4 h-4" />
-                                        <span className="text-sm text-gray-700 dark:text-gray-200">Notion</span>
+                                        <span className="text-sm text-slate-800 dark:text-slate-200">Notion</span>
                                         {currentUser.identities?.some(id => id.provider === 'notion') && (
                                             <span className="text-xs text-green-500">已绑定</span>
                                         )}
@@ -554,7 +555,7 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                     ) : (
                                         <button
                                             onClick={() => linkWithNotion().catch((e: any) => alert('绑定失败: ' + (e.message || '未知错误')))}
-                                            className="text-xs text-blue-500 hover:text-blue-600"
+                                            className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700"
                                         >
                                             绑定
                                         </button>
@@ -564,7 +565,7 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                         </div>
 
                         {/* 分割线 */}
-                        <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                        <div className="border-t border-white/40 dark:border-white/10"></div>
 
                         {/* 注销账号 */}
                         <div className="flex justify-center">
@@ -578,7 +579,7 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                                         }
                                     }
                                 }}
-                                className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-red-500 transition-colors"
+                                className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-red-500 transition-colors"
                             >
                                 <i className="fa-solid fa-trash-can text-[10px]"></i>
                                 <span>注销账号</span>
@@ -587,10 +588,10 @@ export default function AccountSecurityModal({ isOpen, onClose }: AccountSecurit
                     </div>
 
                     {/* 底部 */}
-                    <div className="p-4 border-t border-gray-100 dark:border-gray-700">
+                    <div className="p-4 border-t border-white/40 dark:border-white/10">
                         <button
                             onClick={handleClose}
-                            className="w-full py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-lg text-sm transition-colors"
+                            className="w-full py-2 acrylic-btn text-slate-700 dark:text-slate-200 rounded-xl text-sm"
                         >
                             关闭
                         </button>

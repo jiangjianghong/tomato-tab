@@ -86,7 +86,7 @@ export default function WorkspaceCard({ item, onClick }: WorkspaceCardProps) {
             }`}
         >
           {/* 正面 */}
-          <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 overflow-hidden select-none">
+          <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] acrylic-subpanel rounded-2xl overflow-hidden select-none">
             {/* 图标区域 */}
             <div className="p-4 flex-1 flex flex-col items-center justify-center">
               <div className="w-14 h-14 mb-2">
@@ -101,20 +101,20 @@ export default function WorkspaceCard({ item, onClick }: WorkspaceCardProps) {
               </div>
 
               {/* 标题 */}
-              <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100 text-center mb-1 line-clamp-2 leading-tight">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 text-center mb-1 line-clamp-2 leading-tight">
                 {item.title}
               </h3>
 
               {/* 描述 */}
               {item.description && (
-                <p className="text-xs text-gray-600 dark:text-gray-400 text-center line-clamp-1 leading-tight opacity-70">
+                <p className="text-xs text-slate-600 dark:text-slate-300 text-center line-clamp-1 leading-tight opacity-80">
                   {item.description}
                 </p>
               )}
             </div>
 
             {/* 底部状态栏 */}
-            <div className="absolute bottom-0 left-0 right-0 bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm border-t border-gray-200/80 dark:border-gray-700/80 px-3 py-2 flex items-center justify-between">
+            <div className="absolute bottom-0 left-0 right-0 bg-white/40 dark:bg-white/[0.06] border-t border-white/40 dark:border-white/10 px-3 py-2 flex items-center justify-between">
               {/* 左下角：状态指示器 */}
               <div className="flex items-center space-x-1">
                 {(isValidValue(item.username) || isValidValue(item.password)) && (
@@ -140,28 +140,28 @@ export default function WorkspaceCard({ item, onClick }: WorkspaceCardProps) {
                   item.category !== 'null' &&
                   item.category !== 'NULL' &&
                   item.category.toLowerCase() !== 'null' && (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-700 ml-2">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-400/30 ml-2">
                       {item.category}
                     </span>
                   )}
               </div>
 
               {/* 右下角：跳转按钮 */}
-              <div className="cursor-pointer p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors duration-200">
-                <i className="fa-solid fa-external-link-alt text-xs text-gray-600 dark:text-gray-400"></i>
+              <div className="cursor-pointer p-1 hover:bg-black/5 dark:hover:bg-white/10 rounded transition-colors duration-200">
+                <i className="fa-solid fa-external-link-alt text-xs text-slate-600 dark:text-slate-300"></i>
               </div>
             </div>
           </div>
 
           {/* 背面 - 账号密码信息 */}
-          <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6 flex flex-col justify-center select-none">
+          <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] acrylic-subpanel rounded-2xl p-6 flex flex-col justify-center select-none">
             <div className="space-y-6">
               {isValidValue(item.username) && (
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-3">
                     <i className="fa-solid fa-user text-blue-600 dark:text-blue-400 text-lg"></i>
                     <span
-                      className="text-base font-mono text-gray-800 dark:text-gray-100 max-w-[120px] truncate"
+                      className="text-base font-mono text-slate-900 dark:text-slate-100 max-w-[120px] truncate"
                       title={item.username}
                     >
                       {item.username}
@@ -172,24 +172,24 @@ export default function WorkspaceCard({ item, onClick }: WorkspaceCardProps) {
                       e.stopPropagation();
                       copyToClipboard(item.username!, '账号');
                     }}
-                    className="w-8 h-8 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-full flex items-center justify-center transition-colors duration-200"
+                    className="w-8 h-8 acrylic-btn rounded-full flex items-center justify-center"
                     title="复制账号"
                   >
-                    <i className="fa-solid fa-copy text-gray-600 dark:text-gray-400 text-sm"></i>
+                    <i className="fa-solid fa-copy text-slate-600 dark:text-slate-300 text-sm"></i>
                   </button>
                 </div>
               )}
 
               {/* 分割线 */}
               {isValidValue(item.username) && isValidValue(item.password) && (
-                <div className="border-t border-gray-200 dark:border-gray-700"></div>
+                <div className="border-t border-white/40 dark:border-white/10"></div>
               )}
 
               {isValidValue(item.password) && (
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-3">
                     <i className="fa-solid fa-key text-amber-600 dark:text-amber-400 text-lg"></i>
-                    <span className="text-base font-mono text-gray-800 dark:text-gray-100">
+                    <span className="text-base font-mono text-slate-900 dark:text-slate-100">
                       {'●'.repeat(Math.min(item.password!.length, 8))}
                     </span>
                   </div>
@@ -198,19 +198,19 @@ export default function WorkspaceCard({ item, onClick }: WorkspaceCardProps) {
                       e.stopPropagation();
                       copyToClipboard(item.password!, '密码');
                     }}
-                    className="w-8 h-8 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-full flex items-center justify-center transition-colors duration-200"
+                    className="w-8 h-8 acrylic-btn rounded-full flex items-center justify-center"
                     title="复制密码"
                   >
-                    <i className="fa-solid fa-copy text-gray-600 dark:text-gray-400 text-sm"></i>
+                    <i className="fa-solid fa-copy text-slate-600 dark:text-slate-300 text-sm"></i>
                   </button>
                 </div>
               )}
 
               {!isValidValue(item.username) && !isValidValue(item.password) && (
                 <div className="text-center">
-                  <i className="fa-solid fa-lock text-gray-400 dark:text-gray-500 text-3xl mb-4"></i>
-                  <p className="text-base text-gray-500 dark:text-gray-400 font-medium">暂无登录信息</p>
-                  <p className="text-sm text-gray-400 dark:text-gray-500 mt-2">该网站无需账号密码</p>
+                  <i className="fa-solid fa-lock text-slate-400 dark:text-slate-500 text-3xl mb-4"></i>
+                  <p className="text-base text-slate-600 dark:text-slate-300 font-medium">暂无登录信息</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">该网站无需账号密码</p>
                 </div>
               )}
             </div>

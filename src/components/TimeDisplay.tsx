@@ -165,7 +165,8 @@ export function TimeDisplay() {
           }}
         >
           <div
-            className={`text-white/80 font-mono ${isMobile ? 'text-2xl' : 'text-4xl'} font-semibold tracking-wide mb-1 drop-shadow-sm cursor-pointer hover:text-white/90 transition-all duration-200 hover:scale-105 pointer-events-auto time-display-clickable select-none`}
+            className={`text-white/90 font-mono ${isMobile ? 'text-2xl' : 'text-4xl'} font-semibold tracking-wide mb-1 cursor-pointer hover:text-white transition-all duration-200 hover:scale-105 pointer-events-auto time-display-clickable select-none`}
+            style={{ textShadow: '0 2px 14px rgba(10, 22, 40, 0.28)' }}
             onClick={handleTimeClick}
           >
             {(() => {
@@ -205,13 +206,14 @@ export function TimeDisplay() {
 
           {/* 始终占据固定空间，通过透明度控制显示 */}
           <div
-            className="text-white/60 text-sm font-medium drop-shadow-sm h-5 flex items-center justify-center min-w-[200px] select-none"
+            className="text-white/75 text-sm font-medium h-5 flex items-center justify-center min-w-[200px] select-none"
+            style={{ textShadow: '0 1px 10px rgba(10, 22, 40, 0.24)' }}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
           >
             <span
-              className={`transition - opacity duration - 200 text - center absolute select - none ${workCountdownEnabled && isHovered ? 'opacity-0' : (showFullDate ? 'opacity-100' : 'opacity-0')
-                } `}
+              className={`transition-opacity duration-200 text-center absolute select-none ${workCountdownEnabled && isHovered ? 'opacity-0' : (showFullDate ? 'opacity-100' : 'opacity-0')
+                }`}
             >
               {showFullDate ? formatDate(currentTime) : '占位文本'}
             </span>
@@ -219,8 +221,8 @@ export function TimeDisplay() {
             {/* 倒计时显示 */}
             {workCountdownEnabled && (
               <span
-                className={`transition - opacity duration - 200 text - center absolute select - none ${isHovered ? 'opacity-100' : 'opacity-0'
-                  } `}
+                className={`transition-opacity duration-200 text-center absolute select-none ${isHovered ? 'opacity-100' : 'opacity-0'
+                  }`}
               >
                 {getCountdownText()}
               </span>

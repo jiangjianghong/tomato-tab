@@ -15,11 +15,11 @@ export function DragPlaceholder({ isActive }: DragPlaceholderProps) {
 
   return (
     <motion.div
-      className={`${getCardClasses()} relative rounded-lg border-2 border-dashed border-white/40`}
+      className={`${getCardClasses()} relative rounded-xl acrylic-tinted border-2 border-dashed border-white/40`}
       style={{
-        backgroundColor: `rgba(${cardColor}, ${Math.max(cardOpacity * 0.3, 0.1)})`,
-        backdropFilter: 'blur(5px)',
-      }}
+        '--acrylic-tint-rgb': cardColor,
+        '--acrylic-tint-alpha': Math.max(cardOpacity * 0.4, 0.08),
+      } as React.CSSProperties}
       initial={{ opacity: 0, scale: 0.8 }}
       animate={{
         opacity: 1,
@@ -40,7 +40,7 @@ export function DragPlaceholder({ isActive }: DragPlaceholderProps) {
       }}
     >
       {/* 占位内容：呼吸番茄，暗示「等待落位」 */}
-      <div className="h-full flex items-center justify-center">
+      <div className="h-full flex items-center justify-center relative z-[3]">
         <motion.div
           animate={{
             scale: [1, 1.12, 1],

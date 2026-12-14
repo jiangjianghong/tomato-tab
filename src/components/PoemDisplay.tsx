@@ -62,9 +62,12 @@ export function PoemDisplay() {
         transition={{ duration: 0.6, delay: isSearchFocused ? 0.6 : 0 }}
         className="relative"
       >
-        <div className="bg-white/10 backdrop-blur-md rounded-2xl px-6 py-3 shadow-lg border border-white/20 max-w-2xl mx-auto">
+        <div
+          data-acrylic-specular
+          className="relative acrylic-tinted rounded-2xl px-6 py-3 max-w-2xl mx-auto"
+        >
           {loading ? (
-            <div className="flex items-center justify-center space-x-2">
+            <div className="relative z-[3] flex items-center justify-center space-x-2">
               <div className="w-1.5 h-1.5 bg-white/60 rounded-full animate-pulse"></div>
               <div
                 className="w-1.5 h-1.5 bg-white/60 rounded-full animate-pulse"
@@ -80,27 +83,24 @@ export function PoemDisplay() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.8 }}
-              className="text-center"
+              className="relative z-[3] text-center"
             >
               {/* 左引号 */}
-              <span className="absolute left-4 top-2 text-white/30 text-2xl font-serif">"</span>
+              <span className="absolute left-0 top-0 text-white/35 text-2xl font-serif">"</span>
 
               {/* 诗句内容 */}
-              <p className="text-white/90 text-sm font-medium tracking-wide leading-relaxed px-4 py-1 font-serif">
+              <p className="text-white/95 text-sm font-medium tracking-wide leading-relaxed px-6 py-1 font-serif">
                 {poem}
               </p>
 
               {/* 右引号 */}
-              <span className="absolute right-4 bottom-2 text-white/30 text-2xl font-serif">"</span>
+              <span className="absolute right-0 bottom-0 text-white/35 text-2xl font-serif">"</span>
 
               {/* 装饰性分割线 */}
-              <div className="absolute left-1/2 transform -translate-x-1/2 -bottom-1 w-16 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"></div>
+              <div className="absolute left-1/2 transform -translate-x-1/2 -bottom-1 w-16 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent"></div>
             </motion.div>
           )}
         </div>
-
-        {/* 光晕效果 */}
-        <div className="absolute inset-0 bg-gradient-to-r from-blue-500/10 via-purple-500/10 to-pink-500/10 rounded-2xl blur-xl -z-10 opacity-50"></div>
       </motion.div>
     </div>
   );

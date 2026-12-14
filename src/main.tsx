@@ -4,6 +4,11 @@ import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import MainApp from './MainApp.tsx';
 import './index.css';
+import './styles/acrylic.css';
+import { initWin11Acrylic } from './lib/acrylicEngine';
+
+// 初始化 Win 11 柔光玻璃微米噪点与追光引擎
+initWin11Acrylic();
 
 // 初始化统一清理管理器
 import './lib/unifiedCleanupManager';
@@ -15,37 +20,15 @@ const basename = undefined;
 
 // 错误边界处理
 const ErrorFallback = ({ error }: { error: Error }) => (
-  <div
-    style={{
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      width: '100%',
-      height: '100vh',
-      background: 'white',
-      display: 'flex',
-      flexDirection: 'column',
-      justifyContent: 'center',
-      alignItems: 'center',
-      padding: '20px',
-      fontFamily: 'Arial, sans-serif',
-    }}
-  >
-    <h1 style={{ color: 'red', marginBottom: '20px' }}>应用加载失败</h1>
-    <pre
-      style={{
-        background: '#f5f5f5',
-        padding: '20px',
-        borderRadius: '8px',
-        fontSize: '14px',
-        maxWidth: '80%',
-        overflow: 'auto',
-      }}
-    >
-      {error.message}
-      {'\n\n'}
-      {error.stack}
-    </pre>
+  <div className="fixed inset-0 acrylic-mica-bg flex flex-col justify-center items-center p-5">
+    <div className="relative acrylic-surface rounded-2xl p-6 max-w-2xl w-full text-slate-900 dark:text-slate-100">
+      <h1 className="text-lg font-semibold text-red-600 dark:text-red-400 mb-3">应用加载失败</h1>
+      <pre className="acrylic-subpanel p-4 rounded-xl text-xs overflow-auto max-h-[60vh]">
+        {error.message}
+        {'\n\n'}
+        {error.stack}
+      </pre>
+    </div>
   </div>
 );
 
@@ -63,7 +46,7 @@ try {
     <StrictMode>
       <BrowserRouter basename={basename}>
         <MainApp />
-        <Toaster />
+        <Toaster position="top-center" />
       </BrowserRouter>
     </StrictMode>
   );

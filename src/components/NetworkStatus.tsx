@@ -14,16 +14,16 @@ export default function NetworkStatus() {
   return (
     <div className="fixed top-4 right-4 z-50 max-w-sm space-y-2">
       {!isOnline && (
-        <div className="p-3 bg-yellow-100 border border-yellow-400 text-yellow-700 rounded-lg shadow-lg flex items-center space-x-2">
-          <i className="fa-solid fa-wifi-slash"></i>
+        <div className="relative p-3 acrylic-elevated border border-amber-400/40 text-slate-900 dark:text-slate-100 rounded-xl flex items-center space-x-2">
+          <i className="fa-solid fa-wifi-slash text-amber-500"></i>
           <span className="text-sm">网络连接不可用</span>
         </div>
       )}
 
       {error && (
-        <div className="p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg shadow-lg">
+        <div className="relative p-3 acrylic-elevated border border-red-400/40 text-slate-900 dark:text-slate-100 rounded-xl">
           <div className="flex items-start space-x-2">
-            <i className="fa-solid fa-exclamation-triangle mt-0.5"></i>
+            <i className="fa-solid fa-exclamation-triangle text-red-500 mt-0.5"></i>
             <span className="text-sm">{error}</span>
           </div>
         </div>

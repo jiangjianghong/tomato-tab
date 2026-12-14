@@ -14,26 +14,26 @@ const TYPE_CONFIG = {
     info: {
         icon: '📢',
         bg: 'bg-blue-500/10',
-        border: 'border-blue-500/30',
-        text: 'text-blue-400',
+        border: 'border-blue-400/40',
+        text: 'text-blue-700 dark:text-blue-300',
     },
     update: {
         icon: '🆕',
         bg: 'bg-emerald-500/10',
-        border: 'border-emerald-500/30',
-        text: 'text-emerald-400',
+        border: 'border-emerald-400/40',
+        text: 'text-emerald-700 dark:text-emerald-300',
     },
     warning: {
         icon: '⚠️',
         bg: 'bg-yellow-500/10',
-        border: 'border-yellow-500/30',
-        text: 'text-yellow-400',
+        border: 'border-yellow-400/40',
+        text: 'text-yellow-700 dark:text-yellow-300',
     },
     maintenance: {
         icon: '🔧',
         bg: 'bg-red-500/10',
-        border: 'border-red-500/30',
-        text: 'text-red-400',
+        border: 'border-red-400/40',
+        text: 'text-red-700 dark:text-red-300',
     },
 };
 
@@ -105,7 +105,8 @@ export default function AnnouncementBanner() {
                 initial={{ opacity: 0, y: -20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
-                className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-2xl w-[calc(100%-2rem)] ${config.bg} ${config.border} border rounded-xl backdrop-blur-xl shadow-lg`}
+                data-acrylic-specular=""
+                className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-2xl w-[calc(100%-2rem)] acrylic-elevated ${config.border} border rounded-2xl`}
             >
                 <div className="p-4 flex items-start gap-3">
                     {/* Icon */}
@@ -113,8 +114,8 @@ export default function AnnouncementBanner() {
 
                     {/* Content */}
                     <div className="flex-1 min-w-0">
-                        <div className={`font-medium ${config.text}`}>{current.title}</div>
-                        <p className="text-white/70 text-sm mt-1 line-clamp-2">{current.content}</p>
+                        <div className={`font-semibold ${config.text}`}>{current.title}</div>
+                        <p className="text-slate-700 dark:text-slate-200 text-sm mt-1 line-clamp-2">{current.content}</p>
                     </div>
 
                     {/* Actions */}
@@ -124,16 +125,16 @@ export default function AnnouncementBanner() {
                             <div className="flex items-center gap-1 mr-2">
                                 <button
                                     onClick={handlePrev}
-                                    className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white/60 flex items-center justify-center text-xs"
+                                    className="w-6 h-6 rounded-full acrylic-btn text-slate-700 dark:text-slate-200 flex items-center justify-center text-xs"
                                 >
                                     ‹
                                 </button>
-                                <span className="text-white/40 text-xs px-1">
+                                <span className="text-slate-600 dark:text-slate-300 text-xs px-1">
                                     {currentIndex + 1}/{announcements.length}
                                 </span>
                                 <button
                                     onClick={handleNext}
-                                    className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white/60 flex items-center justify-center text-xs"
+                                    className="w-6 h-6 rounded-full acrylic-btn text-slate-700 dark:text-slate-200 flex items-center justify-center text-xs"
                                 >
                                     ›
                                 </button>
@@ -143,7 +144,7 @@ export default function AnnouncementBanner() {
                         {/* Dismiss */}
                         <button
                             onClick={() => handleDismiss(current.id)}
-                            className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white/60 flex items-center justify-center text-sm"
+                            className="w-6 h-6 rounded-full acrylic-btn text-slate-700 dark:text-slate-200 flex items-center justify-center text-sm"
                             title="关闭此公告"
                         >
                             ✕

@@ -21,13 +21,13 @@ export default function NotFound() {
   }, [navigate]);
 
   return (
-    <div className="fixed inset-0 bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center overflow-hidden">
+    <div className="fixed inset-0 acrylic-mica-bg flex items-center justify-center overflow-hidden p-4">
       {/* 背景粒子动画 */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         {[...Array(9)].map((_, i) => (
           <div
             key={i}
-            className="absolute w-1 h-1 bg-white/30 rounded-full animate-float"
+            className="absolute w-1 h-1 bg-slate-500/30 dark:bg-white/30 rounded-full animate-float"
             style={{
               left: `${10 + i * 10}%`,
               animationDelay: `${i * 0.5}s`,
@@ -37,27 +37,30 @@ export default function NotFound() {
         ))}
       </div>
 
-      <div className="relative z-10 text-center max-w-2xl px-6">
+      <div
+        data-acrylic-specular=""
+        className="relative z-10 text-center max-w-xl w-full px-8 py-10 acrylic-surface rounded-3xl"
+      >
         {/* 404 数字：中间的 0 用番茄替代，强化品牌烙印 */}
         <div className="text-[120px] font-extrabold leading-none mb-6 flex items-center justify-center gap-3">
-          <span className="bg-gradient-to-r from-purple-400 via-pink-400 to-red-400 bg-clip-text text-transparent animate-gradient">
+          <span className="bg-gradient-to-r from-purple-500 via-pink-500 to-red-500 bg-clip-text text-transparent animate-gradient">
             4
           </span>
           <div className="inline-block" style={{ width: 110, height: 110 }}>
             <TomatoIcon size={110} variant="bounce" />
           </div>
-          <span className="bg-gradient-to-r from-purple-400 via-pink-400 to-red-400 bg-clip-text text-transparent animate-gradient">
+          <span className="bg-gradient-to-r from-purple-500 via-pink-500 to-red-500 bg-clip-text text-transparent animate-gradient">
             4
           </span>
         </div>
 
         {/* 标题 */}
-        <h1 className="text-3xl font-semibold text-white mb-4 animate-fadeInUp">
+        <h1 className="text-3xl font-semibold text-slate-900 dark:text-white mb-4 animate-fadeInUp">
           页面走丢了
         </h1>
 
         {/* 描述 */}
-        <p className="text-white/70 text-lg mb-8 animate-fadeInUp animation-delay-200">
+        <p className="text-slate-600 dark:text-slate-300 text-lg mb-8 animate-fadeInUp animation-delay-200">
           抱歉，您访问的页面不存在或已被移除。
           <br />
           别担心，我们正在帮您返回首页。
@@ -75,14 +78,14 @@ export default function NotFound() {
         </div>
 
         {/* 倒计时 */}
-        <p className="text-white/60 text-sm mb-6 animate-fadeInUp animation-delay-400">
-          <span className="text-white/80 font-semibold text-lg">{countdown}</span> 秒后自动跳转
+        <p className="text-slate-600 dark:text-slate-300 text-sm mb-6 animate-fadeInUp animation-delay-400">
+          <span className="text-slate-900 dark:text-white font-semibold text-lg">{countdown}</span> 秒后自动跳转
         </p>
 
         {/* 返回按钮 */}
         <button
           onClick={() => navigate('/')}
-          className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-full font-medium hover:scale-105 hover:shadow-xl hover:shadow-purple-500/50 transition-all duration-300 animate-fadeInUp animation-delay-500"
+          className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-full font-medium hover:scale-105 hover:shadow-xl hover:shadow-purple-500/40 transition-all duration-300 animate-fadeInUp animation-delay-500"
         >
           <svg
             className="w-5 h-5"

@@ -457,11 +457,15 @@ input[type='range']::-moz-range-thumb:hover {
   background-clip: text;
 }
 
-/* 玻璃态效果 */
+/* 玻璃态效果（Win 11 柔光升级） */
 .glass-effect {
-  background: rgb(255 255 255 / 10%);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgb(255 255 255 / 20%);
+  background-image: var(--acrylic-noise-url), var(--acrylic-fill);
+  background-repeat: repeat, no-repeat;
+  background-size: 128px 128px, 100% 100%;
+  backdrop-filter: blur(var(--acrylic-blur, 34px)) saturate(var(--acrylic-sat, 190%)) brightness(var(--acrylic-bright, 1.04));
+  -webkit-backdrop-filter: blur(var(--acrylic-blur, 34px)) saturate(var(--acrylic-sat, 190%)) brightness(var(--acrylic-bright, 1.04));
+  border: 1px solid var(--acrylic-sub-border, rgb(255 255 255 / 45%));
+  box-shadow: var(--acrylic-shadow);
 }
 
 /* 工作空间文本选择控制 */

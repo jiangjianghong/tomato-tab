@@ -43,7 +43,7 @@ export default function AnnualReport({ isOpen, onClose, websites }: AnnualReport
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          className="fixed inset-0 z-[10000] overflow-y-auto snap-y snap-mandatory bg-gradient-to-br from-rose-50 via-amber-50 to-red-50 dark:from-slate-900 dark:via-rose-950/40 dark:to-slate-900"
+          className="fixed inset-0 z-[10000] overflow-y-auto snap-y snap-mandatory acrylic-mica-bg"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -52,7 +52,7 @@ export default function AnnualReport({ isOpen, onClose, websites }: AnnualReport
           {/* 关闭按钮（始终可见） */}
           <button
             onClick={onClose}
-            className="fixed top-4 right-4 z-10 w-10 h-10 rounded-full bg-white/70 dark:bg-slate-800/70 backdrop-blur-md flex items-center justify-center text-gray-600 dark:text-gray-200 hover:scale-110 transition-transform shadow-sm"
+            className="fixed top-4 right-4 z-10 w-10 h-10 rounded-full acrylic-btn flex items-center justify-center text-slate-700 dark:text-slate-200 hover:scale-110 transition-transform"
             aria-label="关闭报告"
           >
             <i className="fa-solid fa-times" />
@@ -139,8 +139,8 @@ export default function AnnualReport({ isOpen, onClose, websites }: AnnualReport
                     }}
                   />
                 ) : (
-                  <div className="w-20 h-20 mx-auto rounded-2xl bg-white/60 dark:bg-slate-800/60 shadow-lg flex items-center justify-center">
-                    <i className="fa-solid fa-globe text-gray-400 text-3xl" />
+                  <div className="relative w-20 h-20 mx-auto rounded-2xl acrylic-surface flex items-center justify-center">
+                    <i className="fa-solid fa-globe text-slate-400 text-3xl" />
                   </div>
                 )}
                 <h2 className="text-3xl md:text-4xl font-bold mt-6 text-gray-800 dark:text-gray-100 break-all max-w-md mx-auto">

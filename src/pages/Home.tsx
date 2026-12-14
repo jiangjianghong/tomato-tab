@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { WebsiteCard } from '@/components/WebsiteCard';
 import { SearchBar } from '@/components/SearchBar';
 import { TimeDisplay } from '@/components/TimeDisplay';
@@ -14,7 +14,6 @@ import { LazySettings, LazyWorkspaceModal, preloadWorkspaceModal, preloadSetting
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { faviconCache } from '@/lib/faviconCache';
 import { optimizedWallpaperService } from '@/lib/optimizedWallpaperService';
-import { useRAFThrottledMouseMove } from '@/hooks/useRAFThrottle';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { logger } from '@/utils/logger';
 import { customWallpaperManager } from '@/lib/customWallpaperManager';
@@ -501,35 +500,133 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     preloadComponents();
   }, []);
 
-  // 优化的鼠标移动处理器 - RAF 节流 + ref 直写 transform，绕过 React 渲染
+  // 壁纸视差与聚焦缩放：ref 驱动 + 帧率无关指数阻尼（RAF Lerp）+ 收敛自动停机
+  const isOverlayActive =
+    showSettings || isSettingsOpen || isWorkspaceOpen || isAnnouncementOpen || showAddCardModal;
   const parallaxActive =
-    parallaxEnabled && !isSettingsOpen && !isSearchFocused && !isAnnouncementOpen && !isMobile;
+    parallaxEnabled && !isOverlayActive && !isSearchFocused && !isMobile;
 
-  const handleMouseMove = useCallback((e: MouseEvent) => {
+  const initialOffsetY = !isOnline ? 60 : 0;
+  const currentTransformRef = useRef({ x: 0, y: initialOffsetY, scale: 1 });
+  const targetTransformRef = useRef({ x: 0, y: initialOffsetY, scale: 1 });
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const parallaxRafRef = useRef<number | null>(null);
+  const parallaxLastTimeRef = useRef<number | null>(null);
+
+  const applyWallpaperTransform = useCallback(() => {
     const el = videoRef.current ?? bgDivRef.current;
     if (!el) return;
-    const offsetY = !isOnline ? 60 : 0;
-    el.style.transform = `translate(${-e.clientX * 0.02}px, ${-e.clientY * 0.02 + offsetY}px) scale(1.05)`;
-  }, [isOnline]);
+    const { x, y, scale } = currentTransformRef.current;
+    el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+  }, []);
 
-  const throttledMouseMove = useRAFThrottledMouseMove(handleMouseMove, parallaxActive);
+  const startParallaxLoop = useCallback(() => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-  // 监听鼠标移动 - 使用 RAF 节流优化性能
-  useEffect(() => {
-    if (!parallaxActive) {
-      // 视差关闭时复位到基准位置
-      const el = videoRef.current ?? bgDivRef.current;
-      if (el) {
-        el.style.transform = `translate(0px, ${!isOnline ? 60 : 0}px) scale(1)`;
+    if (prefersReducedMotion) {
+      if (parallaxRafRef.current !== null) {
+        cancelAnimationFrame(parallaxRafRef.current);
+        parallaxRafRef.current = null;
       }
+      parallaxLastTimeRef.current = null;
+      currentTransformRef.current = { ...targetTransformRef.current };
+      applyWallpaperTransform();
       return;
     }
 
-    window.addEventListener('mousemove', throttledMouseMove, { passive: true });
-    return () => {
-      window.removeEventListener('mousemove', throttledMouseMove);
+    if (parallaxRafRef.current !== null) return;
+
+    const step = (now: number) => {
+      const dt =
+        parallaxLastTimeRef.current === null
+          ? 1 / 60
+          : Math.min((now - parallaxLastTimeRef.current) / 1000, 0.05);
+      parallaxLastTimeRef.current = now;
+
+      const cur = currentTransformRef.current;
+      const tgt = targetTransformRef.current;
+      const posAlpha = 1 - Math.exp(-9 * dt);
+      const scaleAlpha = 1 - Math.exp(-7.5 * dt);
+
+      cur.x += (tgt.x - cur.x) * posAlpha;
+      cur.y += (tgt.y - cur.y) * posAlpha;
+      cur.scale += (tgt.scale - cur.scale) * scaleAlpha;
+
+      if (
+        Math.abs(tgt.x - cur.x) < 0.05 &&
+        Math.abs(tgt.y - cur.y) < 0.05 &&
+        Math.abs(tgt.scale - cur.scale) < 0.0002
+      ) {
+        cur.x = tgt.x;
+        cur.y = tgt.y;
+        cur.scale = tgt.scale;
+        applyWallpaperTransform();
+        parallaxRafRef.current = null;
+        parallaxLastTimeRef.current = null;
+        return;
+      }
+
+      applyWallpaperTransform();
+      parallaxRafRef.current = requestAnimationFrame(step);
     };
-  }, [parallaxActive, isOnline, throttledMouseMove]);
+
+    parallaxRafRef.current = requestAnimationFrame(step);
+  }, [applyWallpaperTransform]);
+
+  // 壁纸类型或源切换挂载时，立即同步当前 transform，避免首帧闪烁
+  useLayoutEffect(() => {
+    applyWallpaperTransform();
+  }, [bgType, bgImage, applyWallpaperTransform]);
+
+  // 组件卸载时取消未完成的插值帧
+  useEffect(() => {
+    return () => {
+      if (parallaxRafRef.current !== null) {
+        cancelAnimationFrame(parallaxRafRef.current);
+        parallaxRafRef.current = null;
+      }
+    };
+  }, []);
+
+  // 监听视差状态、断网偏移与鼠标移动
+  useEffect(() => {
+    const offsetY = !isOnline ? 60 : 0;
+
+    if (!parallaxActive) {
+      targetTransformRef.current = { x: 0, y: offsetY, scale: 1 };
+      startParallaxLoop();
+      return;
+    }
+
+    if (lastPointerRef.current) {
+      targetTransformRef.current = {
+        x: -lastPointerRef.current.x * 0.02,
+        y: -lastPointerRef.current.y * 0.02 + offsetY,
+        scale: 1.05,
+      };
+      startParallaxLoop();
+    } else {
+      targetTransformRef.current = { x: 0, y: offsetY, scale: 1 };
+      startParallaxLoop();
+    }
+
+    const handleMouseMove = (e: MouseEvent) => {
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      targetTransformRef.current = {
+        x: -e.clientX * 0.02,
+        y: -e.clientY * 0.02 + offsetY,
+        scale: 1.05,
+      };
+      startParallaxLoop();
+    };
+
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+    };
+  }, [parallaxActive, isOnline, startParallaxLoop]);
 
   // 预加载 favicon（已移除，使用下面的 IndexedDB 批量缓存代替）
 
@@ -601,8 +698,8 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           }}
           style={{
             opacity: wallpaperLoaded ? 1 : 0,
-            transform: `translate(0px, ${!isOnline ? 60 : 0}px) scale(1)`,
-            transition: 'opacity 0.5s ease-out, transform 0.3s linear',
+            transition: 'opacity 0.5s ease-out',
+            willChange: 'transform',
           }}
         />
       ) : (
@@ -615,8 +712,8 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
             backgroundPosition: isMobile ? 'center center' : 'center top',
             backgroundRepeat: 'no-repeat',
             opacity: wallpaperLoaded ? 1 : 0,
-            transform: `translate(0px, ${!isOnline ? 60 : 0}px) scale(1)`,
-            transition: 'opacity 0.5s ease-out, transform 0.3s linear',
+            transition: 'opacity 0.5s ease-out',
+            willChange: 'transform',
           }}
         />
       )}
@@ -637,7 +734,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         />
       )}
 
-      {/* 氛围效果：通过 mountedEffects 列表支持平滑切换（旧的退场动画完成后再卸载） */}
+      {/* 氛围效果：通过 mountedEffects 列表支持平滑切换（弹窗激活时自动暂停重绘以保帧率） */}
       {mountedEffects.map((effect) => {
         const onExit = () => handleEffectExited(effect.id);
         switch (effect.kind) {
@@ -648,6 +745,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
                 particleCount={atmosphereParticleCount * 6}
                 windEnabled={atmosphereWindEnabled}
                 isSlowMotion={isSlowMotion}
+                isPaused={isOverlayActive}
                 isExiting={effect.isExiting}
                 onExitComplete={onExit}
               />
@@ -659,6 +757,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
                 particleCount={atmosphereParticleCount * 4}
                 windEnabled={atmosphereWindEnabled}
                 isSlowMotion={isSlowMotion}
+                isPaused={isOverlayActive}
                 isExiting={effect.isExiting}
                 onExitComplete={onExit}
               />
@@ -669,6 +768,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
                 key={effect.id}
                 particleCount={atmosphereParticleCount * 5}
                 isSlowMotion={isSlowMotion}
+                isPaused={isOverlayActive}
                 isExiting={effect.isExiting}
                 onExitComplete={onExit}
               />
@@ -679,6 +779,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
                 key={effect.id}
                 particleCount={atmosphereParticleCount * 2}
                 isSlowMotion={isSlowMotion}
+                isPaused={isOverlayActive}
                 isExiting={effect.isExiting}
                 onExitComplete={onExit}
               />
@@ -777,17 +878,17 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           <div className="relative group">
             <button
               onClick={() => setIsWorkspaceOpen(true)}
-              className="flex items-center justify-center transition-all duration-200 cursor-pointer p-2"
+              data-acrylic-specular
+              className="relative acrylic-tinted rounded-full w-10 h-10 flex items-center justify-center transition-all duration-200 cursor-pointer hover:scale-105 active:scale-95"
             >
               <i
-                className={`fa-solid fa-briefcase text-white/70 group-hover:text-white group-hover:drop-shadow-lg transition-all duration-200 ${isMobile ? 'text-sm' : 'text-lg'}`}
+                className={`fa-solid fa-briefcase relative z-[3] text-white/80 group-hover:text-white group-hover:drop-shadow-lg transition-all duration-200 ${isMobile ? 'text-sm' : 'text-lg'}`}
               ></i>
             </button>
 
             {/* 自定义悬停提示 */}
-            <div className="absolute left-1/2 transform -translate-x-1/2 top-full mt-2 px-2.5 py-1 bg-gray-900/90 text-white text-[0.7rem] rounded-lg shadow-lg backdrop-blur-sm border border-white/10 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
+            <div className="acrylic-tooltip absolute left-1/2 -translate-x-1/2 top-full mt-2 px-2.5 py-1 text-[0.7rem] rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
               工作空间
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-b-4 border-l-transparent border-r-transparent border-b-gray-900/90"></div>
             </div>
           </div>
         </motion.div>
@@ -809,15 +910,16 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
                 onClick={handleFavoriteWallpaper}
                 onMouseDown={(e) => e.preventDefault()} // 阻止焦点转移，保持搜索框聚焦状态
                 disabled={isFavoriting}
-                className="flex items-center justify-center transition-all duration-300 cursor-pointer hover:scale-110 disabled:cursor-default"
+                data-acrylic-specular
+                className="relative acrylic-tinted rounded-full w-10 h-10 flex items-center justify-center transition-all duration-300 cursor-pointer hover:scale-110 active:scale-95 disabled:cursor-default"
               >
                 {isFavoriting ? (
-                  <i className="fa-solid fa-spinner fa-spin text-white/80 text-lg drop-shadow-lg"></i>
+                  <i className="fa-solid fa-spinner fa-spin relative z-[3] text-white/85 text-lg drop-shadow-lg"></i>
                 ) : (
                   <i
-                    className={`fa-${isAlreadyFavorited || isFavorited ? 'solid' : 'regular'} fa-heart transition-all duration-300 drop-shadow-lg ${isAlreadyFavorited || isFavorited
+                    className={`fa-${isAlreadyFavorited || isFavorited ? 'solid' : 'regular'} fa-heart relative z-[3] transition-all duration-300 drop-shadow-lg ${isAlreadyFavorited || isFavorited
                       ? 'text-red-500 text-xl'
-                      : 'text-white/70 hover:text-white text-lg'
+                      : 'text-white/80 hover:text-white text-lg'
                       }`}
                   ></i>
                 )}
@@ -825,25 +927,28 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
 
               {/* hover提示文字 - 未收藏时 */}
               {!isFavoriting && !isFavorited && !isAlreadyFavorited && (
-                <div className="absolute right-0 top-full mt-2 px-4 py-2 bg-gray-900/90 text-white text-sm rounded-lg shadow-lg backdrop-blur-sm border border-white/10 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
+                <div className="acrylic-tooltip absolute right-0 top-full mt-2 px-3.5 py-1.5 text-xs rounded-xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
                   喜欢此壁纸？点击拿下
-                  <div className="absolute bottom-full right-4 w-0 h-0 border-l-4 border-r-4 border-b-4 border-l-transparent border-r-transparent border-b-gray-900/90"></div>
                 </div>
               )}
 
               {/* hover提示文字 - 已收藏时 */}
               {!isFavoriting && isAlreadyFavorited && !isFavorited && (
-                <div className="absolute right-0 top-full mt-2 px-4 py-2 bg-red-500/90 text-white text-sm rounded-lg shadow-lg backdrop-blur-sm border border-red-400/30 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
+                <div
+                  className="acrylic-tooltip absolute right-0 top-full mt-2 px-3.5 py-1.5 text-xs rounded-xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50"
+                  style={{ borderColor: 'rgba(248, 113, 113, 0.45)' }}
+                >
                   ❤️ 已收藏 · 点击取消
-                  <div className="absolute bottom-full right-4 w-0 h-0 border-l-4 border-r-4 border-b-4 border-l-transparent border-r-transparent border-b-red-500/90"></div>
                 </div>
               )}
 
               {/* 收藏成功提示 */}
               {isFavorited && (
-                <div className="absolute right-0 top-full mt-2 px-4 py-2 bg-green-500/90 text-white text-sm rounded-lg shadow-lg backdrop-blur-sm border border-green-400/30 whitespace-nowrap z-50">
+                <div
+                  className="acrylic-tooltip absolute right-0 top-full mt-2 px-3.5 py-1.5 text-xs rounded-xl whitespace-nowrap z-50"
+                  style={{ borderColor: 'rgba(52, 211, 153, 0.45)' }}
+                >
                   ✅ 已添加到壁纸库
-                  <div className="absolute bottom-full right-4 w-0 h-0 border-l-4 border-r-4 border-b-4 border-l-transparent border-r-transparent border-b-green-500/90"></div>
                 </div>
               )}
             </div>
@@ -864,16 +969,16 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           <div className="relative group">
             <button
               onClick={() => setShowSettings(true)}
-              className={`${isMobile ? 'p-2' : 'p-2'} text-white/70 hover:text-white transition-colors`}
+              data-acrylic-specular
+              className="relative acrylic-tinted rounded-full w-10 h-10 flex items-center justify-center text-white/80 hover:text-white transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer"
               aria-label="设置"
             >
-              <i className={`fa-solid fa-sliders ${isMobile ? 'text-base' : 'text-lg'}`}></i>
+              <i className={`fa-solid fa-sliders relative z-[3] ${isMobile ? 'text-base' : 'text-lg'}`}></i>
             </button>
 
             {/* 自定义悬停提示 */}
-            <div className="absolute right-1/2 transform translate-x-1/2 bottom-full mb-2 px-2.5 py-1 bg-gray-900/90 text-white text-[0.7rem] rounded-lg shadow-lg backdrop-blur-sm border border-white/10 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
+            <div className="acrylic-tooltip absolute right-1/2 translate-x-1/2 bottom-full mb-2 px-2.5 py-1 text-[0.7rem] rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
               设置
-              <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-l-transparent border-r-transparent border-t-gray-900/90"></div>
             </div>
           </div>
         </motion.div>

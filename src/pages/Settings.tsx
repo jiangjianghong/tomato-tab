@@ -90,9 +90,9 @@ function AiIconSortItem({ id, index, name, src, moveItem }: AiIconSortItemProps)
   return (
     <div
       ref={ref}
-      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border cursor-grab select-none transition-all duration-150 ${isDragging
-        ? 'opacity-40 scale-95 border-blue-400 dark:border-blue-500 bg-blue-50 dark:bg-blue-900/30'
-        : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 hover:border-blue-300 dark:hover:border-blue-600 hover:shadow-sm'
+      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg cursor-grab select-none transition-all duration-150 ${isDragging
+        ? 'opacity-40 scale-95 border border-blue-400 dark:border-blue-500 bg-blue-500/15 dark:bg-blue-500/20'
+        : 'acrylic-subpanel hover:border-blue-400/60 dark:hover:border-blue-400/50 hover:shadow-sm'
         }`}
     >
       <img
@@ -101,8 +101,8 @@ function AiIconSortItem({ id, index, name, src, moveItem }: AiIconSortItemProps)
         className="w-5 h-5"
         draggable={false}
       />
-      <span className="text-xs font-medium text-gray-700 dark:text-gray-200">{name}</span>
-      <i className="fa-solid fa-grip-vertical text-gray-300 dark:text-gray-500 text-[10px] ml-0.5"></i>
+      <span className="text-xs font-medium text-slate-800 dark:text-slate-100">{name}</span>
+      <i className="fa-solid fa-grip-vertical text-slate-400 dark:text-slate-500 text-[10px] ml-0.5"></i>
     </div>
   );
 }
@@ -862,9 +862,9 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center select-none">
-      {/* 背景遮罩 - 增强模糊效果 */}
+      {/* 背景遮罩 */}
       <motion.div
-        className="absolute inset-0 bg-gradient-to-br from-black/40 via-black/50 to-black/60 backdrop-blur-sm"
+        className="absolute inset-0 acrylic-backdrop"
         onClick={handleClose}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -873,7 +873,8 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
       />
 
       <motion.div
-        className={`${isMobile ? 'w-full h-full rounded-none' : 'w-[900px] h-[85vh] rounded-2xl'} bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl shadow-[0_35px_80px_-15px_rgba(0,0,0,0.7),0_0_40px_-10px_rgba(0,0,0,0.3)] dark:shadow-[0_35px_80px_-15px_rgba(0,0,0,0.9),0_0_50px_rgba(0,0,0,0.5)] border border-white/60 dark:border-gray-600/40 ring-1 ring-white/30 dark:ring-white/5 z-50 flex ${isMobile ? 'flex-col' : 'flex-row'} select-none overflow-hidden relative before:absolute before:inset-0 before:rounded-2xl before:bg-gradient-to-br before:from-white/20 before:via-transparent before:to-transparent before:pointer-events-none`}
+        data-acrylic-specular=""
+        className={`${isMobile ? 'w-full h-full rounded-none' : 'w-[900px] h-[85vh] rounded-2xl'} acrylic-surface z-50 flex ${isMobile ? 'flex-col' : 'flex-row'} select-none overflow-hidden relative`}
         initial={{ scale: 0.8, opacity: 0, y: 20 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.8, opacity: 0, y: 20 }}
@@ -881,14 +882,14 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
       >
         {/* 移动端顶部导航 */}
         {isMobile && (
-          <div className="flex-shrink-0 border-b border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
+          <div className="flex-shrink-0 border-b border-white/40 dark:border-white/10 bg-white/30 dark:bg-white/[0.03] px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
             <div className="flex items-center justify-between mb-3">
-              <div className="text-xl font-bold bg-gradient-to-br from-gray-800 to-gray-500 dark:from-white dark:to-gray-400 bg-clip-text text-transparent">设置</div>
+              <div className="text-xl font-bold bg-gradient-to-br from-slate-900 to-slate-600 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">设置</div>
               <button
                 onClick={handleClose}
-                className="p-2 rounded-full hover:bg-gray-200/50 dark:hover:bg-gray-700/50 transition-colors"
+                className="w-9 h-9 rounded-full acrylic-btn flex items-center justify-center text-slate-600 dark:text-slate-300"
               >
-                <i className="fa-solid fa-times text-gray-500 dark:text-gray-400 text-lg"></i>
+                <i className="fa-solid fa-times text-lg"></i>
               </button>
             </div>
             <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-hide">
@@ -897,8 +898,8 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   key={section.id}
                   onClick={() => scrollToSection(section.id)}
                   className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs transition-all duration-200 whitespace-nowrap ${activeSection === section.id
-                    ? 'bg-blue-500 text-white font-medium shadow-sm'
-                    : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
+                    ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium shadow-sm'
+                    : 'acrylic-btn text-slate-700 dark:text-slate-200'
                     }`}
                 >
                   <i className={`fa-solid ${section.icon} mr-1.5`}></i>
@@ -911,10 +912,10 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
 
         {/* 左侧侧边栏 - 移动端隐藏 */}
         {!isMobile && (
-          <div className="w-[180px] flex-shrink-0 flex flex-col border-r border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30">
+          <div className="w-[180px] flex-shrink-0 flex flex-col border-r border-white/40 dark:border-white/10 bg-white/30 dark:bg-white/[0.03]">
             {/* 标题 */}
             <div className="p-6 pb-4">
-              <div className="text-2xl font-black bg-gradient-to-br from-gray-800 to-gray-500 dark:from-white dark:to-gray-400 bg-clip-text text-transparent select-none mb-1 drop-shadow-sm filter">设置</div>
+              <div className="text-2xl font-black bg-gradient-to-br from-slate-900 to-slate-600 dark:from-white dark:to-slate-300 bg-clip-text text-transparent select-none mb-1 drop-shadow-sm filter">设置</div>
             </div>
 
             {/* 导航列表 - 使用 SECTIONS 生成 */}
@@ -924,14 +925,14 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   key={section.id}
                   onClick={() => scrollToSection(section.id)}
                   className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm transition-all duration-200 group relative ${activeSection === section.id
-                    ? 'text-blue-700 dark:text-blue-300 font-bold'
-                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-white/50 dark:hover:bg-gray-700/30'
+                    ? 'text-blue-600 dark:text-blue-400 font-bold'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/[0.06]'
                     }`}
                 >
                   {activeSection === section.id && (
                     <motion.div
                       layoutId="activeSectionBg"
-                      className="absolute inset-0 bg-gradient-to-b from-white to-gray-50 dark:from-gray-700 dark:to-gray-800 shadow-md border border-gray-100 dark:border-gray-600 rounded-xl"
+                      className="absolute inset-0 acrylic-subpanel rounded-xl"
                       transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                     />
                   )}
@@ -944,15 +945,15 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
             </div>
 
             {/* 版本信息 - 左下角 */}
-            <div className="px-4 py-3 border-t border-gray-100 dark:border-gray-700/50">
+            <div className="px-4 py-3 border-t border-white/40 dark:border-white/10">
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-400 dark:text-gray-500">版本</span>
-                  <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">v{versionInfo.version}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">版本</span>
+                  <span className="text-xs text-slate-700 dark:text-slate-300 font-medium">v{versionInfo.version}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-400 dark:text-gray-500">更新</span>
-                  <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">{versionInfo.buildDate}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">更新</span>
+                  <span className="text-xs text-slate-700 dark:text-slate-300 font-medium">{versionInfo.buildDate}</span>
                 </div>
               </div>
             </div>
@@ -962,7 +963,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
         {/* 主要内容区域 */}
         <div
           id="settings-content-scroll-container"
-          className="flex-1 overflow-y-auto select-none custom-scrollbar bg-white dark:bg-gray-900"
+          className="flex-1 overflow-y-auto select-none custom-scrollbar bg-transparent"
         >
           <div className="p-8 space-y-12 pb-[60vh]">
 
@@ -972,24 +973,24 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-user text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">账号管理</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">账号管理</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
               {currentUser ? (
                 <AccountSettingsSection onClose={handleClose} onOpenSecurityModal={() => setShowAccountSecurityModal(true)} />
               ) : (
-                <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+                <div className="acrylic-subpanel rounded-2xl p-6 hover:-translate-y-0.5 transition-all duration-300">
                   <div>
                     <div className="flex items-center gap-4 mb-6">
                       <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg">
                         <i className="fa-solid fa-cat text-white text-xl"></i>
                       </div>
                       <div className="flex-1">
-                        <div className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-1 select-none">
+                        <div className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-1 select-none">
                           账号登录
                         </div>
-                        <div className="text-sm text-slate-600 dark:text-gray-400 select-none">
+                        <div className="text-sm text-slate-600 dark:text-slate-300 select-none">
                           登录后可同步数据到云端
                         </div>
                       </div>
@@ -1006,17 +1007,17 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-cloud text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">云端同步</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">云端同步</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
               {/* 同步控制区域 - 现代化卡片 */}
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-5">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-5">
                 {/* 同步状态显示 */}
                 <SyncStatusIndicator />
 
                 {/* 分割线 */}
-                <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                 {/* 自动同步开关 */}
                 <div className="flex items-center justify-between">
@@ -1029,11 +1030,11 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                           className={`fa-solid text-sm ${autoSyncEnabled ? 'fa-sync' : 'fa-hand-paper'} select-none`}
                         ></i>
                       </div>
-                      <span className="text-sm font-semibold text-gray-800 dark:text-gray-100 select-none">
+                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 select-none">
                         {autoSyncEnabled ? '自动同步模式' : '手动同步模式'}
                       </span>
                     </div>
-                    <p className="text-xs text-gray-600 dark:text-gray-400 ml-11 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 ml-11 select-none">
                       {autoSyncEnabled
                         ? '数据变化后自动同步到云端，保持实时更新'
                         : '需要手动操作同步数据，完全由您控制'}
@@ -1057,16 +1058,16 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
 
                 {/* 自动同步间隔设置 */}
                 {autoSyncEnabled && (
-                  <div className="space-y-3 pt-3 border-t border-gray-100 dark:border-gray-700">
+                  <div className="space-y-3 pt-3 border-t border-slate-200/60 dark:border-white/10">
                     <div className="flex items-center justify-between">
-                      <label className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         数据变化后延迟同步
                       </label>
-                      <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-50 dark:bg-blue-900/50 px-2 py-1 rounded">
+                      <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-500/10 dark:bg-blue-500/20 border border-blue-500/20 px-2 py-0.5 rounded-md">
                         {autoSyncInterval}秒
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       数据变化后等待此时间再同步，避免频繁请求。关闭设置或保存卡片时会立即同步。
                     </p>
                     <SmoothSlider
@@ -1079,11 +1080,11 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       className="w-full appearance-none cursor-pointer"
                       ariaLabel="自动同步间隔（秒）"
                     />
-                    <div className="flex justify-between text-xs text-gray-400 dark:text-gray-500 select-none">
+                    <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 select-none">
                       <span className="select-none">3秒</span>
-                      <span className="text-green-600 select-none">快速</span>
-                      <span className="text-blue-600 select-none">平衡</span>
-                      <span className="text-blue-600 select-none">悠闲</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 select-none">快速</span>
+                      <span className="text-blue-600 dark:text-blue-400 select-none">平衡</span>
+                      <span className="text-blue-600 dark:text-blue-400 select-none">悠闲</span>
                       <span className="select-none">60秒</span>
                     </div>
                   </div>
@@ -1091,12 +1092,12 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
 
                 {/* 手动同步按钮 */}
                 {!autoSyncEnabled && currentUser && currentUser.email_confirmed_at && (
-                  <div className="space-y-3 pt-3 border-t border-gray-100">
+                  <div className="space-y-3 pt-3 border-t border-slate-200/60 dark:border-white/10">
                     <div className="flex space-x-3">
                       <button
                         onClick={handleUploadToCloud}
                         disabled={isManualSyncing}
-                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 disabled:bg-gray-50 disabled:text-gray-400 disabled:border-gray-100 disabled:cursor-not-allowed disabled:hover:bg-gray-50 dark:bg-blue-900/30 dark:hover:bg-blue-900/40 dark:text-blue-300 dark:border-blue-800 dark:disabled:bg-gray-800 dark:disabled:text-gray-500 dark:disabled:border-gray-700 text-sm rounded-lg transition-colors duration-200 select-none"
+                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 acrylic-btn text-blue-600 dark:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium rounded-xl select-none"
                       >
                         <i
                           className={`fa-solid ${isManualSyncing ? 'fa-spinner fa-spin' : 'fa-cloud-upload-alt'} select-none`}
@@ -1108,7 +1109,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       <button
                         onClick={handleDownloadFromCloud}
                         disabled={isManualSyncing}
-                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 disabled:bg-gray-50 disabled:text-gray-400 disabled:border-gray-100 disabled:cursor-not-allowed disabled:hover:bg-gray-50 dark:bg-blue-900/30 dark:hover:bg-blue-900/40 dark:text-blue-300 dark:border-blue-800 dark:disabled:bg-gray-800 dark:disabled:text-gray-500 dark:disabled:border-gray-700 text-sm rounded-lg transition-colors duration-200 select-none"
+                        className="flex-1 flex items-center justify-center gap-2 px-4 py-3 acrylic-btn text-blue-600 dark:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium rounded-xl select-none"
                       >
                         <i
                           className={`fa-solid ${isManualSyncing ? 'fa-spinner fa-spin' : 'fa-cloud-download-alt'} select-none`}
@@ -1120,11 +1121,11 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                     </div>
                     {syncMessage && (
                       <div
-                        className={`text-xs text-center px-3 py-2 rounded-lg ${syncMessage.includes('✅')
-                          ? 'text-green-700 bg-green-50 border border-green-200'
+                        className={`text-xs text-center px-3 py-2 rounded-xl border ${syncMessage.includes('✅')
+                          ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border-emerald-500/30'
                           : syncMessage.includes('❌')
-                            ? 'text-red-700 bg-red-50 border border-red-200'
-                            : 'text-blue-700 bg-blue-50 border border-blue-200'
+                            ? 'text-red-700 dark:text-red-300 bg-red-500/15 border-red-500/30'
+                            : 'text-blue-700 dark:text-blue-300 bg-blue-500/15 border-blue-500/30'
                           }`}
                       >
                         {syncMessage}
@@ -1140,22 +1141,22 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-palette text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">外观设置</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">外观设置</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
               {/* 透明度控制区域 - 现代化卡片 */}
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-5">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-5">
                 {/* 搜索框不透明度控制 */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <i className="fa-solid fa-search text-blue-500 text-sm"></i>
-                      <label className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         搜索框不透明度
                       </label>
                     </div>
-                    <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-50 dark:bg-blue-900/50 px-2 py-1 rounded select-none">
+                    <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-500/10 dark:bg-blue-500/20 border border-blue-500/20 px-2 py-0.5 rounded-md select-none">
                       {Math.round(searchBarOpacity * 100)}%
                     </span>
                   </div>
@@ -1169,16 +1170,16 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                     className="w-full appearance-none cursor-pointer"
                     ariaLabel="搜索栏不透明度"
                   />
-                  <div className="flex justify-between text-xs text-gray-400 dark:text-gray-500 select-none">
+                  <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 select-none">
                     <span className="select-none">5%</span>
-                    <span className="text-gray-600 dark:text-gray-400 select-none">透明</span>
-                    <span className="text-gray-600 dark:text-gray-400 select-none">清晰</span>
+                    <span className="text-slate-600 dark:text-slate-300 select-none">透明</span>
+                    <span className="text-slate-600 dark:text-slate-300 select-none">清晰</span>
                     <span className="select-none">50%</span>
                   </div>
                 </div>
 
                 {/* 搜索框颜色选择 */}
-                <div className="pt-2 border-t border-gray-100/60 dark:border-gray-700/60">
+                <div className="pt-2 border-t border-slate-200/60 dark:border-white/10">
                   <ColorPicker
                     label="搜索框颜色"
                     selectedColor={searchBarColor}
@@ -1187,15 +1188,15 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 </div>
 
                 {/* 搜索框圆角调节 */}
-                <div className="space-y-3 pt-4 border-t border-gray-200/60">
+                <div className="space-y-3 pt-4 border-t border-slate-200/60 dark:border-white/10">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <i className="fa-solid fa-border-all text-blue-500 text-sm"></i>
-                      <label className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         搜索框圆角
                       </label>
                     </div>
-                    <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-50 dark:bg-blue-900/50 px-2 py-1 rounded select-none">
+                    <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-500/10 dark:bg-blue-500/20 border border-blue-500/20 px-2 py-0.5 rounded-md select-none">
                       {searchBarBorderRadius >= 50 ? '全圆角' : `${searchBarBorderRadius}px`}
                     </span>
                   </div>
@@ -1209,23 +1210,23 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                     className="w-full appearance-none cursor-pointer"
                     ariaLabel="搜索栏圆角"
                   />
-                  <div className="flex justify-between text-xs text-gray-400 select-none">
+                  <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 select-none">
                     <span className="select-none">直角</span>
-                    <span className="text-gray-600 select-none">圆角</span>
-                    <span className="text-gray-600 select-none">全圆</span>
+                    <span className="text-slate-600 dark:text-slate-300 select-none">圆角</span>
+                    <span className="text-slate-600 dark:text-slate-300 select-none">全圆</span>
                   </div>
                 </div>
 
                 {/* 卡片不透明度控制 */}
-                <div className="space-y-3 pt-4 border-t border-gray-200/60">
+                <div className="space-y-3 pt-4 border-t border-slate-200/60 dark:border-white/10">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <i className="fa-solid fa-layer-group text-blue-500 text-sm"></i>
-                      <label className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         卡片不透明度
                       </label>
                     </div>
-                    <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-50 dark:bg-blue-900/50 px-2 py-1 rounded select-none">
+                    <span className="text-sm text-blue-600 dark:text-blue-400 font-medium bg-blue-500/10 dark:bg-blue-500/20 border border-blue-500/20 px-2 py-0.5 rounded-md select-none">
                       {Math.round(cardOpacity * 100)}%
                     </span>
                   </div>
@@ -1239,16 +1240,16 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                     className="w-full appearance-none cursor-pointer"
                     ariaLabel="卡片不透明度"
                   />
-                  <div className="flex justify-between text-xs text-gray-400 dark:text-gray-500 select-none">
+                  <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 select-none">
                     <span className="select-none">5%</span>
-                    <span className="text-gray-600 dark:text-gray-400 select-none">透明</span>
-                    <span className="text-gray-600 dark:text-gray-400 select-none">清晰</span>
+                    <span className="text-slate-600 dark:text-slate-300 select-none">透明</span>
+                    <span className="text-slate-600 dark:text-slate-300 select-none">清晰</span>
                     <span className="select-none">50%</span>
                   </div>
                 </div>
 
                 {/* 卡片颜色选择 */}
-                <div className="pt-2 border-t border-gray-100/60">
+                <div className="pt-2 border-t border-slate-200/60 dark:border-white/10">
                   <ColorPicker label="卡片颜色" selectedColor={cardColor} onChange={setCardColor} />
                 </div>
               </div>
@@ -1258,16 +1259,16 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-moon text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">主题与显示</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">主题与显示</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-4">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
                 {/* 夜间模式设置 */}
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 mb-2">
                     <i className={`fa-solid ${darkMode ? 'fa-moon' : 'fa-sun'} text-indigo-500 text-sm`}></i>
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                       夜间模式
                     </span>
                   </div>
@@ -1283,15 +1284,15 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       <button
                         key={option.value}
                         onClick={() => setDarkModePreference(option.value as 'system' | 'on' | 'off' | 'scheduled')}
-                        className={`group p-2 rounded-lg border-2 transition-all duration-200 text-center select-none cursor-pointer ${darkModePreference === option.value
-                          ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
-                          : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500 hover:bg-gray-50 dark:hover:bg-gray-600'
+                        className={`group p-2 rounded-xl border transition-all duration-200 text-center select-none cursor-pointer ${darkModePreference === option.value
+                          ? 'border-blue-500/80 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 shadow-sm'
+                          : 'acrylic-btn text-slate-700 dark:text-slate-200'
                           }`}
                       >
                         <i
                           className={`fa-solid ${option.icon} text-sm transition-colors ${darkModePreference === option.value
                             ? 'text-blue-500 dark:text-blue-400'
-                            : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-500 dark:group-hover:text-gray-400'
+                            : 'text-slate-400 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200'
                             } select-none`}
                         ></i>
                         <div className="font-medium text-xs mt-1 select-none">{option.label}</div>
@@ -1300,7 +1301,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   </div>
 
                   {/* 当前状态描述 */}
-                  <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                     {darkModePreference === 'system' && '跟随系统主题自动切换'}
                     {darkModePreference === 'on' && '始终使用深色主题'}
                     {darkModePreference === 'off' && '始终使用浅色主题'}
@@ -1311,40 +1312,40 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   {darkModePreference === 'scheduled' && (
                     <div className="flex items-center gap-4 pt-2">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm text-gray-600 dark:text-gray-300">开始</span>
+                        <span className="text-sm text-slate-600 dark:text-slate-300">开始</span>
                         <input
                           type="time"
                           value={darkModeScheduleStart}
                           onChange={(e) => setDarkModeScheduleStart(e.target.value)}
-                          className="px-2 py-1 text-sm rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                          className="px-2.5 py-1 text-sm rounded-lg acrylic-input text-slate-900 dark:text-slate-100 focus:outline-none"
                         />
                       </div>
-                      <span className="text-gray-400">-</span>
+                      <span className="text-slate-400">-</span>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm text-gray-600 dark:text-gray-300">结束</span>
+                        <span className="text-sm text-slate-600 dark:text-slate-300">结束</span>
                         <input
                           type="time"
                           value={darkModeScheduleEnd}
                           onChange={(e) => setDarkModeScheduleEnd(e.target.value)}
-                          className="px-2 py-1 text-sm rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                          className="px-2.5 py-1 text-sm rounded-lg acrylic-input text-slate-900 dark:text-slate-100 focus:outline-none"
                         />
                       </div>
                     </div>
                   )}
                 </div>
 
-                <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                 {/* 动画样式开关 */}
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <i className="fa-solid fa-wand-magic-sparkles text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         动画样式
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       {animationStyle === 'dynamic' ? '灵动弹簧动画，更多视觉反馈' : '简约平滑动画，更稳定流畅'}
                     </p>
                   </div>
@@ -1364,18 +1365,18 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   </button>
                 </div>
 
-                <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                 {/* 壁纸遮罩模式选择 */}
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <i className="fa-solid fa-circle-half-stroke text-gray-600 text-sm"></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <i className="fa-solid fa-circle-half-stroke text-slate-600 dark:text-slate-300 text-sm"></i>
+                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         壁纸遮罩
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       {darkOverlayMode === 'off' ? '显示原始壁纸' : darkOverlayMode === 'always' ? '始终覆盖暗角遮罩' : '根据壁纸亮度自动判断'}
                     </p>
                   </div>
@@ -1384,7 +1385,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setDarkOverlayMode('off')}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${darkOverlayMode === 'off'
                         ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       关闭
@@ -1393,7 +1394,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setDarkOverlayMode('always')}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${darkOverlayMode === 'always'
                         ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       始终
@@ -1402,7 +1403,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setDarkOverlayMode('smart')}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${darkOverlayMode === 'smart'
                         ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       <i className="fa-solid fa-wand-magic-sparkles mr-1"></i>智能
@@ -1416,25 +1417,25 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-image text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">壁纸设置</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">壁纸设置</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
               {/* 壁纸设置区域 */}
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-5">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-5">
                 {/* 模式切换 Tab */}
-                <div className="flex p-1 bg-gray-100 dark:bg-gray-700 rounded-xl select-none relative">
+                <div className="flex p-1 bg-slate-900/5 dark:bg-white/[0.06] border border-white/40 dark:border-white/10 rounded-xl select-none relative">
                   <button
                     onClick={() => setWallpaperResolution(lastBingResolution)}
                     className={`relative flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-medium rounded-lg transition-colors duration-200 ${wallpaperResolution !== 'custom'
                       ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                       }`}
                   >
                     {wallpaperResolution !== 'custom' && (
                       <motion.div
                         layoutId="activeTab"
-                        className="absolute inset-0 bg-white dark:bg-gray-600 rounded-lg shadow-sm"
+                        className="absolute inset-0 acrylic-subpanel rounded-lg"
                         transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                       />
                     )}
@@ -1447,13 +1448,13 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                     onClick={() => setWallpaperResolution('custom')}
                     className={`relative flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-medium rounded-lg transition-colors duration-200 ${wallpaperResolution === 'custom'
                       ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                       }`}
                   >
                     {wallpaperResolution === 'custom' && (
                       <motion.div
                         layoutId="activeTab"
-                        className="absolute inset-0 bg-white dark:bg-gray-600 rounded-lg shadow-sm"
+                        className="absolute inset-0 acrylic-subpanel rounded-lg"
                         transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                       />
                     )}
@@ -1472,15 +1473,15 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <i className="fa-solid fa-image text-blue-500 text-sm"></i>
-                          <label className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                          <label className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                             壁纸分辨率
                           </label>
                         </div>
                         <div className="relative group">
-                          <i className="fa-solid fa-info-circle text-gray-400 text-xs cursor-help"></i>
-                          <div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-gray-800 text-white text-xs rounded-lg shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
+                          <i className="fa-solid fa-info-circle text-slate-400 text-xs cursor-help"></i>
+                          <div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-slate-900/92 text-slate-50 border border-white/15 text-xs rounded-lg shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
                             💡 更改分辨率后会重新加载壁纸并更新缓存
-                            <div className="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                            <div className="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-slate-900/92"></div>
                           </div>
                         </div>
                       </div>
@@ -1495,21 +1496,21 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                           <button
                             key={option.value}
                             onClick={() => setWallpaperResolution(option.value as WallpaperResolution)}
-                            className={`group p-3 rounded-lg border-2 transition-all duration-200 text-left select-none cursor-pointer ${wallpaperResolution === option.value
-                              ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
-                              : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500 hover:bg-gray-50 dark:hover:bg-gray-600'
+                            className={`group p-3 rounded-xl border transition-all duration-200 text-left select-none cursor-pointer ${wallpaperResolution === option.value
+                              ? 'border-blue-500/80 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 shadow-sm'
+                              : 'acrylic-btn text-slate-800 dark:text-slate-100'
                               }`}
                           >
                             <div className="flex items-center gap-2 mb-1">
                               <i
                                 className={`fa-solid ${option.icon} text-sm transition-colors ${wallpaperResolution === option.value
                                   ? 'text-blue-500 dark:text-blue-400'
-                                  : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-500 dark:group-hover:text-gray-400'
+                                  : 'text-slate-400 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200'
                                   } select-none`}
                               ></i>
                               <div className="font-medium text-sm select-none">{option.label}</div>
                             </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400 select-none">{option.desc}</div>
+                            <div className="text-xs text-slate-600 dark:text-slate-300 select-none">{option.desc}</div>
                           </button>
                         ))}
                       </div>
@@ -1520,11 +1521,11 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <i className="fa-solid fa-upload text-blue-500 text-sm"></i>
-                          <span className="text-sm font-medium text-gray-700 dark:text-gray-200">上传壁纸</span>
+                          <span className="text-sm font-medium text-slate-800 dark:text-slate-100">上传壁纸</span>
                         </div>
                         <div className="relative group">
-                          <i className="fa-solid fa-info-circle text-gray-400 text-xs cursor-help"></i>
-                          <div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-gray-800 text-white text-xs rounded-lg shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
+                          <i className="fa-solid fa-info-circle text-slate-400 text-xs cursor-help"></i>
+                          <div className="absolute bottom-full right-0 mb-2 px-3 py-2 bg-slate-900/92 text-slate-50 border border-white/15 text-xs rounded-lg shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
                             <div className="space-y-1">
                               <div>• 图片：JPG、PNG、WebP，≤ 10MB</div>
                               <div>• 视频：MP4，≤ 100MB</div>
@@ -1533,7 +1534,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                                 <div>• 当前壁纸: {customWallpaperInfo.sizeText}</div>
                               )}
                             </div>
-                            <div className="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-800"></div>
+                            <div className="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-slate-900/92"></div>
                           </div>
                         </div>
                       </div>
@@ -1557,13 +1558,13 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                         >
                           <label
                             htmlFor="wallpaper-upload"
-                            className={`flex items-center justify-center gap-2 px-4 py-8 text-sm font-medium rounded-lg border-2 border-dashed transition-all w-full ${uploadingWallpaper
-                              ? 'border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-800 text-gray-400 cursor-not-allowed'
+                            className={`flex items-center justify-center gap-2 px-4 py-8 text-sm font-medium rounded-xl border-2 border-dashed transition-all w-full ${uploadingWallpaper
+                              ? 'border-slate-300/60 dark:border-white/15 bg-slate-500/10 text-slate-400 cursor-not-allowed'
                               : isDragOver
-                                ? 'border-blue-500 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
+                                ? 'border-blue-500 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300'
                                 : isGlobalDragOver
-                                  ? 'border-blue-400 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 animate-pulse'
-                                  : 'border-blue-300 dark:border-blue-700 bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20'
+                                  ? 'border-blue-400 bg-blue-500/10 text-blue-600 dark:text-blue-400 animate-pulse'
+                                  : 'border-blue-400/50 dark:border-blue-400/40 bg-white/40 dark:bg-white/[0.04] text-blue-600 dark:text-blue-400 hover:border-blue-500/70 hover:bg-blue-500/10'
                               }`}
                           >
                             <div className="text-center space-y-2">
@@ -1581,7 +1582,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                                 <>
                                   <i className="fa-solid fa-cloud-upload-alt text-2xl mb-1"></i>
                                   <div>点击或拖拽上传壁纸</div>
-                                  <div className="text-xs text-gray-400 font-normal">图片 ≤10MB · 视频 ≤100MB</div>
+                                  <div className="text-xs text-slate-500 dark:text-slate-400 font-normal">图片 ≤10MB · 视频 ≤100MB</div>
                                 </>
                               )}
                             </div>
@@ -1593,7 +1594,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       {wallpapers.length > 0 && (
                         <button
                           onClick={() => setShowWallpaperGallery(true)}
-                          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/40 dark:text-blue-300 dark:border-blue-800 text-sm font-medium rounded-lg transition-colors duration-200"
+                          className="w-full flex items-center justify-center gap-2 px-4 py-3 acrylic-btn text-blue-600 dark:text-blue-300 text-sm font-medium rounded-xl"
                         >
                           <i className="fa-solid fa-images"></i>
                           <span>管理壁纸库 ({wallpapers.length})</span>
@@ -1610,21 +1611,21 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-cogs text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">基础功能</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">基础功能</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-4">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
                 {/* 视差效果开关 */}
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <i className="fa-solid fa-mouse text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         视差背景效果
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       {parallaxEnabled ? '背景会跟随鼠标轻微移动' : '背景固定不动'}
                     </p>
                   </div>
@@ -1644,18 +1645,18 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   </button>
                 </div>
 
-                <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                 {/* 搜索行为开关 */}
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <i className="fa-solid fa-external-link-alt text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         链接打开方式
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       {searchInNewTab ? '在新标签页中打开搜索结果和卡片' : '在当前页面直接跳转'}
                     </p>
                   </div>
@@ -1675,18 +1676,18 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   </button>
                 </div>
 
-                <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                 {/* 自动排序开关 */}
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <i className="fa-solid fa-sort text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         卡片自动排序
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       {autoSortEnabled ? '按访问次数自动排序卡片' : '保持手动拖拽的顺序'}
                     </p>
                   </div>
@@ -1713,12 +1714,12 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-magnifying-glass text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">搜索引擎</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">搜索引擎</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
-                <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mb-4">
                   管理可用的搜索引擎,内置项可启用 / 禁用,自定义项可增删改
                 </p>
                 <SearchEngineManager />
@@ -1730,11 +1731,11 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-wand-magic-sparkles text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">交互体验</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">交互体验</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-4">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
                 {/* 氛围效果模式选择 */}
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
@@ -1746,11 +1747,11 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                         atmosphereMode === 'firefly' ? 'fa-fire text-yellow-400' :
                         'fa-snowflake text-cyan-500'
                       } text-sm`}></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         氛围效果
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       {atmosphereMode === 'auto' && '根据季节自动切换效果'}
                       {atmosphereMode === 'snow' && '显示雪花飘落效果'}
                       {atmosphereMode === 'leaf' && '显示落叶飘落效果'}
@@ -1764,7 +1765,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setAtmosphereMode('auto')}
                       className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'auto'
                         ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       <i className="fa-solid fa-wand-magic-sparkles mr-1"></i>自动
@@ -1773,7 +1774,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setAtmosphereMode('snow')}
                       className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'snow'
                         ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       <i className="fa-solid fa-snowflake mr-1"></i>雪花
@@ -1782,7 +1783,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setAtmosphereMode('leaf')}
                       className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'leaf'
                         ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-md'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       <i className="fa-solid fa-leaf mr-1"></i>落叶
@@ -1791,7 +1792,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setAtmosphereMode('cherry')}
                       className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'cherry'
                         ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       <i className="fa-solid fa-fan mr-1"></i>樱花
@@ -1800,7 +1801,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setAtmosphereMode('firefly')}
                       className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'firefly'
                         ? 'bg-gradient-to-r from-amber-600 to-yellow-600 text-white shadow-md shadow-amber-300/30'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       <i className="fa-solid fa-fire mr-1"></i>萤火
@@ -1809,7 +1810,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setAtmosphereMode('off')}
                       className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${atmosphereMode === 'off'
                         ? 'bg-gradient-to-r from-gray-500 to-gray-600 text-white shadow-md'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       关闭
@@ -1820,19 +1821,19 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 {/* 氛围效果粒子数量滑轨 - 未关闭时显示 */}
                 {atmosphereMode !== 'off' && (
                   <>
-                    <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                    <div className="border-t border-slate-200/60 dark:border-white/10"></div>
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="flex-1">
                           <div className="flex items-center gap-2">
                             <i className="fa-solid fa-sliders text-indigo-500 text-sm"></i>
-                            <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                            <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                               粒子数量
                             </span>
                           </div>
-                          <p className="text-xs text-gray-400 mt-0.5 select-none">过多的粒子会消耗更多性能哦</p>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 select-none">过多的粒子会消耗更多性能哦</p>
                         </div>
-                        <span className="text-sm font-medium text-blue-600">
+                        <span className="text-sm font-medium text-blue-600 dark:text-blue-400">
                           {Math.round(atmosphereParticleCount / 2)}
                         </span>
                       </div>
@@ -1846,22 +1847,22 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                         className="w-full appearance-none cursor-pointer"
                         ariaLabel="氛围粒子数量"
                       />
-                      <div className="flex justify-between text-xs text-gray-400">
+                      <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
                         <span>1</span>
                         <span>100</span>
                       </div>
                     </div>
 
                     {/* 风力效果开关 */}
-                    <div className="flex items-center justify-between pt-3 border-t border-gray-100 dark:border-gray-700">
+                    <div className="flex items-center justify-between pt-3 border-t border-slate-200/60 dark:border-white/10">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <i className="fa-solid fa-wind text-cyan-500 text-sm"></i>
-                          <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                          <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                             风力效果
                           </span>
                         </div>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                        <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                           {atmosphereWindEnabled ? '粒子会受风力影响飘动' : '粒子自然下落'}
                         </p>
                       </div>
@@ -1883,18 +1884,18 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   </>
                 )}
 
-                <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                 {/* AI图标显示模式 */}
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <i className="fa-solid fa-robot text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         AI图标样式
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       {aiIconDisplayMode === 'dropdown' ? '下拉面板式，网格布局展示AI服务' : '圆形布局，悬停时环绕展开'}
                     </p>
                   </div>
@@ -1903,7 +1904,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setAiIconDisplayMode('circular')}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${aiIconDisplayMode === 'circular'
                         ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       <i className="fa-solid fa-circle-nodes mr-1"></i>
@@ -1913,7 +1914,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       onClick={() => setAiIconDisplayMode('dropdown')}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${aiIconDisplayMode === 'dropdown'
                         ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-md'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
                         }`}
                     >
                       <i className="fa-solid fa-grip mr-1"></i>
@@ -1923,14 +1924,14 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 </div>
 
                 {/* AI图标排序 */}
-                <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
                 <div>
                   <div className="flex items-center gap-2 mb-3">
                     <i className="fa-solid fa-sort text-blue-500 text-sm"></i>
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                       AI图标排序
                     </span>
-                    <span className="text-xs text-gray-400 dark:text-gray-500 select-none">拖拽调整顺序</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 select-none">拖拽调整顺序</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {aiIconOrder.map((id, index) => {
@@ -1972,22 +1973,22 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-clock text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">时间设置</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">时间设置</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
               {/* 时间设置区域 */}
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-4">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
                 {/* 时间组件开关 */}
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <i className="fa-solid fa-clock text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                         显示时间组件
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       {timeComponentEnabled ? '在搜索框上方显示当前时间和日期' : '隐藏时间和日期显示'}
                     </p>
                   </div>
@@ -2009,13 +2010,13 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
 
                 {timeComponentEnabled && (
                   <>
-                    <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                    <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                     {/* 年月日独立开关 */}
                     <div className="space-y-4">
                       <div className="flex items-center gap-2">
                         <i className="fa-solid fa-calendar text-blue-500 text-sm"></i>
-                        <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                        <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                           日期显示控制
                         </span>
                       </div>
@@ -2025,19 +2026,19 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                         <div className="flex flex-col items-center space-y-2">
                           <button
                             onClick={() => setShowYear(!showYear)}
-                            className={`w-full p-3 rounded-lg border-2 transition-all duration-200 text-center select-none cursor-pointer ${showYear
-                              ? 'border-blue-400 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
-                              : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500 hover:bg-gray-50 dark:hover:bg-gray-600'
+                            className={`w-full p-3 rounded-xl border transition-all duration-200 text-center select-none cursor-pointer ${showYear
+                              ? 'border-blue-500/80 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 shadow-sm'
+                              : 'acrylic-btn text-slate-800 dark:text-slate-100'
                               }`}
                           >
                             <div className="flex items-center justify-center gap-2 mb-1">
                               <i
-                                className={`fa-solid fa-calendar-alt text-sm transition-colors ${showYear ? 'text-blue-400' : 'text-gray-400'
+                                className={`fa-solid fa-calendar-alt text-sm transition-colors ${showYear ? 'text-blue-500 dark:text-blue-400' : 'text-slate-400'
                                   } select-none`}
                               ></i>
                               <div className="font-medium text-sm select-none">年份</div>
                             </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400 select-none">2024年</div>
+                            <div className="text-xs text-slate-600 dark:text-slate-300 select-none">2024年</div>
                           </button>
                         </div>
 
@@ -2045,19 +2046,19 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                         <div className="flex flex-col items-center space-y-2">
                           <button
                             onClick={() => setShowMonth(!showMonth)}
-                            className={`w-full p-3 rounded-lg border-2 transition-all duration-200 text-center select-none cursor-pointer ${showMonth
-                              ? 'border-blue-400 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
-                              : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500 hover:bg-gray-50 dark:hover:bg-gray-600'
+                            className={`w-full p-3 rounded-xl border transition-all duration-200 text-center select-none cursor-pointer ${showMonth
+                              ? 'border-blue-500/80 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 shadow-sm'
+                              : 'acrylic-btn text-slate-800 dark:text-slate-100'
                               }`}
                           >
                             <div className="flex items-center justify-center gap-2 mb-1">
                               <i
-                                className={`fa-solid fa-calendar-check text-sm transition-colors ${showMonth ? 'text-blue-400' : 'text-gray-400'
+                                className={`fa-solid fa-calendar-check text-sm transition-colors ${showMonth ? 'text-blue-500 dark:text-blue-400' : 'text-slate-400'
                                   } select-none`}
                               ></i>
                               <div className="font-medium text-sm select-none">月份</div>
                             </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400 select-none">8月</div>
+                            <div className="text-xs text-slate-600 dark:text-slate-300 select-none">8月</div>
                           </button>
                         </div>
 
@@ -2065,36 +2066,36 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                         <div className="flex flex-col items-center space-y-2">
                           <button
                             onClick={() => setShowDay(!showDay)}
-                            className={`w-full p-3 rounded-lg border-2 transition-all duration-200 text-center select-none cursor-pointer ${showDay
-                              ? 'border-blue-400 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
-                              : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:border-gray-300 dark:hover:border-gray-500 hover:bg-gray-50 dark:hover:bg-gray-600'
+                            className={`w-full p-3 rounded-xl border transition-all duration-200 text-center select-none cursor-pointer ${showDay
+                              ? 'border-blue-500/80 bg-blue-500/15 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 shadow-sm'
+                              : 'acrylic-btn text-slate-800 dark:text-slate-100'
                               }`}
                           >
                             <div className="flex items-center justify-center gap-2 mb-1">
                               <i
-                                className={`fa-solid fa-calendar-day text-sm transition-colors ${showDay ? 'text-blue-400' : 'text-gray-400'
+                                className={`fa-solid fa-calendar-day text-sm transition-colors ${showDay ? 'text-blue-500 dark:text-blue-400' : 'text-slate-400'
                                   } select-none`}
                               ></i>
                               <div className="font-medium text-sm select-none">日期</div>
                             </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400 select-none">28日</div>
+                            <div className="text-xs text-slate-600 dark:text-slate-300 select-none">28日</div>
                           </button>
                         </div>
                       </div>
                     </div>
 
-                    <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                    <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                     {/* 显示星期开关 */}
                     <div className="flex items-center justify-between">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <i className="fa-solid fa-calendar-week text-blue-500 text-sm"></i>
-                          <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                          <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                             显示星期
                           </span>
                         </div>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                        <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                           {showWeekday ? '显示当前是星期几' : '隐藏星期信息'}
                         </p>
                       </div>
@@ -2114,18 +2115,18 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       </button>
                     </div>
 
-                    <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                    <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                     {/* 精确到秒设置 */}
                     <div className="flex items-center justify-between">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
                           <i className="fa-solid fa-stopwatch text-blue-500 text-sm"></i>
-                          <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                          <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                             精确到秒
                           </span>
                         </div>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                        <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                           {showSeconds ? '显示精确的秒数时间' : '只显示时:分，冒号每秒闪烁'}
                         </p>
                       </div>
@@ -2145,7 +2146,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       </button>
                     </div>
 
-                    <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                    <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                     {/* 下班倒计时设置 */}
                     <div className="space-y-4">
@@ -2153,11 +2154,11 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-1">
                             <i className="fa-solid fa-hourglass-half text-blue-500 text-sm"></i>
-                            <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">
+                            <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">
                               下班倒计时
                             </span>
                           </div>
-                          <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                          <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                             {workCountdownEnabled
                               ? '鼠标悬停时间显示距离午休/下班时间'
                               : '禁用倒计时功能'}
@@ -2182,21 +2183,21 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                       {workCountdownEnabled && (
                         <div className="grid grid-cols-2 gap-4 pt-2">
                           <div className="space-y-2">
-                            <label className="text-xs text-gray-500 font-medium ml-1">午休时间</label>
+                            <label className="text-xs text-slate-600 dark:text-slate-300 font-medium ml-1">午休时间</label>
                             <input
                               type="time"
                               value={lunchTime}
                               onChange={(e) => setLunchTime(e.target.value)}
-                              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                              className="w-full px-3 py-2 acrylic-input rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
                             />
                           </div>
                           <div className="space-y-2">
-                            <label className="text-xs text-gray-500 font-medium ml-1">下班时间</label>
+                            <label className="text-xs text-slate-600 dark:text-slate-300 font-medium ml-1">下班时间</label>
                             <input
                               type="time"
                               value={offWorkTime}
                               onChange={(e) => setOffWorkTime(e.target.value)}
-                              className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                              className="w-full px-3 py-2 acrylic-input rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
                             />
                           </div>
                         </div>
@@ -2213,18 +2214,18 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-layer-group text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">卡片管理</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">卡片管理</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300">
                 <div className="flex items-center justify-between mb-3">
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <i className="fa-solid fa-layer-group text-blue-500 text-sm"></i>
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">卡片收藏</span>
+                      <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">卡片收藏</span>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       当前有 {websites.length} 个卡片
                     </p>
                   </div>
@@ -2232,7 +2233,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
 
                 <button
                   onClick={() => setShowAddCardModal(true)}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/40 dark:text-blue-300 dark:border-blue-800 text-sm font-medium rounded-lg transition-colors duration-200 select-none"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 acrylic-btn text-blue-600 dark:text-blue-300 text-sm font-medium rounded-xl select-none"
                 >
                   <i className="fa-solid fa-plus select-none"></i>
                   <span className="select-none">添加新卡片</span>
@@ -2245,44 +2246,44 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-database text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">数据管理</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">数据管理</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-4">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <i className="fa-solid fa-chart-simple text-blue-500 text-sm"></i>
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">使用统计</span>
+                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">使用统计</span>
                   </div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 select-none">查看您的使用数据</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 select-none">查看您的使用数据</p>
                 </div>
 
                 <button
                   onClick={() => setShowUserStatsModal(true)}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/40 dark:text-blue-300 dark:border-blue-800 text-sm font-medium rounded-lg transition-colors duration-200 select-none"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 acrylic-btn text-blue-600 dark:text-blue-300 text-sm font-medium rounded-xl select-none"
                 >
                   <i className="fa-solid fa-chart-simple select-none"></i>
                   <span className="select-none">查看使用统计</span>
                 </button>
 
-                <div className="border-t border-gray-100 dark:border-gray-700"></div>
+                <div className="border-t border-slate-200/60 dark:border-white/10"></div>
 
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <i className="fa-solid fa-database text-blue-500 text-sm"></i>
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">备份与恢复</span>
+                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">备份与恢复</span>
                   </div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 select-none">导出或导入您的数据</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 select-none">导出或导入您的数据</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 select-none">
                   <button
                     onClick={exportData}
                     disabled={isExporting}
-                    className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 select-none ${isExporting
-                      ? 'bg-gray-50 text-gray-400 border border-gray-100 cursor-not-allowed dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700'
-                      : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/40 dark:text-blue-300 dark:border-blue-800'
+                    className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 select-none acrylic-btn ${isExporting
+                      ? 'opacity-50 cursor-not-allowed text-slate-400'
+                      : 'text-blue-600 dark:text-blue-300'
                       }`}
                   >
                     {isExporting ? (
@@ -2301,9 +2302,9 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   <button
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isImporting}
-                    className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 select-none ${isImporting
-                      ? 'bg-gray-50 text-gray-400 border border-gray-100 cursor-not-allowed dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700'
-                      : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/40 dark:text-blue-300 dark:border-blue-800'
+                    className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 select-none acrylic-btn ${isImporting
+                      ? 'opacity-50 cursor-not-allowed text-slate-400'
+                      : 'text-blue-600 dark:text-blue-300'
                       }`}
                   >
                     {isImporting ? (
@@ -2328,14 +2329,14 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   className="hidden"
                 />
 
-                <div className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3 select-none">
+                <div className="bg-blue-500/10 dark:bg-blue-500/15 border border-blue-500/25 rounded-xl p-3 select-none">
                   <div className="flex items-start gap-2 select-none">
                     <i className="fa-solid fa-exclamation-triangle text-blue-500 dark:text-blue-400 text-sm mt-0.5 select-none"></i>
                     <div className="select-none">
                       <div className="text-xs font-medium text-blue-700 dark:text-blue-300 mb-1 select-none">
                         重要提醒
                       </div>
-                      <div className="text-xs text-blue-600 dark:text-blue-400 select-none">
+                      <div className="text-xs text-blue-600 dark:text-blue-300/90 select-none">
                         导入会覆盖所有当前数据，建议先导出备份
                       </div>
                     </div>
@@ -2349,23 +2350,23 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 <div className="w-6 h-6 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
                   <i className="fa-solid fa-shield-halved text-white text-xs"></i>
                 </div>
-                <h3 className="text-base font-semibold text-gray-800 dark:text-gray-100 select-none">隐私与帮助</h3>
-                <div className="flex-1 h-px bg-gradient-to-r from-gray-200 dark:from-gray-700 to-transparent"></div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 select-none">隐私与帮助</h3>
+                <div className="flex-1 h-px bg-gradient-to-r from-slate-300/60 dark:from-white/15 to-transparent"></div>
               </div>
 
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 border border-gray-200 dark:border-gray-700 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 space-y-4">
+              <div className="acrylic-subpanel rounded-2xl p-5 hover:-translate-y-0.5 transition-all duration-300 space-y-4">
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <i className="fa-solid fa-shield-halved text-blue-500 text-sm"></i>
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-200 select-none">隐私与帮助</span>
+                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100 select-none">隐私与帮助</span>
                   </div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 select-none">管理隐私设置和查看使用教程</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 select-none">管理隐私设置和查看使用教程</p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3">
                   <button
                     onClick={() => setShowPrivacySettings(true)}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/40 dark:text-blue-300 dark:border-blue-800 text-sm font-medium rounded-lg transition-colors duration-200 select-none"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 acrylic-btn text-blue-600 dark:text-blue-300 text-sm font-medium rounded-xl select-none"
                   >
                     <i className="fa-solid fa-shield-halved select-none"></i>
                     <span className="select-none">隐私设置</span>
@@ -2375,7 +2376,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                     href="/help/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-100 dark:bg-gray-800/50 dark:hover:bg-gray-800 dark:text-gray-200 dark:border-gray-700 text-sm font-medium rounded-lg transition-colors duration-200 select-none"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 acrylic-btn text-slate-700 dark:text-slate-200 text-sm font-medium rounded-xl select-none"
                     style={{ textDecoration: 'none' }}
                   >
                     <i className="fa-solid fa-graduation-cap select-none"></i>
@@ -2385,14 +2386,14 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                 </div>
 
                 {/* 图标修复功能 */}
-                <div className="pt-3 border-t border-gray-100">
+                <div className="pt-3 border-t border-slate-200/60 dark:border-white/10">
                   <div className="text-center space-y-2">
-                    <p className="text-xs text-gray-500 dark:text-gray-400 select-none">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 select-none">
                       图标显示不正确？
                       <button
                         onClick={handleFixIcons}
                         disabled={isFixingIcons}
-                        className="text-blue-500 hover:text-blue-600 underline ml-1 disabled:text-gray-400 disabled:no-underline"
+                        className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 underline ml-1 disabled:text-slate-400 disabled:no-underline"
                       >
                         点击修复
                       </button>
@@ -2400,11 +2401,11 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
 
                     {fixIconsMessage && (
                       <div
-                        className={`text-xs px-3 py-2 rounded-lg ${fixIconsMessage.includes('✅')
-                          ? 'text-green-700 bg-green-50 border border-green-200'
+                        className={`text-xs px-3 py-2 rounded-xl border ${fixIconsMessage.includes('✅')
+                          ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border-emerald-500/30'
                           : fixIconsMessage.includes('❌')
-                            ? 'text-red-700 bg-red-50 border border-red-200'
-                            : 'text-blue-700 bg-blue-50 border border-blue-200'
+                            ? 'text-red-700 dark:text-red-300 bg-red-500/15 border-red-500/30'
+                            : 'text-blue-700 dark:text-blue-300 bg-blue-500/15 border-blue-500/30'
                           }`}
                       >
                         {isFixingIcons &&
@@ -2483,42 +2484,43 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
         showWallpaperGallery && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center">
             <motion.div
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+              className="absolute inset-0 acrylic-backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowWallpaperGallery(false)}
             />
             <motion.div
-              className="relative bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-4xl w-full mx-4 max-h-[80vh] flex flex-col"
+              data-acrylic-specular=""
+              className="relative acrylic-surface rounded-2xl max-w-4xl w-full mx-4 max-h-[80vh] flex flex-col overflow-hidden"
               initial={{ scale: 0.9, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 20 }}
               transition={{ type: 'spring', damping: 25, stiffness: 400 }}
             >
               {/* 标题栏 */}
-              <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
+              <div className="flex items-center justify-between p-6 border-b border-white/40 dark:border-white/10">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center">
+                  <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-sm">
                     <i className="fa-solid fa-images text-white"></i>
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">壁纸管理</h3>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">共 {wallpapers.length} 张壁纸</p>
+                    <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">壁纸管理</h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-300">共 {wallpapers.length} 张壁纸</p>
                   </div>
                 </div>
                 <button
                   onClick={() => setShowWallpaperGallery(false)}
-                  className="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                  className="w-9 h-9 rounded-full acrylic-btn flex items-center justify-center text-slate-600 dark:text-slate-300"
                 >
-                  <i className="fa-solid fa-xmark text-xl"></i>
+                  <i className="fa-solid fa-xmark text-lg"></i>
                 </button>
               </div>
 
               {/* 壁纸网格 */}
-              <div className="flex-1 overflow-y-auto p-6">
+              <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-transparent">
                 {wallpapers.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full text-gray-400">
+                  <div className="flex flex-col items-center justify-center h-full text-slate-500 dark:text-slate-400">
                     <i className="fa-solid fa-image text-6xl mb-4"></i>
                     <p className="text-lg">暂无壁纸</p>
                   </div>
@@ -2527,15 +2529,15 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                     {wallpapers.map((wallpaper) => (
                       <motion.div
                         key={wallpaper.metadata.id}
-                        className={`relative group rounded-xl overflow-hidden border-2 transition-all duration-200 ${wallpaper.isActive
-                          ? 'border-blue-500 shadow-lg shadow-blue-200 dark:shadow-blue-900/50'
-                          : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
+                        className={`relative group rounded-xl overflow-hidden acrylic-subpanel transition-all duration-200 ${wallpaper.isActive
+                          ? 'ring-2 ring-blue-500 shadow-lg shadow-blue-500/20'
+                          : 'hover:border-white/80 dark:hover:border-white/25'
                           }`}
                         whileHover={{ scale: 1.02 }}
                         whileTap={{ scale: 0.98 }}
                       >
                         {/* 壁纸缩略图 */}
-                        <div className="aspect-video bg-gray-100 dark:bg-gray-800 relative">
+                        <div className="aspect-video bg-slate-900/10 dark:bg-black/30 relative">
                           <img
                             src={wallpaper.thumbnailUrl}
                             alt={wallpaper.metadata.name}
@@ -2544,7 +2546,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
 
                           {/* 当前使用指示器 */}
                           {wallpaper.isActive && (
-                            <div className="absolute top-2 right-2 bg-blue-500 text-white text-xs px-2 py-1 rounded-full flex items-center gap-1">
+                            <div className="absolute top-2 right-2 bg-blue-500 text-white text-xs px-2 py-1 rounded-full flex items-center gap-1 shadow-sm">
                               <i className="fa-solid fa-check"></i>
                               <span>使用中</span>
                             </div>
@@ -2563,7 +2565,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                             {/* 预览 */}
                             <button
                               onClick={() => handlePreviewWallpaper(wallpaper)}
-                              className="w-10 h-10 bg-white rounded-full flex items-center justify-center text-gray-700 hover:bg-gray-100 transition-colors"
+                              className="w-10 h-10 bg-white/90 hover:bg-white rounded-full flex items-center justify-center text-slate-800 shadow-md transition-colors"
                               title="预览"
                             >
                               <i className="fa-solid fa-eye"></i>
@@ -2573,7 +2575,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                             {!wallpaper.isActive && (
                               <button
                                 onClick={() => handleSelectWallpaper(wallpaper.metadata.id)}
-                                className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white hover:bg-blue-600 transition-colors"
+                                className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white hover:bg-blue-600 shadow-md transition-colors"
                                 title="使用此壁纸"
                               >
                                 <i className="fa-solid fa-check"></i>
@@ -2583,7 +2585,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                             {/* 下载 */}
                             <button
                               onClick={() => handleDownloadWallpaper(wallpaper.metadata.id)}
-                              className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white hover:bg-blue-600 transition-colors"
+                              className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white hover:bg-blue-600 shadow-md transition-colors"
                               title="下载"
                             >
                               <i className="fa-solid fa-download"></i>
@@ -2592,7 +2594,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                             {/* 删除 */}
                             <button
                               onClick={() => handleDeleteWallpaper(wallpaper.metadata.id)}
-                              className="w-10 h-10 bg-red-500 rounded-full flex items-center justify-center text-white hover:bg-red-600 transition-colors"
+                              className="w-10 h-10 bg-red-500 rounded-full flex items-center justify-center text-white hover:bg-red-600 shadow-md transition-colors"
                               title="删除"
                             >
                               <i className="fa-solid fa-trash"></i>
@@ -2601,14 +2603,14 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                         </div>
 
                         {/* 壁纸信息 */}
-                        <div className="p-3 bg-white">
-                          <div className="text-sm font-medium text-gray-800 truncate">
+                        <div className="p-3">
+                          <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
                             {wallpaper.metadata.name}
                           </div>
-                          <div className="text-xs text-gray-500 mt-1">
+                          <div className="text-xs text-slate-600 dark:text-slate-300 mt-1">
                             {wallpaper.metadata.width} × {wallpaper.metadata.height}
                           </div>
-                          <div className="text-xs text-gray-400">
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
                             {(wallpaper.metadata.size / 1024 / 1024).toFixed(2)} MB
                           </div>
                         </div>
@@ -2627,7 +2629,7 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
         showPreviewModal && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center">
             <motion.div
-              className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+              className="absolute inset-0 acrylic-backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -2649,17 +2651,17 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   setShowPreviewModal(false);
                   setPreviewWallpaper(null);
                 }}
-                className="absolute -top-12 right-0 text-white hover:text-gray-300 transition-colors"
+                className="absolute -top-12 right-0 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white flex items-center justify-center transition-colors"
               >
-                <i className="fa-solid fa-xmark text-3xl"></i>
+                <i className="fa-solid fa-xmark text-xl"></i>
               </button>
 
               {/* 预览内容 */}
               {loadingPreview ? (
-                <div className="flex items-center justify-center w-96 h-64 bg-gray-800 rounded-xl">
-                  <div className="text-center text-white">
-                    <i className="fa-solid fa-spinner fa-spin text-4xl mb-4"></i>
-                    <p className="text-lg">正在加载预览...</p>
+                <div className="relative flex items-center justify-center w-96 h-64 acrylic-surface rounded-2xl">
+                  <div className="text-center text-slate-800 dark:text-slate-100">
+                    <i className="fa-solid fa-spinner fa-spin text-4xl mb-4 text-blue-500"></i>
+                    <p className="text-lg font-medium">正在加载预览...</p>
                   </div>
                 </div>
               ) : previewWallpaper ? (
@@ -2683,12 +2685,12 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                   )}
 
                   {/* 壁纸信息 */}
-                  <div className="mt-4 bg-white/90 backdrop-blur-sm rounded-lg p-4 flex items-center justify-between">
+                  <div className="mt-4 relative acrylic-surface rounded-xl p-4 flex items-center justify-between">
                     <div>
-                      <div className="text-sm font-medium text-gray-800">
+                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
                         {previewWallpaper.metadata.name}
                       </div>
-                      <div className="text-xs text-gray-600 mt-1">
+                      <div className="text-xs text-slate-600 dark:text-slate-300 mt-1">
                         {previewWallpaper.metadata.width} × {previewWallpaper.metadata.height} •{' '}
                         {(previewWallpaper.metadata.size / 1024 / 1024).toFixed(2)} MB
                       </div>
@@ -2696,14 +2698,14 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
                     <div className="flex gap-2">
                       <button
                         onClick={() => handleSelectWallpaper(previewWallpaper.metadata.id)}
-                        className="px-4 py-2 bg-pink-500 hover:bg-pink-600 text-white text-sm rounded-lg transition-colors flex items-center gap-2"
+                        className="px-4 py-2 bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white text-sm rounded-lg shadow-sm transition-all flex items-center gap-2"
                       >
                         <i className="fa-solid fa-check"></i>
                         <span>使用此壁纸</span>
                       </button>
                       <button
                         onClick={() => handleDownloadWallpaper(previewWallpaper.metadata.id)}
-                        className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm rounded-lg transition-colors flex items-center gap-2"
+                        className="px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white text-sm rounded-lg shadow-sm transition-all flex items-center gap-2"
                       >
                         <i className="fa-solid fa-download"></i>
                         <span>下载</span>
@@ -2722,37 +2724,38 @@ function SettingsComponent({ onClose, websites, setWebsites, onSettingsClose }: 
         showUserStatsModal && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center">
             <motion.div
-              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+              className="absolute inset-0 acrylic-backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowUserStatsModal(false)}
             />
             <motion.div
-              className="relative bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-2xl mx-4 overflow-hidden"
+              data-acrylic-specular=""
+              className="relative acrylic-surface rounded-2xl w-full max-w-2xl mx-4 overflow-hidden"
               initial={{ scale: 0.9, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 20 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
             >
               {/* 标题栏 */}
-              <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
+              <div className="flex items-center justify-between p-4 border-b border-white/40 dark:border-white/10 bg-white/30 dark:bg-white/[0.03]">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center shadow-sm">
                     <i className="fa-solid fa-chart-pie text-white text-sm"></i>
                   </div>
-                  <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">使用统计</h3>
+                  <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">使用统计</h3>
                 </div>
                 <button
                   onClick={() => setShowUserStatsModal(false)}
-                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-200/80 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 transition-colors"
+                  className="w-8 h-8 flex items-center justify-center rounded-full acrylic-btn text-slate-600 dark:text-slate-300"
                 >
                   <i className="fa-solid fa-xmark text-lg"></i>
                 </button>
               </div>
 
               {/* 内容区域 */}
-              <div className="p-6 max-h-[80vh] overflow-y-auto custom-scrollbar">
+              <div className="p-6 max-h-[80vh] overflow-y-auto custom-scrollbar bg-transparent">
                 <UserStatsDisplay websites={websites} />
               </div>
             </motion.div>
