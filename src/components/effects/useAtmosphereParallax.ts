@@ -1,6 +1,26 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 
 export type AtmosphereParallaxMode = 'off' | 'drag' | 'always';
+
+/**
+ * 订阅系统 `prefers-reduced-motion: reduce` 偏好
+ */
+export function usePrefersReducedMotion(): boolean {
+    const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+        typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
+    );
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return;
+        const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+        setPrefersReducedMotion(mql.matches);
+        mql.addEventListener('change', onChange);
+        return () => mql.removeEventListener('change', onChange);
+    }, []);
+
+    return prefersReducedMotion;
+}
 
 const ZERO_VEC = { x: 0, y: 0 };
 const PARALLAX_DAMPING = 6; // 视差偏移指数阻尼系数（1/s）

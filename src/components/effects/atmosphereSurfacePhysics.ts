@@ -1,23 +1,113 @@
 /**
- * 中景积雪与 UI 物理交互引擎
- * - 使用离散软雪花颗粒（SettledFlake）在搜索框与卡片顶边自然落点、堆叠并融合成积雪簇
+ * 通用中景氛围粒子与 UI 物理交互引擎（适用于雪花、樱花花瓣、落叶）
+ * - 离散颗粒（SettledParticle）在搜索框与卡片顶边自然落点、堆叠并贴合停驻
  * - 响应搜索框弹簧展开/收缩、打字微震、卡片 3D Tilt 倾斜滑落、按压抖落与拖拽甩空
  * - 不包含任何鼠标空气风场逻辑，所有扰动均来自真实 UI 交互
  */
 
-const SLOT_SIZE = 4; // 仅用于计算最小跨度与圆角收窄基准
+const SLOT_SIZE = 4;
 const MAX_SHED_PARTICLES = 260;
-const MAX_CARD_SETTLED = 42;
-const MAX_SEARCH_SETTLED = 110;
-const SEARCH_MAX_HEIGHT = 7.5;
-const CARD_MAX_HEIGHT = 5.0;
-const MID_SPRITE_SCALE = 1.38; // 与 SnowEffect 中景空中雪花渲染尺寸严格一致
-const SETTLE_DURATION = 0.14; // 落地微压扁缓冲时长（s）
-const SUPPORT_GRAVITY = 65; // 下方雪花移走后的沉降速度（px/s）
-const SHED_GRAVITY = 210; // 碎雪重力加速度（px/s²）
-const SHED_TERMINAL_VY = 155; // 碎雪下落终端速度（px/s）
+const SETTLE_DURATION = 0.16; // 落地贴合缓冲时长（s）
+const SUPPORT_GRAVITY = 65; // 下方颗粒移走后的沉降速度（px/s）
 
-export interface SettledFlake {
+export interface SurfacePhysicsConfig {
+    maxCardSettled: number;
+    maxSearchSettled: number;
+    cardMaxHeight: number;
+    searchMaxHeight: number;
+    minCollisionRadius: number;
+    maxCollisionRadius: number;
+    gripMin: number;
+    gripMax: number;
+    shedGravity: number;
+    shedTerminalVy: number;
+    airDrag: number;
+    flutterAmp: number;
+    flutterFreq: number;
+    settlePose: 'none' | 'flat';
+    squashMin: number;
+    squashMax: number;
+    stackHeightFactor: number;
+    centerLiftFactor: number;
+    hasSpin: boolean;
+}
+
+export const SNOW_SURFACE_CONFIG: SurfacePhysicsConfig = {
+    maxCardSettled: 42,
+    maxSearchSettled: 110,
+    cardMaxHeight: 5.0,
+    searchMaxHeight: 7.5,
+    minCollisionRadius: 1.8,
+    maxCollisionRadius: 3.2,
+    gripMin: 0.16,
+    gripMax: 0.56,
+    shedGravity: 210,
+    shedTerminalVy: 155,
+    airDrag: 1.4,
+    flutterAmp: 0,
+    flutterFreq: 0,
+    settlePose: 'none',
+    squashMin: 0.72,
+    squashMax: 0.88,
+    stackHeightFactor: 0.72,
+    centerLiftFactor: 0.25,
+    hasSpin: false,
+};
+
+export const PETAL_SURFACE_CONFIG: SurfacePhysicsConfig = {
+    maxCardSettled: 12,
+    maxSearchSettled: 28,
+    cardMaxHeight: 4.5,
+    searchMaxHeight: 6.5,
+    minCollisionRadius: 3.2,
+    maxCollisionRadius: 5.6,
+    gripMin: 0.12,
+    gripMax: 0.44,
+    shedGravity: 105,
+    shedTerminalVy: 72,
+    airDrag: 2.3,
+    flutterAmp: 22,
+    flutterFreq: 4.2,
+    settlePose: 'flat',
+    squashMin: 0.9,
+    squashMax: 1.0,
+    stackHeightFactor: 0.36,
+    centerLiftFactor: 0.18,
+    hasSpin: true,
+};
+
+export const LEAF_SURFACE_CONFIG: SurfacePhysicsConfig = {
+    maxCardSettled: 7,
+    maxSearchSettled: 18,
+    cardMaxHeight: 5.0,
+    searchMaxHeight: 7.0,
+    minCollisionRadius: 4.5,
+    maxCollisionRadius: 7.5,
+    gripMin: 0.12,
+    gripMax: 0.42,
+    shedGravity: 150,
+    shedTerminalVy: 98,
+    airDrag: 1.85,
+    flutterAmp: 18,
+    flutterFreq: 3.4,
+    settlePose: 'flat',
+    squashMin: 0.92,
+    squashMax: 1.0,
+    stackHeightFactor: 0.3,
+    centerLiftFactor: 0.16,
+    hasSpin: true,
+};
+
+export interface ParticleVisualPayload {
+    visualSize?: number;
+    colorIndex?: number;
+    rotation?: number;
+    tilt?: number;
+    rotX?: number;
+    rotY?: number;
+}
+
+export interface SettledParticle {
     /** 卡片为相对 surface.left 的局部 X；搜索框为世界 X（水平滚动同步扣除 scrollDx） */
     offsetX: number;
     stackY: number;
@@ -29,6 +119,46 @@ export interface SettledFlake {
     slideVx: number;
     age: number;
     maxAge: number;
+    visualSize: number;
+    colorIndex: number;
+    startRotation: number;
+    rotation: number;
+    targetRotation: number;
+    startTilt: number;
+    tilt: number;
+    targetTilt: number;
+    startRotX: number;
+    rotX: number;
+    targetRotX: number;
+    startRotY: number;
+    rotY: number;
+    targetRotY: number;
+}
+
+export interface ShedParticle {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    radius: number;
+    alpha: number;
+    life: number;
+    maxLife: number;
+    gravity: number;
+    excludeSurfaceId: string | null;
+    settleDelay: number;
+    renderOnNear: boolean;
+    visualSize: number;
+    colorIndex: number;
+    rotation: number;
+    rotationSpeed: number;
+    tilt: number;
+    tiltSpeed: number;
+    rotX: number;
+    rotXSpeed: number;
+    rotY: number;
+    rotYSpeed: number;
+    flutterPhase: number;
 }
 
 export interface SnowSurface {
@@ -45,7 +175,7 @@ export interface SnowSurface {
     spanRight: number;
     maxCount: number;
     maxHeight: number;
-    settled: SettledFlake[];
+    settled: SettledParticle[];
     isHovered: boolean;
     isDragging: boolean;
     tiltEnabled: boolean;
@@ -62,21 +192,6 @@ export interface SnowSurface {
     hoverLeaveTimer: number | null;
 }
 
-export interface ShedParticle {
-    x: number;
-    y: number;
-    vx: number;
-    vy: number;
-    radius: number;
-    alpha: number;
-    life: number;
-    maxLife: number;
-    gravity: number;
-    excludeSurfaceId: string | null;
-    settleDelay: number;
-    renderOnNear: boolean;
-}
-
 export interface SurfaceUpdateParams {
     dt: number;
     motionFactor: number;
@@ -88,6 +203,22 @@ export interface SurfaceUpdateParams {
     isSearchFocused: boolean;
 }
 
+export interface SurfaceRenderCallbacks {
+    drawSettled: (
+        ctx: CanvasRenderingContext2D,
+        x: number,
+        y: number,
+        particle: SettledParticle,
+        settleProgress: number,
+        meltScale: number
+    ) => void;
+    drawShed: (
+        ctx: CanvasRenderingContext2D,
+        particle: ShedParticle,
+        alpha: number
+    ) => void;
+}
+
 function clamp(v: number, min: number, max: number): number {
     return v < min ? min : v > max ? max : v;
 }
@@ -95,6 +226,13 @@ function clamp(v: number, min: number, max: number): number {
 function smoothstep(t: number): number {
     const c = clamp(t, 0, 1);
     return c * c * (3 - 2 * c);
+}
+
+function shortestAngleDiff(from: number, to: number): number {
+    let d = (to - from) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
 }
 
 /** 圆角肩部高度包络：两端柔和收尖至 0，中间平坦区为 1 */
@@ -139,11 +277,12 @@ function computeSpan(left: number, right: number, width: number, radius: number)
     return { spanLeft, spanRight };
 }
 
-function getFlakeWorldX(surface: SnowSurface, flake: SettledFlake): number {
-    return surface.kind === 'search' ? flake.offsetX : surface.left + flake.offsetX;
+function getFlakeWorldX(surface: SnowSurface, particle: SettledParticle): number {
+    return surface.kind === 'search' ? particle.offsetX : surface.left + particle.offsetX;
 }
 
-export class SnowSurfaceEngine {
+export class AtmosphereSurfaceEngine {
+    private config: SurfacePhysicsConfig;
     private surfaces: SnowSurface[] = [];
     private surfaceMap = new Map<string, SnowSurface>();
     private shedParticles: ShedParticle[] = [];
@@ -158,6 +297,10 @@ export class SnowSurfaceEngine {
     private resizeObserver: ResizeObserver | null = null;
     private mutationObserver: MutationObserver | null = null;
     private settleTimerId: number | null = null;
+
+    constructor(config: SurfacePhysicsConfig) {
+        this.config = config;
+    }
 
     attach(): void {
         if (this.attached || typeof window === 'undefined') return;
@@ -358,8 +501,8 @@ export class SnowSurfaceEngine {
                     radius,
                     spanLeft,
                     spanRight,
-                    maxCount: kindAttr === 'search' ? MAX_SEARCH_SETTLED : MAX_CARD_SETTLED,
-                    maxHeight: kindAttr === 'search' ? SEARCH_MAX_HEIGHT : CARD_MAX_HEIGHT,
+                    maxCount: kindAttr === 'search' ? this.config.maxSearchSettled : this.config.maxCardSettled,
+                    maxHeight: kindAttr === 'search' ? this.config.searchMaxHeight : this.config.cardMaxHeight,
                     settled: [],
                     isHovered: false,
                     isDragging: isDraggingAttr,
@@ -441,7 +584,7 @@ export class SnowSurfaceEngine {
                 this.updateCardTiltTarget(surface, clientX, clientY);
             }
             if (surface.tiltEnabled) {
-                // 触发 3D Tilt 倾斜与放大瞬间，立即把较松散或靠上的雪花甩落
+                // 触发 3D Tilt 倾斜与放大瞬间，立即把较松散或靠上的颗粒甩落
                 const fraction = 0.32 + Math.random() * 0.13;
                 this.shedSurfaceFraction(surface, fraction, -16, true);
             } else {
@@ -581,39 +724,59 @@ export class SnowSurfaceEngine {
         radius: number,
         excludeSurfaceId: string | null,
         renderOnNear: boolean,
-        settleDelay = 0.14
+        settleDelay = 0.14,
+        visual?: ParticleVisualPayload
     ): void {
         if (this.shedParticles.length >= MAX_SHED_PARTICLES) {
             this.shedParticles.shift();
         }
+        const hasSpin = this.config.hasSpin;
         this.shedParticles.push({
             x,
             y,
             vx,
             vy,
-            radius: clamp(radius, 1.4, 3.0),
+            radius: clamp(radius, this.config.minCollisionRadius * 0.75, this.config.maxCollisionRadius),
             alpha: 0.78 + Math.random() * 0.2,
             life: 0,
-            maxLife: 2.2 + Math.random() * 1.5,
-            gravity: SHED_GRAVITY * (0.85 + Math.random() * 0.3),
+            maxLife: 2.4 + Math.random() * 1.6,
+            gravity: this.config.shedGravity * (0.85 + Math.random() * 0.3),
             excludeSurfaceId,
             settleDelay,
             renderOnNear,
+            visualSize: visual?.visualSize ?? radius * 2,
+            colorIndex: visual?.colorIndex ?? 0,
+            rotation: visual?.rotation ?? 0,
+            rotationSpeed: hasSpin ? (Math.random() - 0.5) * 2.2 : 0,
+            tilt: visual?.tilt ?? 0,
+            tiltSpeed: hasSpin ? 1.4 + Math.random() * 1.6 : 0,
+            rotX: visual?.rotX ?? 0,
+            rotXSpeed: hasSpin ? (Math.random() > 0.5 ? 1 : -1) * (1.6 + Math.random() * 2.4) : 0,
+            rotY: visual?.rotY ?? 0,
+            rotYSpeed: hasSpin ? (Math.random() > 0.5 ? 1 : -1) * (1.4 + Math.random() * 2.2) : 0,
+            flutterPhase: Math.random() * Math.PI * 2,
         });
     }
 
     private detachFlakeToShed(
         surface: SnowSurface,
-        flake: SettledFlake,
+        particle: SettledParticle,
         vx: number,
         vy: number,
         renderOnNear: boolean,
         settleDelay = 0.14
     ): void {
-        const wx = getFlakeWorldX(surface, flake);
+        const wx = getFlakeWorldX(surface, particle);
         const clampedX = clamp(wx, surface.left, surface.right);
-        const wy = getSurfaceTopAtX(surface, clampedX) - flake.stackY - flake.radius * 0.25;
-        this.spawnShedParticle(wx, wy, vx, vy, flake.radius, surface.id, renderOnNear, settleDelay);
+        const wy = getSurfaceTopAtX(surface, clampedX) - particle.stackY - particle.radius * this.config.centerLiftFactor;
+        this.spawnShedParticle(wx, wy, vx, vy, particle.radius, surface.id, renderOnNear, settleDelay, {
+            visualSize: particle.visualSize,
+            colorIndex: particle.colorIndex,
+            rotation: particle.rotation,
+            tilt: particle.tilt,
+            rotX: particle.rotX,
+            rotY: particle.rotY,
+        });
     }
 
     private shedSurfaceFraction(
@@ -627,13 +790,14 @@ export class SnowSurfaceEngine {
 
         const renderOnNear = surface.kind === 'search';
         const tiltBiasVx = surface.kind === 'card' ? surface.targetTiltX * 42 : 0;
+        const gripRange = this.config.gripMax;
         let writeIdx = 0;
 
         for (let i = 0; i < settled.length; i++) {
             const f = settled[i];
             let dropProb = fraction;
             if (preferLoose && fraction < 0.99) {
-                const looseFactor = (0.56 - f.grip) * 0.65; // grip 越低越容易被震落
+                const looseFactor = (gripRange - f.grip) * 0.65;
                 const upperBonus = f.stackY > 0.4 ? 0.25 : 0;
                 dropProb = clamp(fraction + looseFactor + upperBonus, 0.08, 0.96);
             }
@@ -657,10 +821,9 @@ export class SnowSurfaceEngine {
         let attempts = 0;
         while (spawned < maxDrops && settled.length > 0 && attempts < maxDrops * 4) {
             attempts++;
-            // 优先从较上层挑选颗粒
             const idx = Math.floor(Math.random() * settled.length);
             const f = settled[idx];
-            if (f.stackY <= 0.05 && settled.length > 6 && Math.random() < 0.45) {
+            if (f.stackY <= 0.05 && settled.length > 4 && Math.random() < 0.45) {
                 continue;
             }
             settled.splice(idx, 1);
@@ -679,25 +842,27 @@ export class SnowSurfaceEngine {
     private computeLocalTop(surface: SnowSurface, candidateX: number, candidateRadius: number): number {
         let localTop = 0;
         const settled = surface.settled;
+        const heightFactor = this.config.stackHeightFactor;
         for (let i = 0; i < settled.length; i++) {
             const f = settled[i];
             const wx = getFlakeWorldX(surface, f);
             if (Math.abs(wx - candidateX) < (f.radius + candidateRadius) * 0.78) {
-                const top = f.stackY + f.radius * 0.72;
+                const top = f.stackY + f.radius * heightFactor;
                 if (top > localTop) localTop = top;
             }
         }
         return localTop;
     }
 
-    /** 尝试让一粒中景雪花（或二次碎雪）落在可见表面顶边 */
+    /** 尝试让一粒中景粒子（或二次碎屑）落在可见表面顶边 */
     tryLandFlake(
         x: number,
         prevY: number,
         currY: number,
         radius: number,
         isSearchFocused: boolean,
-        excludeSurfaceId: string | null = null
+        excludeSurfaceId: string | null = null,
+        visual?: ParticleVisualPayload
     ): boolean {
         if (currY < prevY) return false;
         const vh = typeof window !== 'undefined' ? window.innerHeight : 1080;
@@ -710,13 +875,13 @@ export class SnowSurfaceEngine {
             if (s.top + s.height < -20 || s.top > vh + 20) continue;
             if (x < s.spanLeft || x > s.spanRight) continue;
 
-            const flakeRadius = clamp(radius, 1.8, 3.2);
+            const flakeRadius = clamp(radius, this.config.minCollisionRadius, this.config.maxCollisionRadius);
             const localTop = this.computeLocalTop(s, x, flakeRadius);
             const baseTop = getSurfaceTopAtX(s, x);
             const hitY = baseTop - localTop;
 
             if (prevY <= hitY + 4 && currY >= hitY - 1.5) {
-                // 卡片处于明显 3D 倾斜时，新落雪花不再强行贴平，直接顺坡滑落
+                // 卡片处于明显 3D 倾斜时，新落粒子不再强行贴平，直接顺坡滑落
                 if (s.kind === 'card' && s.tiltEnabled && Math.hypot(s.tiltX, s.tiltY) > 0.25) {
                     this.spawnShedParticle(
                         x,
@@ -726,7 +891,8 @@ export class SnowSurfaceEngine {
                         flakeRadius,
                         s.id,
                         false,
-                        0.14
+                        0.14,
+                        visual
                     );
                     return true;
                 }
@@ -760,23 +926,56 @@ export class SnowSurfaceEngine {
                     }
 
                     if (accepted) {
+                        const startRotation = visual?.rotation ?? 0;
+                        const startTilt = visual?.tilt ?? 0;
+                        const startRotX = visual?.rotX ?? 0;
+                        const startRotY = visual?.rotY ?? 0;
+
+                        let targetRotation = startRotation;
+                        let targetTilt = startTilt;
+                        let targetRotX = startRotX;
+                        let targetRotY = startRotY;
+
+                        if (this.config.settlePose === 'flat') {
+                            const baseFlatRot = Math.sin(startRotation) >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+                            targetRotation = baseFlatRot + (Math.random() - 0.5) * 0.68;
+                            targetTilt = (Math.cos(startTilt) >= 0 ? 0.72 : Math.PI - 0.72) + (Math.random() - 0.5) * 0.24;
+                            targetRotY = (Math.cos(startRotY) >= 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 0.3;
+                            targetRotX = (Math.cos(startRotX) >= 0 ? 1 : -1) * (0.85 + Math.random() * 0.2);
+                        }
+
+                        const { squashMin, squashMax, gripMin, gripMax } = this.config;
                         s.settled.push({
                             offsetX: s.kind === 'search' ? finalX : finalX - s.left,
                             stackY: finalTop,
                             radius: flakeRadius,
                             settleT: 0,
-                            squashY: 0.72 + Math.random() * 0.16,
+                            squashY: squashMin + Math.random() * (squashMax - squashMin),
                             alpha: 0.78 + Math.random() * 0.18,
-                            grip: 0.16 + Math.random() * 0.4,
+                            grip: gripMin + Math.random() * (gripMax - gripMin),
                             slideVx: 0,
                             age: 0,
                             maxAge: 45 + Math.random() * 35,
+                            visualSize: visual?.visualSize ?? flakeRadius * 2,
+                            colorIndex: visual?.colorIndex ?? 0,
+                            startRotation,
+                            rotation: startRotation,
+                            targetRotation,
+                            startTilt,
+                            tilt: startTilt,
+                            targetTilt,
+                            startRotX,
+                            rotX: startRotX,
+                            targetRotX,
+                            startRotY,
+                            rotY: startRotY,
+                            targetRotY,
                         });
                         return true;
                     }
                 }
 
-                // 达到数量或高度上限时，作为多余碎雪向边界微滚下落
+                // 达到数量或高度上限时，作为多余碎屑向边界微滚下落
                 const rollSide = Math.random() < 0.5 ? -1 : 1;
                 this.spawnShedParticle(
                     x,
@@ -786,7 +985,8 @@ export class SnowSurfaceEngine {
                     flakeRadius,
                     s.id,
                     s.kind === 'search',
-                    0.1
+                    0.1,
+                    visual
                 );
                 return true;
             }
@@ -890,7 +1090,6 @@ export class SnowSurfaceEngine {
         const dampSlide = Math.exp(-10 * dt);
         const settled = surface.settled;
 
-        // 反向遍历以便 O(1) 移除（或双指针写入）
         let writeIdx = 0;
         for (let i = 0; i < settled.length; i++) {
             const f = settled[i];
@@ -953,11 +1152,23 @@ export class SnowSurfaceEngine {
         const settled = surface.settled;
         if (settled.length === 0) return;
 
-        // 1. 支撑重力沉降与生命周期更新
+        const heightFactor = this.config.stackHeightFactor;
+        const settlePose = this.config.settlePose;
         let writeIdx = 0;
+
         for (let i = 0; i < settled.length; i++) {
             const f = settled[i];
-            f.settleT = Math.min(1, f.settleT + dt / SETTLE_DURATION);
+            if (f.settleT < 1) {
+                f.settleT = Math.min(1, f.settleT + dt / SETTLE_DURATION);
+                if (settlePose === 'flat') {
+                    const p = smoothstep(f.settleT);
+                    f.rotation = f.startRotation + shortestAngleDiff(f.startRotation, f.targetRotation) * p;
+                    f.tilt = f.startTilt + shortestAngleDiff(f.startTilt, f.targetTilt) * p;
+                    f.rotX = f.startRotX + shortestAngleDiff(f.startRotX, f.targetRotX) * p;
+                    f.rotY = f.startRotY + shortestAngleDiff(f.startRotY, f.targetRotY) * p;
+                }
+            }
+
             f.age += isExiting ? dt * 32 : dt;
             if (f.age >= f.maxAge) continue;
 
@@ -982,7 +1193,7 @@ export class SnowSurfaceEngine {
                     if (other.stackY >= f.stackY - 0.05) continue;
                     const otherX = getFlakeWorldX(surface, other);
                     if (Math.abs(otherX - wx) < (other.radius + f.radius) * 0.78) {
-                        const top = other.stackY + other.radius * 0.72;
+                        const top = other.stackY + other.radius * heightFactor;
                         if (top > supportTop) supportTop = top;
                     }
                 }
@@ -1039,8 +1250,9 @@ export class SnowSurfaceEngine {
 
         const searchSurface = this.surfaceMap.get('search');
         const searchBottom = searchSurface ? searchSurface.top + searchSurface.height + 6 : -1;
+        const { airDrag, flutterAmp, flutterFreq, shedTerminalVy, hasSpin } = this.config;
 
-        // 原地双指针更新碎雪粒子
+        // 原地双指针更新碎屑粒子
         let writeIdx = 0;
         for (let i = 0; i < this.shedParticles.length; i++) {
             const p = this.shedParticles[i];
@@ -1052,23 +1264,39 @@ export class SnowSurfaceEngine {
             }
 
             const prevY = p.y;
-            p.vx += (windSpeedX - p.vx * 1.4) * effectiveDt;
-            p.vy = Math.min(SHED_TERMINAL_VY * speedBoost, p.vy + p.gravity * effectiveDt * speedBoost);
+            const flutterVx = flutterAmp > 0 ? Math.sin(p.flutterPhase + p.life * flutterFreq) * flutterAmp : 0;
+            p.vx += (windSpeedX + flutterVx - p.vx * airDrag) * effectiveDt;
+            p.vy = Math.min(shedTerminalVy * speedBoost, p.vy + p.gravity * effectiveDt * speedBoost);
 
             p.x += p.vx * effectiveDt;
             p.y += p.vy * effectiveDt;
 
-            if (p.x < -32 || p.x > viewportWidth + 32 || p.y > viewportHeight + 32) {
+            if (hasSpin) {
+                p.rotation += p.rotationSpeed * effectiveDt;
+                p.tilt += p.tiltSpeed * effectiveDt;
+                p.rotX += p.rotXSpeed * effectiveDt;
+                p.rotY += p.rotYSpeed * effectiveDt;
+            }
+
+            if (p.x < -36 || p.x > viewportWidth + 36 || p.y > viewportHeight + 36) {
                 continue;
             }
 
-            // 未聚焦状态下，从搜索框前方掉落的雪花越过搜索框下边界后平滑交接至中景层（z-[5]）
+            // 未聚焦状态下，从搜索框前方掉落的颗粒越过搜索框下边界后平滑交接至中景层（z-[5]）
             if (!isSearchFocused && p.renderOnNear && searchBottom > 0 && p.y > searchBottom) {
                 p.renderOnNear = false;
             }
 
             if (!isExiting && !isSearchFocused && p.settleDelay <= 0 && p.vy > 0) {
-                if (this.tryLandFlake(p.x, prevY, p.y, p.radius, isSearchFocused, p.excludeSurfaceId)) {
+                const payload: ParticleVisualPayload = {
+                    visualSize: p.visualSize,
+                    colorIndex: p.colorIndex,
+                    rotation: p.rotation,
+                    tilt: p.tilt,
+                    rotX: p.rotX,
+                    rotY: p.rotY,
+                };
+                if (this.tryLandFlake(p.x, prevY, p.y, p.radius, isSearchFocused, p.excludeSurfaceId, payload)) {
                     continue;
                 }
             }
@@ -1078,7 +1306,11 @@ export class SnowSurfaceEngine {
         this.shedParticles.length = writeIdx;
     }
 
-    private renderSurfaceSnow(ctx: CanvasRenderingContext2D, surface: SnowSurface, midSprite: HTMLCanvasElement): void {
+    private renderSurfaceParticles(
+        ctx: CanvasRenderingContext2D,
+        surface: SnowSurface,
+        callbacks: SurfaceRenderCallbacks
+    ): void {
         const settled = surface.settled;
         if (settled.length === 0) return;
 
@@ -1098,26 +1330,20 @@ export class SnowSurfaceEngine {
             ctx.translate(-cx, -cy - surface.tiltY * 1.4);
         }
 
+        const liftFactor = this.config.centerLiftFactor;
         for (let i = 0; i < settled.length; i++) {
             const f = settled[i];
             const wx = getFlakeWorldX(surface, f);
             const clampedX = clamp(wx, surface.left, surface.right);
-            const wy = getSurfaceTopAtX(surface, clampedX) - f.stackY - f.radius * 0.25;
+            const wy = getSurfaceTopAtX(surface, clampedX) - f.stackY - f.radius * liftFactor;
 
             const settleProgress = smoothstep(f.settleT);
-            const scaleX = 1 + settleProgress * 0.12;
-            const scaleY = 1 - settleProgress * (1 - f.squashY);
             const meltScale = f.age > f.maxAge * 0.82
                 ? clamp(1 - (f.age - f.maxAge * 0.82) / (f.maxAge * 0.18), 0, 1)
                 : 1;
             if (meltScale <= 0.02) continue;
 
-            const baseSize = f.radius * 2 * MID_SPRITE_SCALE * meltScale;
-            const drawW = baseSize * scaleX;
-            const drawH = baseSize * scaleY;
-
-            ctx.globalAlpha = f.alpha * meltScale;
-            ctx.drawImage(midSprite, wx - drawW * 0.5, wy - drawH * 0.5, drawW, drawH);
+            callbacks.drawSettled(ctx, wx, wy, f, settleProgress, meltScale);
         }
 
         ctx.globalAlpha = 1;
@@ -1127,7 +1353,11 @@ export class SnowSurfaceEngine {
         }
     }
 
-    private renderShedParticles(ctx: CanvasRenderingContext2D, sprite: HTMLCanvasElement, renderOnNear: boolean): void {
+    private renderShedParticles(
+        ctx: CanvasRenderingContext2D,
+        callbacks: SurfaceRenderCallbacks,
+        renderOnNear: boolean
+    ): void {
         const particles = this.shedParticles;
         for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
@@ -1138,33 +1368,30 @@ export class SnowSurfaceEngine {
             const alpha = p.alpha * fade;
             if (alpha <= 0.02) continue;
 
-            ctx.globalAlpha = alpha;
-            const size = p.radius * 2 * MID_SPRITE_SCALE;
-            const half = size * 0.5;
-            ctx.drawImage(sprite, p.x - half, p.y - half, size, size);
+            callbacks.drawShed(ctx, p, alpha);
         }
         ctx.globalAlpha = 1;
     }
 
-    /** 在中景 Canvas（z-[5]）绘制所有卡片积雪与普通碎雪 */
-    renderCardLayer(ctx: CanvasRenderingContext2D, midSprite: HTMLCanvasElement): void {
+    /** 在中景 Canvas（z-[5]）绘制所有卡片停驻颗粒与中景脱落颗粒 */
+    renderCardLayer(ctx: CanvasRenderingContext2D, callbacks: SurfaceRenderCallbacks): void {
         for (let i = 0; i < this.surfaces.length; i++) {
             const s = this.surfaces[i];
             if (s.kind === 'card' && !s.isDragging) {
-                this.renderSurfaceSnow(ctx, s, midSprite);
+                this.renderSurfaceParticles(ctx, s, callbacks);
             }
         }
-        this.renderShedParticles(ctx, midSprite, false);
+        this.renderShedParticles(ctx, callbacks, false);
     }
 
-    /** 在近景 Canvas（z-[25]）先以满透明度绘制搜索框积雪与搜索框聚焦期间的碎雪 */
-    renderSearchLayer(ctx: CanvasRenderingContext2D, midSprite: HTMLCanvasElement): void {
+    /** 在近景 Canvas（z-[25]）先以满透明度绘制搜索框停驻颗粒与前方脱落颗粒 */
+    renderSearchLayer(ctx: CanvasRenderingContext2D, callbacks: SurfaceRenderCallbacks): void {
         for (let i = 0; i < this.surfaces.length; i++) {
             const s = this.surfaces[i];
             if (s.kind === 'search') {
-                this.renderSurfaceSnow(ctx, s, midSprite);
+                this.renderSurfaceParticles(ctx, s, callbacks);
             }
         }
-        this.renderShedParticles(ctx, midSprite, true);
+        this.renderShedParticles(ctx, callbacks, true);
     }
 }

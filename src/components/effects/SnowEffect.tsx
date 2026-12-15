@@ -5,9 +5,17 @@
  * - 中景交互层（清晰锐利，z-[5]）：与 UI 同焦平面，落在卡片/搜索框顶边堆积并响应物理交互
  * - 近景层（大雪花/散景，z-[25]）：位于搜索框之上、下拉建议与弹窗之下（同时承接搜索框顶边积雪）
  */
-import { useEffect, useRef, useCallback, useState } from 'react';
-import { useAtmosphereParallax, AtmosphereParallaxMode } from './useAtmosphereParallax';
-import { SnowSurfaceEngine } from './snowSurfacePhysics';
+import { useEffect, useRef, useCallback } from 'react';
+import {
+    useAtmosphereParallax,
+    usePrefersReducedMotion,
+    AtmosphereParallaxMode,
+} from './useAtmosphereParallax';
+import {
+    AtmosphereSurfaceEngine,
+    SNOW_SURFACE_CONFIG,
+    SurfaceRenderCallbacks,
+} from './atmosphereSurfacePhysics';
 
 export type { AtmosphereParallaxMode as SnowParallaxMode } from './useAtmosphereParallax';
 
@@ -140,26 +148,14 @@ export default function SnowEffect({
     const nearCtxRef = useRef<CanvasRenderingContext2D | null>(null);
     const sizeRef = useRef({ width: 0, height: 0, dpr: 1 });
 
-    const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
-        typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
-    );
-
-    useEffect(() => {
-        if (typeof window === 'undefined' || !window.matchMedia) return;
-        const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
-        const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
-        setPrefersReducedMotion(mql.matches);
-        mql.addEventListener('change', onChange);
-        return () => mql.removeEventListener('change', onChange);
-    }, []);
-
+    const prefersReducedMotion = usePrefersReducedMotion();
     const isInteractive = interactive && !prefersReducedMotion;
 
     const snowflakesRef = useRef<Snowflake[]>([]);
     const farBucketsRef = useRef<[Snowflake[], Snowflake[], Snowflake[]]>([[], [], []]);
     const midBucketsRef = useRef<[Snowflake[], Snowflake[], Snowflake[]]>([[], [], []]);
     const nearBucketsRef = useRef<[Snowflake[], Snowflake[], Snowflake[]]>([[], [], []]);
-    const surfaceEngineRef = useRef<SnowSurfaceEngine | null>(null);
+    const surfaceEngineRef = useRef<AtmosphereSurfaceEngine | null>(null);
 
     const animationFrameRef = useRef<number | null>(null);
     const lastTimeRef = useRef<number>(0);
@@ -458,6 +454,26 @@ export default function SnowEffect({
                 }
             }
 
+            const surfaceCallbacks: SurfaceRenderCallbacks | null = surfaceEngine
+                ? {
+                    drawSettled: (ctx, x, y, f, settleProgress, meltScale) => {
+                        const scaleX = 1 + settleProgress * 0.12;
+                        const scaleY = 1 - settleProgress * (1 - f.squashY);
+                        const baseSize = f.radius * 2 * 1.38 * meltScale;
+                        const drawW = baseSize * scaleX;
+                        const drawH = baseSize * scaleY;
+                        ctx.globalAlpha = f.alpha * meltScale;
+                        ctx.drawImage(sprites.mid, x - drawW * 0.5, y - drawH * 0.5, drawW, drawH);
+                    },
+                    drawShed: (ctx, p, alpha) => {
+                        ctx.globalAlpha = alpha;
+                        const size = p.radius * 2 * 1.38;
+                        const half = size * 0.5;
+                        ctx.drawImage(sprites.mid, p.x - half, p.y - half, size, size);
+                    },
+                }
+                : null;
+
             // 2. 中景交互层：中景飘雪 + 卡片积雪 + 卡片层碎雪
             if (isInteractiveRef.current && midCtx) {
                 for (let b = 0; b < 3; b++) {
@@ -475,13 +491,15 @@ export default function SnowEffect({
                     }
                 }
                 midCtx.globalAlpha = 1;
-                surfaceEngine?.renderCardLayer(midCtx, sprites.mid);
+                if (surfaceEngine && surfaceCallbacks) {
+                    surfaceEngine.renderCardLayer(midCtx, surfaceCallbacks);
+                }
             }
 
             // 3. 近景层：先以满透明度绘制搜索框顶边积雪，再叠画受聚焦淡化的近景大雪花
-            if (surfaceEngine) {
+            if (surfaceEngine && surfaceCallbacks) {
                 nearCtx.globalAlpha = 1;
-                surfaceEngine.renderSearchLayer(nearCtx, sprites.mid);
+                surfaceEngine.renderSearchLayer(nearCtx, surfaceCallbacks);
             }
 
             const nearFade = nearFocusAlphaRef.current;
@@ -544,7 +562,7 @@ export default function SnowEffect({
         }
 
         if (!surfaceEngineRef.current) {
-            surfaceEngineRef.current = new SnowSurfaceEngine();
+            surfaceEngineRef.current = new AtmosphereSurfaceEngine(SNOW_SURFACE_CONFIG);
         }
         const engine = surfaceEngineRef.current;
         engine.attach();

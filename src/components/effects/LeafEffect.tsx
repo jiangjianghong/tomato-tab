@@ -1,13 +1,23 @@
 /**
  * 落叶效果组件
- * 使用双层 DPR Canvas + 离屏正反面精灵实现 3D 翻转立体效果与稳态飘落：
+ * 使用三层 DPR Canvas + 离屏正反面精灵实现 3D 翻转立体效果、稳态飘落与 UI 物理交互：
  * - 远景层（小落叶，z-0）：位于背景之上、搜索框与卡片下方
- * - 近景层（大落叶，z-[25]）：位于搜索框之上、顶部控件与弹窗之下
+ * - 中景交互层（清晰落叶，z-[5]）：与 UI 同焦平面，落在卡片/搜索框顶边停驻并响应物理交互
+ * - 近景层（大落叶，z-[25]）：位于搜索框之上、下拉建议与顶部控件之下（同时承接搜索框顶边落叶）
  */
 import { useEffect, useRef, useCallback } from 'react';
-import { useAtmosphereParallax, AtmosphereParallaxMode } from './useAtmosphereParallax';
+import {
+    useAtmosphereParallax,
+    usePrefersReducedMotion,
+    AtmosphereParallaxMode,
+} from './useAtmosphereParallax';
+import {
+    AtmosphereSurfaceEngine,
+    LEAF_SURFACE_CONFIG,
+    SurfaceRenderCallbacks,
+} from './atmosphereSurfacePhysics';
 
-type LeafLayer = 'far' | 'near';
+type LeafLayer = 'far' | 'mid' | 'near';
 type OpacityBucket = 0 | 1 | 2;
 
 interface Leaf {
@@ -42,6 +52,7 @@ interface LeafEffectProps {
     onExitComplete?: () => void;
     parallaxMode?: AtmosphereParallaxMode;
     isSearchFocused?: boolean;
+    interactive?: boolean;
 }
 
 interface LeafSpritePair {
@@ -51,11 +62,14 @@ interface LeafSpritePair {
 
 const SLOW_MOTION_FACTOR = 0.1;
 const MOTION_DAMPING = 4.5;
+const FOCUS_DAMPING = 8.0;
 const EXIT_SPEED_MULTIPLIER = 2.2;
+const EXIT_MAX_HOLD_MS = 2500;
 const ENTER_DURATION = 1200;
 const WRAP_MARGIN = 40;
 
 const FAR_ALPHAS: readonly [number, number, number] = [0.36, 0.48, 0.60];
+const MID_ALPHAS: readonly [number, number, number] = [0.64, 0.78, 0.92];
 const NEAR_ALPHAS: readonly [number, number, number] = [0.68, 0.80, 0.92];
 
 // 6 种秋叶配色（延续原 SVG 尖叶色系）
@@ -128,6 +142,34 @@ function getLeafSprites(): LeafSpritePair[] | null {
     return cachedLeafSprites;
 }
 
+function drawTransformedLeaf(
+    ctx: CanvasRenderingContext2D,
+    pair: LeafSpritePair,
+    x: number,
+    y: number,
+    size: number,
+    rotZ: number,
+    rotX: number,
+    rotY: number,
+    scaleExtraX = 1,
+    scaleExtraY = 1
+): void {
+    const h = size;
+    const w = h * 0.62;
+    const cosX = Math.cos(rotX);
+    const cosY = Math.cos(rotY);
+    const sx = (cosY >= 0 ? 1 : -1) * Math.max(0.18, Math.abs(cosY));
+    const sy = (cosX >= 0 ? 1 : -1) * Math.max(0.18, Math.abs(cosX));
+    const sprite = cosX * cosY < 0 ? pair.back : pair.front;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotZ);
+    ctx.scale(sx * scaleExtraX, sy * scaleExtraY);
+    ctx.drawImage(sprite, -w * 0.5, -h * 0.5, w, h);
+    ctx.restore();
+}
+
 export default function LeafEffect({
     particleCount = 100,
     windEnabled = true,
@@ -137,17 +179,25 @@ export default function LeafEffect({
     onExitComplete,
     parallaxMode = 'drag',
     isSearchFocused = false,
+    interactive = true,
 }: LeafEffectProps) {
     const maxLeaves = Math.max(particleCount, 10);
     const farCanvasRef = useRef<HTMLCanvasElement>(null);
+    const midCanvasRef = useRef<HTMLCanvasElement>(null);
     const nearCanvasRef = useRef<HTMLCanvasElement>(null);
     const farCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+    const midCtxRef = useRef<CanvasRenderingContext2D | null>(null);
     const nearCtxRef = useRef<CanvasRenderingContext2D | null>(null);
     const sizeRef = useRef({ width: 0, height: 0, dpr: 1 });
 
+    const prefersReducedMotion = usePrefersReducedMotion();
+    const isInteractive = interactive && !prefersReducedMotion;
+
     const leavesRef = useRef<Leaf[]>([]);
     const farBucketsRef = useRef<[Leaf[], Leaf[], Leaf[]]>([[], [], []]);
+    const midBucketsRef = useRef<[Leaf[], Leaf[], Leaf[]]>([[], [], []]);
     const nearBucketsRef = useRef<[Leaf[], Leaf[], Leaf[]]>([[], [], []]);
+    const surfaceEngineRef = useRef<AtmosphereSurfaceEngine | null>(null);
 
     const animationFrameRef = useRef<number | null>(null);
     const lastTimeRef = useRef<number>(0);
@@ -157,14 +207,20 @@ export default function LeafEffect({
     const isSlowMotionRef = useRef(isSlowMotion);
     const currentMotionFactorRef = useRef(1);
     const isExitingRef = useRef(isExiting);
+    const exitStartTimeRef = useRef<number | null>(null);
     const onExitCompleteRef = useRef(onExitComplete);
     const hasNotifiedExitRef = useRef(false);
     const mountTimeRef = useRef(0);
+    const isSearchFocusedRef = useRef(isSearchFocused);
+    const nearFocusAlphaRef = useRef(isSearchFocused ? 0.35 : 1);
+    const isInteractiveRef = useRef(isInteractive);
     const stepParallax = useAtmosphereParallax(parallaxMode);
 
     isSlowMotionRef.current = isSlowMotion;
     isExitingRef.current = isExiting;
     onExitCompleteRef.current = onExitComplete;
+    isSearchFocusedRef.current = isSearchFocused;
+    isInteractiveRef.current = isInteractive;
 
     // 秋风秒制阵风系统
     const windRef = useRef({
@@ -195,15 +251,43 @@ export default function LeafEffect({
     }, []);
 
     const createLeaf = useCallback((canvasWidth: number): Leaf => {
-        const isFar = Math.random() < 0.66;
-        const layer: LeafLayer = isFar ? 'far' : 'near';
-        const depth = isFar
-            ? Math.random() * 0.55
-            : 0.62 + Math.random() * 0.38;
+        const useMidLayer = isInteractiveRef.current;
+        const r = Math.random();
 
-        const size = isFar
-            ? 7.5 + depth * 6.5
-            : 13.5 + ((depth - 0.62) / 0.38) * 9.5;
+        let layer: LeafLayer;
+        let depth: number;
+        let depthNorm: number;
+        let size: number;
+        let parallaxScale: number;
+
+        if (useMidLayer) {
+            if (r < 0.50) {
+                layer = 'far';
+                depth = Math.random() * 0.48;
+                depthNorm = depth / 0.48;
+                size = 9.0 + depthNorm * 4.2;
+                parallaxScale = -(4 + (1 - depthNorm) * 12);
+            } else if (r < 0.80) {
+                layer = 'mid';
+                depth = 0.50 + Math.random() * 0.14;
+                depthNorm = (depth - 0.50) / 0.14;
+                size = 13.2 + depthNorm * 4.2;
+                parallaxScale = 0; // 与 UI 处于同一焦平面
+            } else {
+                layer = 'near';
+                depth = 0.66 + Math.random() * 0.34;
+                depthNorm = (depth - 0.66) / 0.34;
+                size = 17.5 + depthNorm * 10.0;
+                parallaxScale = 6 + depthNorm * 16;
+            }
+        } else {
+            const isFar = r < 0.66;
+            layer = isFar ? 'far' : 'near';
+            depth = isFar ? Math.random() * 0.55 : 0.62 + Math.random() * 0.38;
+            depthNorm = isFar ? depth / 0.55 : (depth - 0.62) / 0.38;
+            size = isFar ? 9.0 + depth * 7.8 : 16.2 + depthNorm * 11.3;
+            parallaxScale = isFar ? -(4 + (1 - depthNorm) * 12) : 6 + depthNorm * 16;
+        }
 
         const speed = (32 + depth * 56) * (0.88 + Math.random() * 0.24);
         const windFactor = 0.38 + depth * 0.92;
@@ -212,13 +296,8 @@ export default function LeafEffect({
         const swingSpeed = 0.7 + Math.random() * 0.7;
         const swingOffset = Math.random() * Math.PI * 2;
 
-        const depthNorm = isFar ? depth / 0.55 : (depth - 0.62) / 0.38;
         const opacityScore = Math.min(1, Math.max(0, depthNorm * 0.7 + Math.random() * 0.3));
         const opacityBucket: OpacityBucket = opacityScore < 0.34 ? 0 : opacityScore < 0.68 ? 1 : 2;
-
-        const parallaxScale = isFar
-            ? -(4 + (1 - depth / 0.55) * 12)
-            : 6 + ((depth - 0.62) / 0.38) * 16;
 
         return {
             x: Math.random() * (canvasWidth + WRAP_MARGIN * 2) - WRAP_MARGIN,
@@ -251,33 +330,28 @@ export default function LeafEffect({
             alphas: readonly [number, number, number],
             sprites: LeafSpritePair[],
             px: number,
-            py: number
+            py: number,
+            alphaScale = 1
         ) => {
             for (let b = 0; b < 3; b++) {
                 const list = buckets[b];
                 if (list.length === 0) continue;
-                ctx.globalAlpha = alphas[b];
+                ctx.globalAlpha = alphas[b] * alphaScale;
                 for (let i = 0; i < list.length; i++) {
                     const leaf = list[i];
                     const drawX =
                         leaf.x + Math.sin(leaf.swingOffset) * leaf.swing + px * leaf.parallaxScale;
                     const drawY = leaf.y + py * leaf.parallaxScale * 0.6;
-                    const h = leaf.size;
-                    const w = h * 0.62;
-
-                    const cosX = Math.cos(leaf.rotX);
-                    const cosY = Math.cos(leaf.rotY);
-                    const sx = (cosY >= 0 ? 1 : -1) * Math.max(0.18, Math.abs(cosY));
-                    const sy = (cosX >= 0 ? 1 : -1) * Math.max(0.18, Math.abs(cosX));
-                    const pair = sprites[leaf.colorIndex];
-                    const sprite = cosX * cosY < 0 ? pair.back : pair.front;
-
-                    ctx.save();
-                    ctx.translate(drawX, drawY);
-                    ctx.rotate(leaf.rotZ);
-                    ctx.scale(sx, sy);
-                    ctx.drawImage(sprite, -w * 0.5, -h * 0.5, w, h);
-                    ctx.restore();
+                    drawTransformedLeaf(
+                        ctx,
+                        sprites[leaf.colorIndex],
+                        drawX,
+                        drawY,
+                        leaf.size,
+                        leaf.rotZ,
+                        leaf.rotX,
+                        leaf.rotY
+                    );
                 }
             }
         },
@@ -287,6 +361,7 @@ export default function LeafEffect({
     const animate = useCallback(
         (currentTime: number) => {
             const farCtx = farCtxRef.current;
+            const midCtx = midCtxRef.current;
             const nearCtx = nearCtxRef.current;
             if (!farCtx || !nearCtx) return;
 
@@ -308,6 +383,10 @@ export default function LeafEffect({
 
             farCtx.globalAlpha = 1;
             farCtx.clearRect(0, 0, width + 2, height + 2);
+            if (isInteractiveRef.current && midCtx) {
+                midCtx.globalAlpha = 1;
+                midCtx.clearRect(0, 0, width + 2, height + 2);
+            }
             nearCtx.globalAlpha = 1;
             nearCtx.clearRect(0, 0, width + 2, height + 2);
 
@@ -316,7 +395,19 @@ export default function LeafEffect({
             currentMotionFactorRef.current += (targetFactor - currentMotionFactorRef.current) * motionAlpha;
             const motionFactor = currentMotionFactorRef.current;
 
+            const targetNearAlpha = isSearchFocusedRef.current ? 0.35 : 1;
+            const focusAlpha = 1 - Math.exp(-FOCUS_DAMPING * dt);
+            nearFocusAlphaRef.current += (targetNearAlpha - nearFocusAlphaRef.current) * focusAlpha;
+
             const { x: px, y: py } = stepParallax(dt);
+
+            if (isExitingRef.current) {
+                if (exitStartTimeRef.current === null) {
+                    exitStartTimeRef.current = currentTime;
+                }
+            } else {
+                exitStartTimeRef.current = null;
+            }
 
             // 稳态生成率：按屏幕高度与平均滞留时间匹配回收节奏
             const leaves = leavesRef.current;
@@ -342,20 +433,27 @@ export default function LeafEffect({
             }
 
             const farBuckets = farBucketsRef.current;
+            const midBuckets = midBucketsRef.current;
             const nearBuckets = nearBucketsRef.current;
             farBuckets[0].length = 0;
             farBuckets[1].length = 0;
             farBuckets[2].length = 0;
+            midBuckets[0].length = 0;
+            midBuckets[1].length = 0;
+            midBuckets[2].length = 0;
             nearBuckets[0].length = 0;
             nearBuckets[1].length = 0;
             nearBuckets[2].length = 0;
 
             const speedBoost = isExitingRef.current ? EXIT_SPEED_MULTIPLIER : 1;
             const windTime = elapsedSec - wind.start;
+            const surfaceEngine = isInteractiveRef.current ? surfaceEngineRef.current : null;
+            const searchFocused = isSearchFocusedRef.current;
             let writeIdx = 0;
 
             for (let i = 0; i < leaves.length; i++) {
                 const leaf = leaves[i];
+                const prevY = leaf.y;
                 const windBase = windEnabled ? wind.speed(windTime, leaf.y) * 16 : 0;
 
                 leaf.x -= (windBase * leaf.windFactor + leaf.xDrift) * motionFactor * dt;
@@ -368,10 +466,27 @@ export default function LeafEffect({
                 if (leaf.x < -WRAP_MARGIN) leaf.x = width + WRAP_MARGIN;
                 else if (leaf.x > width + WRAP_MARGIN) leaf.x = -WRAP_MARGIN;
 
+                if (leaf.layer === 'mid' && surfaceEngine && !isExitingRef.current) {
+                    const landX = leaf.x + Math.sin(leaf.swingOffset) * leaf.swing;
+                    if (
+                        surfaceEngine.tryLandFlake(landX, prevY, leaf.y, leaf.size * 0.46, searchFocused, null, {
+                            visualSize: leaf.size,
+                            colorIndex: leaf.colorIndex,
+                            rotation: leaf.rotZ,
+                            rotX: leaf.rotX,
+                            rotY: leaf.rotY,
+                        })
+                    ) {
+                        continue;
+                    }
+                }
+
                 if (leaf.y < height + WRAP_MARGIN) {
                     leaves[writeIdx++] = leaf;
                     if (leaf.layer === 'far') {
                         farBuckets[leaf.opacityBucket].push(leaf);
+                    } else if (leaf.layer === 'mid') {
+                        midBuckets[leaf.opacityBucket].push(leaf);
                     } else {
                         nearBuckets[leaf.opacityBucket].push(leaf);
                     }
@@ -379,15 +494,62 @@ export default function LeafEffect({
             }
             leaves.length = writeIdx;
 
-            if (isExitingRef.current && leaves.length === 0 && !hasNotifiedExitRef.current) {
+            if (surfaceEngine) {
+                const avgWindX = windEnabled ? -wind.speed(windTime, height * 0.4) * 16 * 0.7 : 0;
+                surfaceEngine.update({
+                    dt,
+                    motionFactor,
+                    speedBoost,
+                    windSpeedX: avgWindX,
+                    viewportWidth: width,
+                    viewportHeight: height,
+                    isExiting: isExitingRef.current,
+                    isSearchFocused: searchFocused,
+                });
+            }
+
+            const exitElapsed = exitStartTimeRef.current !== null ? currentTime - exitStartTimeRef.current : 0;
+            const surfacesCleared = !surfaceEngine || !surfaceEngine.hasActiveContent() || exitElapsed >= EXIT_MAX_HOLD_MS;
+            if (isExitingRef.current && leaves.length === 0 && surfacesCleared && !hasNotifiedExitRef.current) {
                 hasNotifiedExitRef.current = true;
                 onExitCompleteRef.current?.();
             }
 
             const sprites = getLeafSprites();
             if (sprites) {
+                const surfaceCallbacks: SurfaceRenderCallbacks | null = surfaceEngine
+                    ? {
+                        drawSettled: (ctx, x, y, f, settleProgress, meltScale) => {
+                            const pair = sprites[f.colorIndex % sprites.length];
+                            const size = f.visualSize * meltScale;
+                            const scaleX = 1 + settleProgress * 0.05;
+                            const scaleY = 1 - settleProgress * (1 - f.squashY);
+                            ctx.globalAlpha = f.alpha * meltScale;
+                            drawTransformedLeaf(ctx, pair, x, y, size, f.rotation, f.rotX, f.rotY, scaleX, scaleY);
+                        },
+                        drawShed: (ctx, p, alpha) => {
+                            const pair = sprites[p.colorIndex % sprites.length];
+                            ctx.globalAlpha = alpha;
+                            drawTransformedLeaf(ctx, pair, p.x, p.y, p.visualSize, p.rotation, p.rotX, p.rotY);
+                        },
+                    }
+                    : null;
+
                 drawBuckets(farCtx, farBuckets, FAR_ALPHAS, sprites, px, py);
-                drawBuckets(nearCtx, nearBuckets, NEAR_ALPHAS, sprites, px, py);
+
+                if (isInteractiveRef.current && midCtx) {
+                    drawBuckets(midCtx, midBuckets, MID_ALPHAS, sprites, 0, 0);
+                    midCtx.globalAlpha = 1;
+                    if (surfaceEngine && surfaceCallbacks) {
+                        surfaceEngine.renderCardLayer(midCtx, surfaceCallbacks);
+                    }
+                }
+
+                if (surfaceEngine && surfaceCallbacks) {
+                    nearCtx.globalAlpha = 1;
+                    surfaceEngine.renderSearchLayer(nearCtx, surfaceCallbacks);
+                }
+                drawBuckets(nearCtx, nearBuckets, NEAR_ALPHAS, sprites, px, py, nearFocusAlphaRef.current);
             }
 
             animationFrameRef.current = requestAnimationFrame(animate);
@@ -397,6 +559,7 @@ export default function LeafEffect({
 
     const resizeCanvas = useCallback(() => {
         const farCanvas = farCanvasRef.current;
+        const midCanvas = midCanvasRef.current;
         const nearCanvas = nearCanvasRef.current;
         if (!farCanvas || !nearCanvas) return;
 
@@ -405,24 +568,43 @@ export default function LeafEffect({
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         sizeRef.current = { width, height, dpr };
 
-        farCanvas.width = Math.round(width * dpr);
-        farCanvas.height = Math.round(height * dpr);
-        farCanvas.style.width = `${width}px`;
-        farCanvas.style.height = `${height}px`;
+        const applyCanvasSize = (canvas: HTMLCanvasElement): CanvasRenderingContext2D | null => {
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+            const ctx = canvas.getContext('2d');
+            ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return ctx;
+        };
 
-        nearCanvas.width = Math.round(width * dpr);
-        nearCanvas.height = Math.round(height * dpr);
-        nearCanvas.style.width = `${width}px`;
-        nearCanvas.style.height = `${height}px`;
-
-        const farCtx = farCanvas.getContext('2d');
-        const nearCtx = nearCanvas.getContext('2d');
-        farCtxRef.current = farCtx;
-        nearCtxRef.current = nearCtx;
-
-        farCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-        nearCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+        farCtxRef.current = applyCanvasSize(farCanvas);
+        midCtxRef.current = midCanvas ? applyCanvasSize(midCanvas) : null;
+        nearCtxRef.current = applyCanvasSize(nearCanvas);
     }, []);
+
+    useEffect(() => {
+        if (!isInteractive) {
+            surfaceEngineRef.current?.detach();
+            midCtxRef.current = null;
+            const midBuckets = midBucketsRef.current;
+            midBuckets[0].length = 0;
+            midBuckets[1].length = 0;
+            midBuckets[2].length = 0;
+            return;
+        }
+
+        if (!surfaceEngineRef.current) {
+            surfaceEngineRef.current = new AtmosphereSurfaceEngine(LEAF_SURFACE_CONFIG);
+        }
+        const engine = surfaceEngineRef.current;
+        engine.attach();
+        resizeCanvas();
+
+        return () => {
+            engine.detach();
+        };
+    }, [isInteractive, resizeCanvas]);
 
     useEffect(() => {
         resizeCanvas();
@@ -431,6 +613,7 @@ export default function LeafEffect({
         window.addEventListener('resize', resizeCanvas);
 
         const farBuckets = farBucketsRef.current;
+        const midBuckets = midBucketsRef.current;
         const nearBuckets = nearBucketsRef.current;
 
         return () => {
@@ -439,6 +622,9 @@ export default function LeafEffect({
             farBuckets[0].length = 0;
             farBuckets[1].length = 0;
             farBuckets[2].length = 0;
+            midBuckets[0].length = 0;
+            midBuckets[1].length = 0;
+            midBuckets[2].length = 0;
             nearBuckets[0].length = 0;
             nearBuckets[1].length = 0;
             nearBuckets[2].length = 0;
@@ -460,6 +646,7 @@ export default function LeafEffect({
             }
             if (animationFrameRef.current === null) {
                 lastTimeRef.current = performance.now();
+                surfaceEngineRef.current?.resetTemporalState();
                 animationFrameRef.current = requestAnimationFrame(animate);
             }
         };
@@ -480,12 +667,22 @@ export default function LeafEffect({
                 className="fixed inset-0 pointer-events-none z-0"
                 style={{ background: 'transparent' }}
             />
+            {isInteractive && (
+                <canvas
+                    ref={midCanvasRef}
+                    className="fixed inset-0 pointer-events-none z-[5] transition-opacity duration-300"
+                    style={{
+                        background: 'transparent',
+                        opacity: isPaused ? 0 : 1,
+                    }}
+                />
+            )}
             <canvas
                 ref={nearCanvasRef}
                 className="fixed inset-0 pointer-events-none z-[25] transition-opacity duration-300"
                 style={{
                     background: 'transparent',
-                    opacity: isPaused ? 0 : isSearchFocused ? 0.35 : 1,
+                    opacity: isPaused ? 0 : 1,
                 }}
             />
         </>

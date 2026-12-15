@@ -1,13 +1,23 @@
 /**
  * 樱花花瓣效果组件
- * 使用双层 DPR Canvas 实现视觉深度与稳态飘落：
+ * 使用三层 DPR Canvas 实现视觉深度、稳态飘落与 UI 物理交互：
  * - 远景层（小花瓣，z-0）：位于背景之上、搜索框与卡片下方
- * - 近景层（大花瓣/散景，z-[25]）：位于搜索框之上、顶部控件与弹窗之下
+ * - 中景交互层（清晰花瓣，z-[5]）：与 UI 同焦平面，落在卡片/搜索框顶边停驻并响应物理交互
+ * - 近景层（大花瓣/散景，z-[25]）：位于搜索框之上、下拉建议与顶部控件之下（同时承接搜索框顶边花瓣）
  */
 import { useEffect, useRef, useCallback } from 'react';
-import { useAtmosphereParallax, AtmosphereParallaxMode } from './useAtmosphereParallax';
+import {
+    useAtmosphereParallax,
+    usePrefersReducedMotion,
+    AtmosphereParallaxMode,
+} from './useAtmosphereParallax';
+import {
+    AtmosphereSurfaceEngine,
+    PETAL_SURFACE_CONFIG,
+    SurfaceRenderCallbacks,
+} from './atmosphereSurfacePhysics';
 
-type PetalLayer = 'far' | 'near';
+type PetalLayer = 'far' | 'mid' | 'near';
 type OpacityBucket = 0 | 1 | 2;
 
 interface Petal {
@@ -40,6 +50,7 @@ interface CherryBlossomProps {
     onExitComplete?: () => void;
     parallaxMode?: AtmosphereParallaxMode;
     isSearchFocused?: boolean;
+    interactive?: boolean;
 }
 
 interface PetalSpriteSet {
@@ -49,11 +60,14 @@ interface PetalSpriteSet {
 
 const SLOW_MOTION_FACTOR = 0.1;
 const MOTION_DAMPING = 4.5;
+const FOCUS_DAMPING = 8.0;
 const EXIT_SPEED_MULTIPLIER = 2.2;
+const EXIT_MAX_HOLD_MS = 2500;
 const ENTER_DURATION = 1200;
 const WRAP_MARGIN = 36;
 
 const FAR_ALPHAS: readonly [number, number, number] = [0.34, 0.48, 0.62];
+const MID_ALPHAS: readonly [number, number, number] = [0.60, 0.78, 0.94];
 const NEAR_ALPHAS: readonly [number, number, number] = [0.58, 0.76, 0.92];
 
 const PETAL_GRADIENTS: ReadonlyArray<readonly [string, string]> = [
@@ -106,7 +120,6 @@ function createPetalSprite(
     const ctx = canvas.getContext('2d');
     if (ctx) {
         if (blurred) {
-            // 先用柔焦滤镜（不支持时静默忽略），同时留出柔和透明度
             try {
                 ctx.filter = 'blur(1.4px)';
             } catch {
@@ -131,6 +144,29 @@ function getPetalSprites(): PetalSpriteSet | null {
     return cachedPetalSprites;
 }
 
+function drawTransformedPetal(
+    ctx: CanvasRenderingContext2D,
+    sprite: HTMLCanvasElement,
+    x: number,
+    y: number,
+    size: number,
+    rotation: number,
+    tilt: number,
+    scaleX = 1,
+    scaleYExtra = 1
+): void {
+    const h = size;
+    const w = h * 0.75;
+    const tiltScaleY = 0.35 + 0.65 * Math.abs(Math.cos(tilt));
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    ctx.scale(scaleX, tiltScaleY * scaleYExtra);
+    ctx.drawImage(sprite, -w * 0.5, -h * 0.5, w, h);
+    ctx.restore();
+}
+
 export default function CherryBlossom({
     particleCount = 80,
     windEnabled = true,
@@ -140,17 +176,25 @@ export default function CherryBlossom({
     onExitComplete,
     parallaxMode = 'drag',
     isSearchFocused = false,
+    interactive = true,
 }: CherryBlossomProps) {
     const maxPetals = particleCount;
     const farCanvasRef = useRef<HTMLCanvasElement>(null);
+    const midCanvasRef = useRef<HTMLCanvasElement>(null);
     const nearCanvasRef = useRef<HTMLCanvasElement>(null);
     const farCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+    const midCtxRef = useRef<CanvasRenderingContext2D | null>(null);
     const nearCtxRef = useRef<CanvasRenderingContext2D | null>(null);
     const sizeRef = useRef({ width: 0, height: 0, dpr: 1 });
 
+    const prefersReducedMotion = usePrefersReducedMotion();
+    const isInteractive = interactive && !prefersReducedMotion;
+
     const petalsRef = useRef<Petal[]>([]);
     const farBucketsRef = useRef<[Petal[], Petal[], Petal[]]>([[], [], []]);
+    const midBucketsRef = useRef<[Petal[], Petal[], Petal[]]>([[], [], []]);
     const nearBucketsRef = useRef<[Petal[], Petal[], Petal[]]>([[], [], []]);
+    const surfaceEngineRef = useRef<AtmosphereSurfaceEngine | null>(null);
 
     const animationFrameRef = useRef<number | null>(null);
     const lastTimeRef = useRef<number>(0);
@@ -160,14 +204,20 @@ export default function CherryBlossom({
     const isSlowMotionRef = useRef(isSlowMotion);
     const currentMotionFactorRef = useRef(1);
     const isExitingRef = useRef(isExiting);
+    const exitStartTimeRef = useRef<number | null>(null);
     const onExitCompleteRef = useRef(onExitComplete);
     const hasNotifiedExitRef = useRef(false);
     const mountTimeRef = useRef(0);
+    const isSearchFocusedRef = useRef(isSearchFocused);
+    const nearFocusAlphaRef = useRef(isSearchFocused ? 0.35 : 1);
+    const isInteractiveRef = useRef(isInteractive);
     const stepParallax = useAtmosphereParallax(parallaxMode);
 
     isSlowMotionRef.current = isSlowMotion;
     isExitingRef.current = isExiting;
     onExitCompleteRef.current = onExitComplete;
+    isSearchFocusedRef.current = isSearchFocused;
+    isInteractiveRef.current = isInteractive;
 
     // 温和秒制阵风系统
     const windRef = useRef({
@@ -198,15 +248,48 @@ export default function CherryBlossom({
     }, []);
 
     const createPetal = useCallback((canvasWidth: number): Petal => {
-        const isFar = Math.random() < 0.68;
-        const layer: PetalLayer = isFar ? 'far' : 'near';
-        const depth = isFar
-            ? Math.random() * 0.55
-            : 0.62 + Math.random() * 0.38;
+        const useMidLayer = isInteractiveRef.current;
+        const r = Math.random();
 
-        const size = isFar
-            ? 5.5 + depth * 5.0
-            : 10.0 + ((depth - 0.62) / 0.38) * 7.5;
+        let layer: PetalLayer;
+        let depth: number;
+        let depthNorm: number;
+        let size: number;
+        let parallaxScale: number;
+        let isBokeh: boolean;
+
+        if (useMidLayer) {
+            if (r < 0.50) {
+                layer = 'far';
+                depth = Math.random() * 0.48;
+                depthNorm = depth / 0.48;
+                size = 5.5 + depthNorm * 2.5;
+                parallaxScale = -(4 + (1 - depthNorm) * 12);
+                isBokeh = false;
+            } else if (r < 0.80) {
+                layer = 'mid';
+                depth = 0.50 + Math.random() * 0.14;
+                depthNorm = (depth - 0.50) / 0.14;
+                size = 7.8 + depthNorm * 2.7;
+                parallaxScale = 0; // 与 UI 处于同一焦平面
+                isBokeh = false;
+            } else {
+                layer = 'near';
+                depth = 0.66 + Math.random() * 0.34;
+                depthNorm = (depth - 0.66) / 0.34;
+                size = 10.5 + depthNorm * 7.0;
+                parallaxScale = 6 + depthNorm * 16;
+                isBokeh = depth > 0.84;
+            }
+        } else {
+            const isFar = r < 0.68;
+            layer = isFar ? 'far' : 'near';
+            depth = isFar ? Math.random() * 0.55 : 0.62 + Math.random() * 0.38;
+            depthNorm = isFar ? depth / 0.55 : (depth - 0.62) / 0.38;
+            size = isFar ? 5.5 + depth * 5.0 : 10.0 + depthNorm * 7.5;
+            parallaxScale = isFar ? -(4 + (1 - depthNorm) * 12) : 6 + depthNorm * 16;
+            isBokeh = !isFar && depth > 0.84;
+        }
 
         const speed = (20 + depth * 42) * (0.88 + Math.random() * 0.24);
         const windFactor = 0.35 + depth * 0.95;
@@ -214,13 +297,8 @@ export default function CherryBlossom({
         const swingSpeed = 0.8 + Math.random() * 0.7;
         const swingOffset = Math.random() * Math.PI * 2;
 
-        const depthNorm = isFar ? depth / 0.55 : (depth - 0.62) / 0.38;
         const opacityScore = Math.min(1, Math.max(0, depthNorm * 0.7 + Math.random() * 0.3));
         const opacityBucket: OpacityBucket = opacityScore < 0.34 ? 0 : opacityScore < 0.68 ? 1 : 2;
-
-        const parallaxScale = isFar
-            ? -(4 + (1 - depth / 0.55) * 12)
-            : 6 + ((depth - 0.62) / 0.38) * 16;
 
         return {
             x: Math.random() * (canvasWidth + WRAP_MARGIN * 2) - WRAP_MARGIN,
@@ -239,7 +317,7 @@ export default function CherryBlossom({
             opacityBucket,
             layer,
             colorIndex: Math.floor(Math.random() * PETAL_GRADIENTS.length),
-            isBokeh: !isFar && depth > 0.84,
+            isBokeh,
             parallaxScale,
         };
     }, []);
@@ -251,30 +329,22 @@ export default function CherryBlossom({
             alphas: readonly [number, number, number],
             sprites: PetalSpriteSet,
             px: number,
-            py: number
+            py: number,
+            alphaScale = 1
         ) => {
             for (let b = 0; b < 3; b++) {
                 const list = buckets[b];
                 if (list.length === 0) continue;
-                ctx.globalAlpha = alphas[b];
+                ctx.globalAlpha = alphas[b] * alphaScale;
                 for (let i = 0; i < list.length; i++) {
                     const petal = list[i];
                     const drawX =
                         petal.x + Math.sin(petal.swingOffset) * petal.swing + px * petal.parallaxScale;
                     const drawY = petal.y + py * petal.parallaxScale * 0.6;
-                    const h = petal.size;
-                    const w = h * 0.75;
-                    const scaleY = 0.35 + 0.65 * Math.abs(Math.cos(petal.tilt));
                     const sprite = petal.isBokeh
                         ? sprites.bokeh[petal.colorIndex]
                         : sprites.sharp[petal.colorIndex];
-
-                    ctx.save();
-                    ctx.translate(drawX, drawY);
-                    ctx.rotate(petal.rotation);
-                    ctx.scale(1, scaleY);
-                    ctx.drawImage(sprite, -w * 0.5, -h * 0.5, w, h);
-                    ctx.restore();
+                    drawTransformedPetal(ctx, sprite, drawX, drawY, petal.size, petal.rotation, petal.tilt);
                 }
             }
         },
@@ -284,6 +354,7 @@ export default function CherryBlossom({
     const animate = useCallback(
         (currentTime: number) => {
             const farCtx = farCtxRef.current;
+            const midCtx = midCtxRef.current;
             const nearCtx = nearCtxRef.current;
             if (!farCtx || !nearCtx) return;
 
@@ -305,6 +376,10 @@ export default function CherryBlossom({
 
             farCtx.globalAlpha = 1;
             farCtx.clearRect(0, 0, width + 2, height + 2);
+            if (isInteractiveRef.current && midCtx) {
+                midCtx.globalAlpha = 1;
+                midCtx.clearRect(0, 0, width + 2, height + 2);
+            }
             nearCtx.globalAlpha = 1;
             nearCtx.clearRect(0, 0, width + 2, height + 2);
 
@@ -313,7 +388,19 @@ export default function CherryBlossom({
             currentMotionFactorRef.current += (targetFactor - currentMotionFactorRef.current) * motionAlpha;
             const motionFactor = currentMotionFactorRef.current;
 
+            const targetNearAlpha = isSearchFocusedRef.current ? 0.35 : 1;
+            const focusAlpha = 1 - Math.exp(-FOCUS_DAMPING * dt);
+            nearFocusAlphaRef.current += (targetNearAlpha - nearFocusAlphaRef.current) * focusAlpha;
+
             const { x: px, y: py } = stepParallax(dt);
+
+            if (isExitingRef.current) {
+                if (exitStartTimeRef.current === null) {
+                    exitStartTimeRef.current = currentTime;
+                }
+            } else {
+                exitStartTimeRef.current = null;
+            }
 
             // 稳态生成率：按屏幕高度与平均滞留时间匹配回收节奏
             const petals = petalsRef.current;
@@ -339,20 +426,27 @@ export default function CherryBlossom({
             }
 
             const farBuckets = farBucketsRef.current;
+            const midBuckets = midBucketsRef.current;
             const nearBuckets = nearBucketsRef.current;
             farBuckets[0].length = 0;
             farBuckets[1].length = 0;
             farBuckets[2].length = 0;
+            midBuckets[0].length = 0;
+            midBuckets[1].length = 0;
+            midBuckets[2].length = 0;
             nearBuckets[0].length = 0;
             nearBuckets[1].length = 0;
             nearBuckets[2].length = 0;
 
             const speedBoost = isExitingRef.current ? EXIT_SPEED_MULTIPLIER : 1;
             const windTime = elapsedSec - wind.start;
+            const surfaceEngine = isInteractiveRef.current ? surfaceEngineRef.current : null;
+            const searchFocused = isSearchFocusedRef.current;
             let writeIdx = 0;
 
             for (let i = 0; i < petals.length; i++) {
                 const petal = petals[i];
+                const prevY = petal.y;
                 const windBase = windEnabled ? wind.speed(windTime, petal.y) * 14 : 0;
 
                 petal.x -= windBase * petal.windFactor * motionFactor * dt;
@@ -364,10 +458,26 @@ export default function CherryBlossom({
                 if (petal.x < -WRAP_MARGIN) petal.x = width + WRAP_MARGIN;
                 else if (petal.x > width + WRAP_MARGIN) petal.x = -WRAP_MARGIN;
 
+                if (petal.layer === 'mid' && surfaceEngine && !isExitingRef.current) {
+                    const landX = petal.x + Math.sin(petal.swingOffset) * petal.swing;
+                    if (
+                        surfaceEngine.tryLandFlake(landX, prevY, petal.y, petal.size * 0.48, searchFocused, null, {
+                            visualSize: petal.size,
+                            colorIndex: petal.colorIndex,
+                            rotation: petal.rotation,
+                            tilt: petal.tilt,
+                        })
+                    ) {
+                        continue;
+                    }
+                }
+
                 if (petal.y < height + WRAP_MARGIN) {
                     petals[writeIdx++] = petal;
                     if (petal.layer === 'far') {
                         farBuckets[petal.opacityBucket].push(petal);
+                    } else if (petal.layer === 'mid') {
+                        midBuckets[petal.opacityBucket].push(petal);
                     } else {
                         nearBuckets[petal.opacityBucket].push(petal);
                     }
@@ -375,15 +485,62 @@ export default function CherryBlossom({
             }
             petals.length = writeIdx;
 
-            if (isExitingRef.current && petals.length === 0 && !hasNotifiedExitRef.current) {
+            if (surfaceEngine) {
+                const avgWindX = windEnabled ? -wind.speed(windTime, height * 0.4) * 14 * 0.7 : 0;
+                surfaceEngine.update({
+                    dt,
+                    motionFactor,
+                    speedBoost,
+                    windSpeedX: avgWindX,
+                    viewportWidth: width,
+                    viewportHeight: height,
+                    isExiting: isExitingRef.current,
+                    isSearchFocused: searchFocused,
+                });
+            }
+
+            const exitElapsed = exitStartTimeRef.current !== null ? currentTime - exitStartTimeRef.current : 0;
+            const surfacesCleared = !surfaceEngine || !surfaceEngine.hasActiveContent() || exitElapsed >= EXIT_MAX_HOLD_MS;
+            if (isExitingRef.current && petals.length === 0 && surfacesCleared && !hasNotifiedExitRef.current) {
                 hasNotifiedExitRef.current = true;
                 onExitCompleteRef.current?.();
             }
 
             const sprites = getPetalSprites();
             if (sprites) {
+                const surfaceCallbacks: SurfaceRenderCallbacks | null = surfaceEngine
+                    ? {
+                        drawSettled: (ctx, x, y, f, settleProgress, meltScale) => {
+                            const sprite = sprites.sharp[f.colorIndex % sprites.sharp.length];
+                            const size = f.visualSize * meltScale;
+                            const scaleX = 1 + settleProgress * 0.06;
+                            const scaleYExtra = 1 - settleProgress * (1 - f.squashY);
+                            ctx.globalAlpha = f.alpha * meltScale;
+                            drawTransformedPetal(ctx, sprite, x, y, size, f.rotation, f.tilt, scaleX, scaleYExtra);
+                        },
+                        drawShed: (ctx, p, alpha) => {
+                            const sprite = sprites.sharp[p.colorIndex % sprites.sharp.length];
+                            ctx.globalAlpha = alpha;
+                            drawTransformedPetal(ctx, sprite, p.x, p.y, p.visualSize, p.rotation, p.tilt);
+                        },
+                    }
+                    : null;
+
                 drawBuckets(farCtx, farBuckets, FAR_ALPHAS, sprites, px, py);
-                drawBuckets(nearCtx, nearBuckets, NEAR_ALPHAS, sprites, px, py);
+
+                if (isInteractiveRef.current && midCtx) {
+                    drawBuckets(midCtx, midBuckets, MID_ALPHAS, sprites, 0, 0);
+                    midCtx.globalAlpha = 1;
+                    if (surfaceEngine && surfaceCallbacks) {
+                        surfaceEngine.renderCardLayer(midCtx, surfaceCallbacks);
+                    }
+                }
+
+                if (surfaceEngine && surfaceCallbacks) {
+                    nearCtx.globalAlpha = 1;
+                    surfaceEngine.renderSearchLayer(nearCtx, surfaceCallbacks);
+                }
+                drawBuckets(nearCtx, nearBuckets, NEAR_ALPHAS, sprites, px, py, nearFocusAlphaRef.current);
             }
 
             animationFrameRef.current = requestAnimationFrame(animate);
@@ -393,6 +550,7 @@ export default function CherryBlossom({
 
     const resizeCanvas = useCallback(() => {
         const farCanvas = farCanvasRef.current;
+        const midCanvas = midCanvasRef.current;
         const nearCanvas = nearCanvasRef.current;
         if (!farCanvas || !nearCanvas) return;
 
@@ -401,24 +559,43 @@ export default function CherryBlossom({
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         sizeRef.current = { width, height, dpr };
 
-        farCanvas.width = Math.round(width * dpr);
-        farCanvas.height = Math.round(height * dpr);
-        farCanvas.style.width = `${width}px`;
-        farCanvas.style.height = `${height}px`;
+        const applyCanvasSize = (canvas: HTMLCanvasElement): CanvasRenderingContext2D | null => {
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+            const ctx = canvas.getContext('2d');
+            ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return ctx;
+        };
 
-        nearCanvas.width = Math.round(width * dpr);
-        nearCanvas.height = Math.round(height * dpr);
-        nearCanvas.style.width = `${width}px`;
-        nearCanvas.style.height = `${height}px`;
-
-        const farCtx = farCanvas.getContext('2d');
-        const nearCtx = nearCanvas.getContext('2d');
-        farCtxRef.current = farCtx;
-        nearCtxRef.current = nearCtx;
-
-        farCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-        nearCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+        farCtxRef.current = applyCanvasSize(farCanvas);
+        midCtxRef.current = midCanvas ? applyCanvasSize(midCanvas) : null;
+        nearCtxRef.current = applyCanvasSize(nearCanvas);
     }, []);
+
+    useEffect(() => {
+        if (!isInteractive) {
+            surfaceEngineRef.current?.detach();
+            midCtxRef.current = null;
+            const midBuckets = midBucketsRef.current;
+            midBuckets[0].length = 0;
+            midBuckets[1].length = 0;
+            midBuckets[2].length = 0;
+            return;
+        }
+
+        if (!surfaceEngineRef.current) {
+            surfaceEngineRef.current = new AtmosphereSurfaceEngine(PETAL_SURFACE_CONFIG);
+        }
+        const engine = surfaceEngineRef.current;
+        engine.attach();
+        resizeCanvas();
+
+        return () => {
+            engine.detach();
+        };
+    }, [isInteractive, resizeCanvas]);
 
     useEffect(() => {
         resizeCanvas();
@@ -427,6 +604,7 @@ export default function CherryBlossom({
         window.addEventListener('resize', resizeCanvas);
 
         const farBuckets = farBucketsRef.current;
+        const midBuckets = midBucketsRef.current;
         const nearBuckets = nearBucketsRef.current;
 
         return () => {
@@ -435,6 +613,9 @@ export default function CherryBlossom({
             farBuckets[0].length = 0;
             farBuckets[1].length = 0;
             farBuckets[2].length = 0;
+            midBuckets[0].length = 0;
+            midBuckets[1].length = 0;
+            midBuckets[2].length = 0;
             nearBuckets[0].length = 0;
             nearBuckets[1].length = 0;
             nearBuckets[2].length = 0;
@@ -456,6 +637,7 @@ export default function CherryBlossom({
             }
             if (animationFrameRef.current === null) {
                 lastTimeRef.current = performance.now();
+                surfaceEngineRef.current?.resetTemporalState();
                 animationFrameRef.current = requestAnimationFrame(animate);
             }
         };
@@ -476,12 +658,22 @@ export default function CherryBlossom({
                 className="fixed inset-0 pointer-events-none z-0"
                 style={{ background: 'transparent' }}
             />
+            {isInteractive && (
+                <canvas
+                    ref={midCanvasRef}
+                    className="fixed inset-0 pointer-events-none z-[5] transition-opacity duration-300"
+                    style={{
+                        background: 'transparent',
+                        opacity: isPaused ? 0 : 1,
+                    }}
+                />
+            )}
             <canvas
                 ref={nearCanvasRef}
                 className="fixed inset-0 pointer-events-none z-[25] transition-opacity duration-300"
                 style={{
                     background: 'transparent',
-                    opacity: isPaused ? 0 : isSearchFocused ? 0.35 : 1,
+                    opacity: isPaused ? 0 : 1,
                 }}
             />
         </>
