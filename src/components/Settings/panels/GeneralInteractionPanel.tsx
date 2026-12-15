@@ -117,6 +117,8 @@ export default function GeneralInteractionPanel({
     setAtmosphereParticleCount,
     atmosphereWindEnabled,
     setAtmosphereWindEnabled,
+    snowParallaxEnabled,
+    setSnowParallaxEnabled,
     aiIconDisplayMode,
     setAiIconDisplayMode,
     aiIconOrder,
@@ -254,6 +256,26 @@ export default function GeneralInteractionPanel({
                 ariaLabel="风力效果"
               />
             </SettingsRow>
+
+            {(atmosphereMode === 'auto' || atmosphereMode === 'snow') && (
+              <SettingsRow
+                settingId="snowParallaxEnabled"
+                highlighted={highlightedSettingId === 'snowParallaxEnabled'}
+                icon={<SnowflakeIcon className="w-4 h-4" />}
+                title="雪花鼠标随动"
+                description={
+                  snowParallaxEnabled
+                    ? '雪花随鼠标移动实时产生立体视差偏移'
+                    : '关闭时仅在按住鼠标左键拖动时随动，避免日常晕眩'
+                }
+              >
+                <FluentToggle
+                  checked={snowParallaxEnabled}
+                  onChange={setSnowParallaxEnabled}
+                  ariaLabel="雪花鼠标随动"
+                />
+              </SettingsRow>
+            )}
           </>
         )}
       </SettingsGroup>

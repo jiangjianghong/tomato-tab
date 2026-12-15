@@ -30,6 +30,7 @@ interface SettingsData {
   atmosphereMode: 'auto' | 'snow' | 'leaf' | 'cherry' | 'firefly' | 'off';
   atmosphereParticleCount: number;
   atmosphereWindEnabled: boolean;
+  snowParallaxEnabled?: boolean;
   darkOverlayEnabled: boolean;
   darkOverlayMode: 'off' | 'always' | 'smart';
   darkModePreference: 'system' | 'on' | 'off' | 'scheduled';
@@ -93,6 +94,7 @@ export function useSettingsManager(): UseSettingsManagerReturn {
           | 'off',
         atmosphereParticleCount: parseInt(localStorage.getItem('atmosphereParticleCount') || '60'),
         atmosphereWindEnabled: localStorage.getItem('atmosphereWindEnabled') !== 'false',
+        snowParallaxEnabled: localStorage.getItem('snowParallaxEnabled') === 'true',
         darkOverlayEnabled: localStorage.getItem('darkOverlayEnabled') === 'true',
         darkOverlayMode: (localStorage.getItem('darkOverlayMode') || 'smart') as
           | 'off'
@@ -137,6 +139,7 @@ export function useSettingsManager(): UseSettingsManagerReturn {
         atmosphereMode: 'auto',
         atmosphereParticleCount: 60,
         atmosphereWindEnabled: true,
+        snowParallaxEnabled: false,
         darkOverlayEnabled: false,
         darkOverlayMode: 'smart',
         darkModePreference: 'system',
@@ -318,6 +321,13 @@ export function useSettingsManager(): UseSettingsManagerReturn {
       typeof settings.atmosphereWindEnabled !== 'boolean'
     ) {
       errors.push('风力效果设置无效');
+    }
+
+    if (
+      settings.snowParallaxEnabled !== undefined &&
+      typeof settings.snowParallaxEnabled !== 'boolean'
+    ) {
+      errors.push('雪花鼠标随动设置无效');
     }
 
     if (
@@ -584,6 +594,14 @@ export function useSettingsManager(): UseSettingsManagerReturn {
           key: 'atmosphereWindEnabled',
           value: settings.atmosphereWindEnabled.toString(),
           label: '风力效果',
+        });
+      }
+
+      if (typeof settings.snowParallaxEnabled === 'boolean') {
+        settingsToApply.push({
+          key: 'snowParallaxEnabled',
+          value: settings.snowParallaxEnabled.toString(),
+          label: '雪花鼠标随动',
         });
       }
 

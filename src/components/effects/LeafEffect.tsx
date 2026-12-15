@@ -137,17 +137,12 @@ export default function LeafEffect({ particleCount = 100, windEnabled = true, is
 
     // 更新单个叶子
     const SLOW_MOTION_FACTOR = 0.1; // 慢放时速度降为原来的 10%
-    const TRANSITION_SPEED = 0.05; // 过渡速度
+    const MOTION_DAMPING = 4.5; // 慢放状态指数阻尼系数（1/s）
     const EXIT_SPEED_MULTIPLIER = 2.2; // 退场时下落速度倍率
     const ENTER_FRAMES = 36; // 入场淡入帧数（约 1.2s @ 30fps）
-    const updateLeaf = useCallback((leaf: Leaf, width: number, height: number) => {
+    const updateLeaf = useCallback((leaf: Leaf, width: number, height: number, motionFactor: number) => {
         const wind = windRef.current;
         const timer = timerRef.current;
-
-        // 平滑过渡：每帧让运动系数逐渐靠近目标值
-        const targetFactor = isSlowMotionRef.current ? SLOW_MOTION_FACTOR : 1;
-        currentMotionFactorRef.current += (targetFactor - currentMotionFactorRef.current) * TRANSITION_SPEED;
-        const motionFactor = currentMotionFactorRef.current;
         const speedBoost = isExitingRef.current ? EXIT_SPEED_MULTIPLIER : 1;
 
         const leafWindSpeed = windEnabled ? wind.speed(timer - wind.start, leaf.y) * motionFactor : 0;
@@ -259,11 +254,22 @@ export default function LeafEffect({ particleCount = 100, windEnabled = true, is
         }
 
         // 动画循环
-        const animate = () => {
+        let lastTime = performance.now();
+        const animate = (now: number) => {
             if (isPausedRef.current || document.visibilityState !== 'visible') {
+                lastTime = now;
                 animationRef.current = requestAnimationFrame(animate);
                 return;
             }
+            const dt = Math.min(Math.max((now - lastTime) / 1000, 0), 0.05);
+            lastTime = now;
+
+            // 每帧只更新一次慢放运动系数（避免按叶子数量重复插值）
+            const targetFactor = isSlowMotionRef.current ? SLOW_MOTION_FACTOR : 1;
+            const alpha = 1 - Math.exp(-MOTION_DAMPING * dt);
+            currentMotionFactorRef.current += (targetFactor - currentMotionFactorRef.current) * alpha;
+            const motionFactor = currentMotionFactorRef.current;
+
             const w = container.offsetWidth;
             const h = container.offsetHeight;
 
@@ -271,7 +277,7 @@ export default function LeafEffect({ particleCount = 100, windEnabled = true, is
                 updateWind(h);
             }
             leavesRef.current.forEach(leaf => {
-                if (!leaf.dead) updateLeaf(leaf, w, h);
+                if (!leaf.dead) updateLeaf(leaf, w, h, motionFactor);
             });
             // 清理已死亡的叶子
             if (isExitingRef.current) {
@@ -286,7 +292,7 @@ export default function LeafEffect({ particleCount = 100, windEnabled = true, is
             animationRef.current = requestAnimationFrame(animate);
         };
 
-        animate();
+        animationRef.current = requestAnimationFrame(animate);
 
         return () => {
             if (animationRef.current) {

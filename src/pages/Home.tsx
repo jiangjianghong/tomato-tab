@@ -48,6 +48,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     atmosphereMode,
     atmosphereParticleCount,
     atmosphereWindEnabled,
+    snowParallaxEnabled,
     darkOverlayMode,
     isSlowMotion,
     setIsSlowMotion,
@@ -781,7 +782,13 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       {mountedEffects.map((effect) => {
         const onExit = () => handleEffectExited(effect.id);
         switch (effect.kind) {
-          case 'snow':
+          case 'snow': {
+            const snowParallaxMode =
+              isOverlayActive || isSearchFocused || isMobile
+                ? 'off'
+                : snowParallaxEnabled
+                  ? 'always'
+                  : 'drag';
             return (
               <SnowEffect
                 key={effect.id}
@@ -791,8 +798,11 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
                 isPaused={isOverlayActive}
                 isExiting={effect.isExiting}
                 onExitComplete={onExit}
+                parallaxMode={snowParallaxMode}
+                isSearchFocused={isSearchFocused}
               />
             );
+          }
           case 'leaf':
             return (
               <LeafEffect

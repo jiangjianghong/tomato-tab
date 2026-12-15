@@ -231,6 +231,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['氛围效果', '雪花', '落叶', '樱花', '萤火', '粒子数量', '风力'],
   },
   {
+    settingId: 'snowParallaxEnabled',
+    tabId: 'general',
+    tabLabel: '基础与交互',
+    title: '雪花鼠标随动',
+    description: '控制雪花是否随鼠标实时偏移，关闭时仅按住左键拖动触发',
+    keywords: ['雪花', '鼠标随动', '视差', '跟随', '左键'],
+  },
+  {
     settingId: 'aiIconDisplayMode',
     tabId: 'general',
     tabLabel: '基础与交互',

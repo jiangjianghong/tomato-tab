@@ -45,6 +45,7 @@ interface TransparencyContextType {
   atmosphereMode: 'auto' | 'snow' | 'leaf' | 'cherry' | 'firefly' | 'off'; // 氛围效果模式
   atmosphereParticleCount: number; // 氛围效果粒子数量
   atmosphereWindEnabled: boolean; // 风力效果开关
+  snowParallaxEnabled: boolean; // 雪花鼠标实时随动开关（关闭时仅左键按住随动）
   darkOverlayEnabled: boolean; // 黑色遮罩开关
   darkOverlayMode: 'off' | 'always' | 'smart'; // 黑色遮罩模式：关闭/始终/智能
   isSlowMotion: boolean; // 粒子慢放状态（鼠标按住空白区域时激活）
@@ -82,6 +83,7 @@ interface TransparencyContextType {
   setAtmosphereMode: (mode: 'auto' | 'snow' | 'leaf' | 'cherry' | 'firefly' | 'off') => void;
   setAtmosphereParticleCount: (count: number) => void;
   setAtmosphereWindEnabled: (enabled: boolean) => void;
+  setSnowParallaxEnabled: (enabled: boolean) => void;
   setDarkOverlayEnabled: (enabled: boolean) => void;
   setDarkOverlayMode: (mode: 'off' | 'always' | 'smart') => void;
   setDarkModePreference: (preference: 'system' | 'on' | 'off' | 'scheduled') => void;
@@ -275,6 +277,12 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
   const [atmosphereWindEnabled, setAtmosphereWindEnabled] = useState(() => {
     const saved = localStorage.getItem('atmosphereWindEnabled');
     return saved ? saved === 'true' : true; // 默认开启
+  });
+
+  // 雪花鼠标实时随动开关（关闭时仅在按住左键拖动时随动）
+  const [snowParallaxEnabled, setSnowParallaxEnabled] = useState(() => {
+    const saved = localStorage.getItem('snowParallaxEnabled');
+    return saved === 'true'; // 默认关闭
   });
 
   // 黑色遮罩开关（壁纸暗角效果）
@@ -503,6 +511,10 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
   }, [atmosphereWindEnabled]);
 
   useEffect(() => {
+    localStorage.setItem('snowParallaxEnabled', snowParallaxEnabled.toString());
+  }, [snowParallaxEnabled]);
+
+  useEffect(() => {
     localStorage.setItem('darkOverlayEnabled', darkOverlayEnabled.toString());
   }, [darkOverlayEnabled]);
 
@@ -561,6 +573,7 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     atmosphereMode,
     atmosphereParticleCount,
     atmosphereWindEnabled,
+    snowParallaxEnabled,
     darkOverlayEnabled,
     darkOverlayMode,
     darkMode,
@@ -598,6 +611,7 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     setAtmosphereMode,
     setAtmosphereParticleCount,
     setAtmosphereWindEnabled,
+    setSnowParallaxEnabled,
     setDarkOverlayEnabled,
     setDarkOverlayMode,
     setDarkModePreference,
@@ -607,7 +621,7 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
   }), [
     cardOpacity, searchBarOpacity, parallaxEnabled, wallpaperResolution, isSettingsOpen, isSearchFocused, cardColor, searchBarColor,
     autoSyncEnabled, autoSyncInterval, searchInNewTab, autoSortEnabled, timeComponentEnabled, showFullDate, showSeconds, showWeekday,
-    showYear, showMonth, showDay, dateDisplayMode, searchBarBorderRadius, animationStyle, workCountdownEnabled, lunchTime, offWorkTime, aiIconDisplayMode, aiIconOrder, atmosphereMode, atmosphereParticleCount, atmosphereWindEnabled, darkOverlayEnabled, darkOverlayMode, darkMode, darkModePreference, darkModeScheduleStart, darkModeScheduleEnd, isSlowMotion
+    showYear, showMonth, showDay, dateDisplayMode, searchBarBorderRadius, animationStyle, workCountdownEnabled, lunchTime, offWorkTime, aiIconDisplayMode, aiIconOrder, atmosphereMode, atmosphereParticleCount, atmosphereWindEnabled, snowParallaxEnabled, darkOverlayEnabled, darkOverlayMode, darkMode, darkModePreference, darkModeScheduleStart, darkModeScheduleEnd, isSlowMotion
   ]);
 
   return (
