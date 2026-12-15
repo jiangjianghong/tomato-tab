@@ -55,10 +55,11 @@ interface LeafEffectProps {
     interactive?: boolean;
 }
 
-interface LeafSpritePair {
-    front: HTMLCanvasElement;
-    back: HTMLCanvasElement;
-}
+const LEAF_FRAME_COUNT = 48;
+const LEAF_FRAME_W = 64;
+const LEAF_FRAME_H = 84;
+
+type LeafSpriteFrames = HTMLCanvasElement[];
 
 const SLOW_MOTION_FACTOR = 0.1;
 const MOTION_DAMPING = 4.5;
@@ -82,69 +83,234 @@ const LEAF_PALETTES: ReadonlyArray<readonly [string, string]> = [
     ['#F39C12', '#D68910'], // 橙黄色
 ];
 
-let cachedLeafSprites: LeafSpritePair[] | null = null;
+let cachedLeafSprites: LeafSpriteFrames[] | null = null;
 
-function createLeafCanvas(fill: string, stroke: string, isBack: boolean): HTMLCanvasElement {
-    const w = 48;
-    const h = 80;
+function hexToRgb(hex: string): [number, number, number] {
+    const clean = hex.replace('#', '');
+    const num = parseInt(clean, 16);
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function clampByte(n: number): number {
+    return n < 0 ? 0 : n > 255 ? 255 : Math.round(n);
+}
+
+interface Vec3 {
+    x: number;
+    y: number;
+    z: number;
+}
+
+interface ProjectedPoint extends Vec3 {
+    px: number;
+    py: number;
+}
+
+interface LeafQuad {
+    pts: [ProjectedPoint, ProjectedPoint, ProjectedPoint, ProjectedPoint];
+    avgZ: number;
+    color: string;
+}
+
+function leafHalfWidth(u: number): number {
+    const c = u < 0 ? 0 : u > 1 ? 1 : u;
+    return Math.sin(Math.pow(c, 0.72) * Math.PI) * (0.85 + 0.15 * Math.sin(c * Math.PI)) * 18;
+}
+
+function leafSurfacePoint(u: number, v: number): Vec3 {
+    const c = u < 0 ? 0 : u > 1 ? 1 : u;
+    const hw = leafHalfWidth(c);
+    const hwNorm = hw / 18;
+    const xSpine = Math.sin(c * Math.PI) * 1.4;
+    const x = xSpine + v * hw;
+    const y = (0.5 - c) * 56;
+    const zArch = Math.sin(c * Math.PI) * 5.8 - Math.pow(c, 3) * 3.2;
+    const zCup = Math.abs(v) * hwNorm * 4.2 + v * v * hwNorm * 2.0;
+    return { x, y, z: zArch + zCup - 4.0 };
+}
+
+function projectLeafPoint(pt: Vec3, cosT: number, sinT: number): ProjectedPoint {
+    const pitch = 0.24;
+    const cosP = Math.cos(pitch);
+    const sinP = Math.sin(pitch);
+
+    const x1 = pt.x * cosT + pt.z * sinT;
+    const y1 = pt.y;
+    const z1 = -pt.x * sinT + pt.z * cosT;
+
+    const x2 = x1;
+    const y2 = y1 * cosP - z1 * sinP;
+    const z2 = y1 * sinP + z1 * cosP;
+
+    const fov = 140;
+    const scale = fov / (fov - z2);
+    return {
+        x: x2,
+        y: y2,
+        z: z2,
+        px: LEAF_FRAME_W * 0.5 + x2 * scale,
+        py: LEAF_FRAME_H * 0.5 + y2 * scale,
+    };
+}
+
+function createCurvedLeafFrame(fillHex: string, strokeHex: string, theta: number): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = LEAF_FRAME_W;
+    canvas.height = LEAF_FRAME_H;
     const ctx = canvas.getContext('2d');
-    if (ctx) {
-        const cx = w * 0.5;
-        const tipY = h * 0.05;
-        const baseY = h * 0.94;
-        const bellyY = h * 0.62;
+    if (!ctx) return canvas;
 
-        ctx.beginPath();
-        ctx.moveTo(cx, tipY);
-        ctx.quadraticCurveTo(w * 0.94, h * 0.36, w * 0.74, bellyY);
-        ctx.quadraticCurveTo(w * 0.60, h * 0.86, cx, baseY);
-        ctx.quadraticCurveTo(w * 0.40, h * 0.86, w * 0.26, bellyY);
-        ctx.quadraticCurveTo(w * 0.06, h * 0.36, cx, tipY);
-        ctx.closePath();
+    const [baseR, baseG, baseB] = hexToRgb(fillHex);
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
 
-        ctx.fillStyle = fill;
-        ctx.fill();
+    // 归一化左上方主光源
+    const lx = -0.45;
+    const ly = -0.55;
+    const lz = 0.70;
+    const lLen = Math.hypot(lx, ly, lz);
+    const nLx = lx / lLen;
+    const nLy = ly / lLen;
+    const nLz = lz / lLen;
 
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
+    const uSteps = 10;
+    const vBounds: readonly [number, number] = [-1, 0];
+    const vPairs: ReadonlyArray<readonly [number, number]> = [
+        vBounds,
+        [0, 1],
+    ];
 
-        // 中央叶脉
-        ctx.beginPath();
-        ctx.moveTo(cx, h * 0.16);
-        ctx.lineTo(cx, h * 0.90);
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
+    const quads: LeafQuad[] = [];
+    for (let ui = 0; ui < uSteps; ui++) {
+        const u0 = ui / uSteps;
+        const u1 = (ui + 1) / uSteps;
+        for (let vi = 0; vi < vPairs.length; vi++) {
+            const [v0, v1] = vPairs[vi];
+            const p00 = projectLeafPoint(leafSurfacePoint(u0, v0), cosT, sinT);
+            const p10 = projectLeafPoint(leafSurfacePoint(u1, v0), cosT, sinT);
+            const p11 = projectLeafPoint(leafSurfacePoint(u1, v1), cosT, sinT);
+            const p01 = projectLeafPoint(leafSurfacePoint(u0, v1), cosT, sinT);
 
-        // 背面翻面叠加轻微背光暗调
-        if (isBack) {
-            ctx.globalCompositeOperation = 'source-atop';
-            ctx.fillStyle = 'rgba(28, 12, 4, 0.16)';
-            ctx.fillRect(0, 0, w, h);
-            ctx.globalCompositeOperation = 'source-over';
+            const ux = p10.x - p00.x;
+            const uy = p10.y - p00.y;
+            const uz = p10.z - p00.z;
+            const vx = p01.x - p00.x;
+            const vy = p01.y - p00.y;
+            const vz = p01.z - p00.z;
+
+            let nx = uy * vz - uz * vy;
+            let ny = uz * vx - ux * vz;
+            let nz = ux * vy - uy * vx;
+            const nLen = Math.hypot(nx, ny, nz) || 1;
+            nx /= nLen;
+            ny /= nLen;
+            nz /= nLen;
+
+            const isBackFace = nz < 0;
+            if (isBackFace) {
+                nx = -nx;
+                ny = -ny;
+                nz = -nz;
+            }
+
+            const ndotl = Math.max(0, nx * nLx + ny * nLy + nz * nLz);
+            const shade = isBackFace ? 0.62 + 0.24 * ndotl : 0.78 + 0.36 * ndotl;
+            const r = clampByte(baseR * shade);
+            const g = clampByte(baseG * shade);
+            const b = clampByte(baseB * shade);
+
+            quads.push({
+                pts: [p00, p10, p11, p01],
+                avgZ: (p00.z + p10.z + p11.z + p01.z) * 0.25,
+                color: `rgb(${r},${g},${b})`,
+            });
         }
     }
+
+    // 画家算法：由远及近绘制曲面片，并辅以 0.6px 同色微描边消除接缝
+    quads.sort((a, b) => a.avgZ - b.avgZ);
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < quads.length; i++) {
+        const q = quads[i];
+        const [a, b, c, d] = q.pts;
+        ctx.beginPath();
+        ctx.moveTo(a.px, a.py);
+        ctx.lineTo(b.px, b.py);
+        ctx.lineTo(c.px, c.py);
+        ctx.lineTo(d.px, d.py);
+        ctx.closePath();
+        ctx.fillStyle = q.color;
+        ctx.fill();
+        ctx.strokeStyle = q.color;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+    }
+
+    // 投影绘制 3D 叶柄与叶脉
+    ctx.save();
+    ctx.strokeStyle = strokeHex;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.78;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const stemStart = projectLeafPoint({ x: -0.4, y: 0.64 * 56, z: -4.2 }, cosT, sinT);
+    const stemMid = projectLeafPoint({ x: -0.1, y: 0.57 * 56, z: -4.1 }, cosT, sinT);
+    const stemEnd = projectLeafPoint(leafSurfacePoint(0.02, 0), cosT, sinT);
+    ctx.moveTo(stemStart.px, stemStart.py);
+    ctx.quadraticCurveTo(stemMid.px, stemMid.py, stemEnd.px, stemEnd.py);
+    ctx.stroke();
+
+    // 中央主脉
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    for (let s = 0; s <= 8; s++) {
+        const u = 0.04 + (s / 8) * 0.90;
+        const p = projectLeafPoint(leafSurfacePoint(u, 0), cosT, sinT);
+        if (s === 0) ctx.moveTo(p.px, p.py);
+        else ctx.lineTo(p.px, p.py);
+    }
+    ctx.stroke();
+
+    // 4 对斜向侧脉
+    ctx.globalAlpha = 0.40;
+    ctx.lineWidth = 0.75;
+    const veinUs = [0.20, 0.38, 0.56, 0.74];
+    for (let i = 0; i < veinUs.length; i++) {
+        const uBase = veinUs[i];
+        const root = projectLeafPoint(leafSurfacePoint(uBase, 0), cosT, sinT);
+        const leftTip = projectLeafPoint(leafSurfacePoint(uBase + 0.12, -0.72), cosT, sinT);
+        const rightTip = projectLeafPoint(leafSurfacePoint(uBase + 0.12, 0.72), cosT, sinT);
+        ctx.beginPath();
+        ctx.moveTo(root.px, root.py);
+        ctx.lineTo(leftTip.px, leftTip.py);
+        ctx.moveTo(root.px, root.py);
+        ctx.lineTo(rightTip.px, rightTip.py);
+        ctx.stroke();
+    }
+    ctx.restore();
+
     return canvas;
 }
 
-function getLeafSprites(): LeafSpritePair[] | null {
+function getLeafSprites(): LeafSpriteFrames[] | null {
     if (typeof document === 'undefined') return null;
     if (cachedLeafSprites) return cachedLeafSprites;
 
-    cachedLeafSprites = LEAF_PALETTES.map(([fill, stroke]) => ({
-        front: createLeafCanvas(fill, stroke, false),
-        back: createLeafCanvas(fill, stroke, true),
-    }));
+    cachedLeafSprites = LEAF_PALETTES.map(([fill, stroke]) => {
+        const frames: HTMLCanvasElement[] = [];
+        for (let i = 0; i < LEAF_FRAME_COUNT; i++) {
+            const theta = (i / LEAF_FRAME_COUNT) * Math.PI * 2;
+            frames.push(createCurvedLeafFrame(fill, stroke, theta));
+        }
+        return frames;
+    });
     return cachedLeafSprites;
 }
 
 function drawTransformedLeaf(
     ctx: CanvasRenderingContext2D,
-    pair: LeafSpritePair,
+    frames: LeafSpriteFrames,
     x: number,
     y: number,
     size: number,
@@ -154,18 +320,16 @@ function drawTransformedLeaf(
     scaleExtraX = 1,
     scaleExtraY = 1
 ): void {
-    const h = size;
-    const w = h * 0.62;
-    const cosX = Math.cos(rotX);
-    const cosY = Math.cos(rotY);
-    const sx = (cosY >= 0 ? 1 : -1) * Math.max(0.18, Math.abs(cosY));
-    const sy = (cosX >= 0 ? 1 : -1) * Math.max(0.18, Math.abs(cosX));
-    const sprite = cosX * cosY < 0 ? pair.back : pair.front;
+    const h = size * 1.12;
+    const w = h * (LEAF_FRAME_W / LEAF_FRAME_H);
+    const frameIndex = ((Math.round((rotY / (Math.PI * 2)) * LEAF_FRAME_COUNT) % LEAF_FRAME_COUNT) + LEAF_FRAME_COUNT) % LEAF_FRAME_COUNT;
+    const sprite = frames[frameIndex];
+    const pitchScaleY = 0.74 + 0.26 * Math.abs(Math.cos(rotX));
 
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rotZ);
-    ctx.scale(sx * scaleExtraX, sy * scaleExtraY);
+    ctx.scale(scaleExtraX, pitchScaleY * scaleExtraY);
     ctx.drawImage(sprite, -w * 0.5, -h * 0.5, w, h);
     ctx.restore();
 }
@@ -313,9 +477,9 @@ export default function LeafEffect({
             rotX: Math.random() * Math.PI * 2,
             rotY: Math.random() * Math.PI * 2,
             rotZ: Math.random() * Math.PI * 2,
-            rotXSpeed: (Math.random() > 0.5 ? 1 : -1) * (1.4 + Math.random() * 2.2),
-            rotYSpeed: (Math.random() > 0.5 ? 1 : -1) * (1.2 + Math.random() * 2.0),
-            rotZSpeed: (Math.random() - 0.5) * 1.4,
+            rotXSpeed: (Math.random() > 0.5 ? 1 : -1) * (0.9 + Math.random() * 1.3),
+            rotYSpeed: (Math.random() > 0.5 ? 1 : -1) * (1.0 + Math.random() * 1.5),
+            rotZSpeed: (Math.random() - 0.5) * 1.1,
             opacityBucket,
             layer,
             colorIndex: Math.floor(Math.random() * LEAF_PALETTES.length),
@@ -328,7 +492,7 @@ export default function LeafEffect({
             ctx: CanvasRenderingContext2D,
             buckets: [Leaf[], Leaf[], Leaf[]],
             alphas: readonly [number, number, number],
-            sprites: LeafSpritePair[],
+            sprites: LeafSpriteFrames[],
             px: number,
             py: number,
             alphaScale = 1
