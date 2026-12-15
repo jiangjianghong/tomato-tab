@@ -534,3 +534,189 @@ input[type='range']::-moz-range-thumb:hover {
     padding-top: max(16px, env(safe-area-inset-top));
   }
 }
+
+/* ==========================================================================
+   AI 直达联想卡片动效（GPU 合成层，支持减动画降级）
+   ========================================================================== */
+@keyframes ai-aurora-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes ai-shimmer-sweep {
+  0% {
+    transform: translateX(-130%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(230%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ai-sparkle-pulse {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.14) rotate(8deg);
+    opacity: 1;
+  }
+}
+
+.ai-sparkle-pulse {
+  animation: ai-sparkle-pulse 2.4s ease-in-out infinite;
+}
+
+.ai-suggest-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    120deg,
+    rgba(99, 102, 241, 0.08) 0%,
+    rgba(56, 189, 248, 0.07) 48%,
+    rgba(168, 85, 247, 0.08) 100%
+  );
+  transition: background 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease;
+}
+
+.ai-suggest-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    115deg,
+    rgba(99, 102, 241, 0.34),
+    rgba(56, 189, 248, 0.38),
+    rgba(168, 85, 247, 0.34),
+    rgba(236, 72, 153, 0.26)
+  );
+  background-size: 220% 220%;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.ai-suggest-card:hover,
+.ai-suggest-card[data-selected='true'] {
+  background: linear-gradient(
+    120deg,
+    rgba(99, 102, 241, 0.15) 0%,
+    rgba(56, 189, 248, 0.13) 48%,
+    rgba(168, 85, 247, 0.15) 100%
+  );
+  box-shadow:
+    0 10px 24px -14px rgba(79, 70, 229, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.ai-suggest-card:hover::before,
+.ai-suggest-card[data-selected='true']::before {
+  opacity: 1;
+  animation: ai-aurora-flow 5s ease infinite;
+}
+
+html.dark .ai-suggest-card {
+  background: linear-gradient(
+    120deg,
+    rgba(99, 102, 241, 0.13) 0%,
+    rgba(56, 189, 248, 0.10) 48%,
+    rgba(168, 85, 247, 0.13) 100%
+  );
+}
+
+html.dark .ai-suggest-card:hover,
+html.dark .ai-suggest-card[data-selected='true'] {
+  background: linear-gradient(
+    120deg,
+    rgba(99, 102, 241, 0.22) 0%,
+    rgba(56, 189, 248, 0.18) 48%,
+    rgba(168, 85, 247, 0.22) 100%
+  );
+  box-shadow:
+    0 12px 26px -14px rgba(56, 189, 248, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.ai-suggest-shimmer {
+  position: absolute;
+  top: -20%;
+  left: 0;
+  width: 38%;
+  height: 140%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-130%) skewX(-22deg);
+}
+
+html.dark .ai-suggest-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.18) 50%,
+    transparent 100%
+  );
+}
+
+.ai-suggest-card:hover .ai-suggest-shimmer,
+.ai-suggest-card[data-selected='true'] .ai-suggest-shimmer {
+  animation: ai-shimmer-sweep 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ai-badge-pill {
+  background: linear-gradient(
+    115deg,
+    rgba(99, 102, 241, 0.16),
+    rgba(56, 189, 248, 0.18),
+    rgba(168, 85, 247, 0.16)
+  );
+  background-size: 200% 200%;
+  animation: ai-aurora-flow 5s ease infinite;
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  color: #4f46e5;
+}
+
+html.dark .ai-badge-pill {
+  background: linear-gradient(
+    115deg,
+    rgba(129, 140, 248, 0.24),
+    rgba(56, 189, 248, 0.22),
+    rgba(192, 132, 252, 0.24)
+  );
+  background-size: 200% 200%;
+  border-color: rgba(129, 140, 248, 0.36);
+  color: #c7d2fe;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-sparkle-pulse,
+  .ai-suggest-card::before,
+  .ai-suggest-shimmer,
+  .ai-badge-pill {
+    animation: none !important;
+  }
+}

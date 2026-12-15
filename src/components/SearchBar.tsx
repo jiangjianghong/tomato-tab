@@ -12,6 +12,35 @@ import { createTomatoRain } from './effects/TomatoRain';
 import { useSearchEngine } from '@/contexts/SearchEngineContext';
 import { SearchEngineIcon } from '@/components/SearchEngineIcon';
 import { buildSearchUrl } from '@/types/searchEngine';
+import { WorkspaceFavicon, extractHostname } from '@/components/Workspace/WorkspaceFavicon';
+import { highlightMatch, getCategoryDisplayName } from '@/components/Workspace/WorkspaceIcons';
+
+function getWorkspaceCategoryPillClass(category: string, darkMode: boolean): string {
+  if (category === '工作链接') {
+    return darkMode
+      ? 'bg-blue-400/15 text-blue-300 border-blue-400/20 whitespace-nowrap flex-shrink-0'
+      : 'bg-blue-500/10 text-blue-700 border-blue-500/15 whitespace-nowrap flex-shrink-0';
+  }
+  if (category === '工具链接') {
+    return darkMode
+      ? 'bg-amber-400/15 text-amber-300 border-amber-400/20 whitespace-nowrap flex-shrink-0'
+      : 'bg-amber-500/10 text-amber-700 border-amber-500/15 whitespace-nowrap flex-shrink-0';
+  }
+  return darkMode
+    ? 'bg-white/[0.08] text-slate-300 border-white/[0.1] whitespace-nowrap flex-shrink-0'
+    : 'bg-slate-500/10 text-slate-600 border-slate-900/[0.06] whitespace-nowrap flex-shrink-0';
+}
+
+function getDistinctDescription(title: string, description?: string): string {
+  const desc = (description || '').trim();
+  if (!desc) return '';
+  const lowerTitle = (title || '').trim().toLowerCase();
+  const lowerDesc = desc.toLowerCase();
+  if (lowerTitle.includes(lowerDesc) || lowerDesc === lowerTitle) {
+    return '';
+  }
+  return desc;
+}
 
 interface WebsiteData {
   id: string;
@@ -32,6 +61,112 @@ interface WorkspaceSuggestionData {
   icon?: string;
   category: string;
 }
+
+interface AiToolMeta {
+  id: string;
+  name: string;
+  displayName: string;
+  subtitle: string;
+  link: string;
+  icon: string;
+  accent: string;
+  aliases: string[];
+}
+
+type AiSuggestionData = AiToolMeta;
+
+const AI_TOOL_CATALOG: Record<string, AiToolMeta> = {
+  chatGPT: {
+    id: 'chatGPT',
+    name: 'chatGPT',
+    displayName: 'ChatGPT',
+    subtitle: 'OpenAI 对话助手',
+    link: 'https://chatgpt.com/',
+    icon: '/icon/chatgpt.svg',
+    accent: '#10a37f',
+    aliases: ['chatgpt', 'gpt', 'openai', 'chat', 'ai'],
+  },
+  Gemini: {
+    id: 'Gemini',
+    name: 'Gemini',
+    displayName: 'Gemini',
+    subtitle: 'Google 多模态 AI',
+    link: 'https://gemini.google.com/',
+    icon: '/icon/gemini.svg',
+    accent: '#4285f4',
+    aliases: ['gemini', 'google ai', 'bard', '双子座', 'ai'],
+  },
+  Deepseek: {
+    id: 'Deepseek',
+    name: 'Deepseek',
+    displayName: 'DeepSeek',
+    subtitle: '深度求索推理模型',
+    link: 'https://chat.deepseek.com/',
+    icon: '/icon/deepseek.svg',
+    accent: '#4d6bfe',
+    aliases: ['deepseek', 'ds', '深度求索', 'ai'],
+  },
+  Kimi: {
+    id: 'Kimi',
+    name: 'Kimi',
+    displayName: 'Kimi',
+    subtitle: '月之暗面长文本 AI',
+    link: 'https://www.kimi.com/',
+    icon: '/icon/kimi.svg',
+    accent: '#0ea5e9',
+    aliases: ['kimi', 'moonshot', '月之暗面', 'ai'],
+  },
+  Grok: {
+    id: 'Grok',
+    name: 'Grok',
+    displayName: 'Grok',
+    subtitle: 'xAI 实时智能助手',
+    link: 'https://grok.x.ai/',
+    icon: '/icon/grok.svg',
+    accent: '#6366f1',
+    aliases: ['grok', 'xai', '马斯克', 'ai'],
+  },
+  Claude: {
+    id: 'Claude',
+    name: 'Claude',
+    displayName: 'Claude',
+    subtitle: 'Anthropic 智能助手',
+    link: 'https://claude.ai/',
+    icon: '/icon/claude.svg',
+    accent: '#d97757',
+    aliases: ['claude', 'anthropic', 'cla', 'ai'],
+  },
+  Mimo: {
+    id: 'Mimo',
+    name: 'Mimo',
+    displayName: 'Xiaomi MiMo',
+    subtitle: '小米 AI Studio',
+    link: 'https://aistudio.xiaomimimo.com/',
+    icon: '/icon/mimo.svg',
+    accent: '#f97316',
+    aliases: ['mimo', 'xiaomi', '小米', 'ai'],
+  },
+  Zhipu: {
+    id: 'Zhipu',
+    name: 'Zhipu',
+    displayName: '智谱清言',
+    subtitle: 'GLM 大模型助手',
+    link: 'https://chatglm.cn/',
+    icon: '/icon/zhipu.svg',
+    accent: '#3b82f6',
+    aliases: ['zhipu', 'glm', 'chatglm', '智谱', '清言', '智谱清言', 'ai'],
+  },
+  Qwen: {
+    id: 'Qwen',
+    name: 'Qwen',
+    displayName: '通义千问',
+    subtitle: '阿里 Qwen 大模型',
+    link: 'https://tongyi.com/',
+    icon: '/icon/qwen.svg',
+    accent: '#7c3aed',
+    aliases: ['qwen', 'tongyi', '千问', '通义', '通义千问', '阿里', 'ai'],
+  },
+};
 
 interface SearchBarProps {
   websites?: WebsiteData[];
@@ -75,11 +210,48 @@ function SearchBarComponent(props: SearchBarProps = {}) {
   const [searchQuery, setSearchQuery] = useState('');
   const [isHovered, setIsHovered] = useState(false);
   const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [aiSuggestions, setAiSuggestions] = useState<AiSuggestionData[]>([]);
   const [websiteSuggestions, setWebsiteSuggestions] = useState<WebsiteData[]>([]);
   const [workspaceSuggestions, setWorkspaceSuggestions] = useState<WorkspaceSuggestionData[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(-1);
   const searchBtnRef = useRef<HTMLButtonElement>(null);
+  const suggestionsScrollRef = useRef<HTMLDivElement>(null);
+  const selectionSourceRef = useRef<'keyboard' | 'pointer'>('keyboard');
+
+  // 键盘上下导航时自动滚动建议列表，保持选中项始终处于可视边界内
+  useEffect(() => {
+    if (!showSuggestions || selectionSourceRef.current !== 'keyboard') return;
+    const container = suggestionsScrollRef.current;
+    if (!container) return;
+
+    if (selectedSuggestionIndex <= 0) {
+      container.scrollTop = 0;
+      return;
+    }
+
+    const activeItem = container.querySelector(
+      `[data-suggestion-index="${selectedSuggestionIndex}"]`
+    ) as HTMLElement | null;
+    if (!activeItem) return;
+
+    const itemRect = activeItem.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    const padding = 6;
+
+    if (itemRect.bottom > containerRect.bottom - padding) {
+      container.scrollTop += itemRect.bottom - containerRect.bottom + padding;
+    } else if (itemRect.top < containerRect.top + padding) {
+      container.scrollTop -= containerRect.top - itemRect.top + padding;
+    }
+  }, [selectedSuggestionIndex, showSuggestions]);
+
+  // 输入内容改变时重置建议列表滚动位置到顶部
+  useEffect(() => {
+    if (suggestionsScrollRef.current) {
+      suggestionsScrollRef.current.scrollTop = 0;
+    }
+  }, [searchQuery]);
 
   // 拼音模块动态加载状态（页面空闲时预取，不阻塞首屏）
   const [pinyinReady, setPinyinReady] = useState(() => getPinyinModule() !== null);
@@ -384,51 +556,43 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     }
   };
 
-  // 表情名称和图标 - 双层布局：内圈4个 + 外圈5个
-  const AI_ICON_DATA: Record<string, { name: string; link: string; icon: string }> = {
-    chatGPT: { name: 'chatGPT', link: 'https://chatgpt.com/', icon: 'icon/chatgpt.svg' },
-    Gemini: { name: 'Gemini', link: 'https://gemini.google.com/', icon: 'icon/gemini.svg' },
-    Deepseek: { name: 'Deepseek', link: 'https://chat.deepseek.com/', icon: 'icon/deepseek.svg' },
-    Kimi: { name: 'Kimi', link: 'https://www.kimi.com/', icon: 'icon/kimi.svg' },
-    Grok: { name: 'Grok', link: 'https://grok.x.ai/', icon: 'icon/grok.svg' },
-    Claude: { name: 'Claude', link: 'https://claude.ai/', icon: 'icon/claude.svg' },
-    Mimo: { name: 'Mimo', link: 'https://aistudio.xiaomimimo.com/', icon: 'icon/mimo.svg' },
-    Zhipu: { name: 'Zhipu', link: 'https://chatglm.cn/', icon: 'icon/zhipu.svg' },
-    Qwen: { name: 'Qwen', link: 'https://tongyi.com/', icon: 'icon/qwen.svg' },
-  };
-
-  // 根据 aiIconOrder 生成排序后的数组
-  const orderedIcons = useMemo(() =>
-    aiIconOrder
-      .filter(id => AI_ICON_DATA[id])
-      .map(id => ({ id, ...AI_ICON_DATA[id] })),
+  // 根据 aiIconOrder 生成排序后的数组（复用模块级 AI_TOOL_CATALOG）
+  const orderedIcons = useMemo(
+    () =>
+      aiIconOrder
+        .filter((id) => AI_TOOL_CATALOG[id])
+        .map((id) => AI_TOOL_CATALOG[id]),
     [aiIconOrder]
   );
 
-  const emojiNames = useMemo(() => orderedIcons.map(o => o.name), [orderedIcons]);
-  const emojiLinks = useMemo(() => orderedIcons.map(o => o.link), [orderedIcons]);
-  const emojiList = useMemo(() => orderedIcons.map((o) => (
-    <span
-      key={o.id}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: 22,
-        height: 22,
-        verticalAlign: 'middle',
-        position: 'relative',
-        top: '1px',
-        userSelect: 'none',
-      }}
-    >
-      <img
-        src={import.meta.env.BASE_URL + o.icon}
-        alt={o.name}
-        style={{ width: 20, height: 20, display: 'block', userSelect: 'none' }}
-      />
-    </span>
-  )), [orderedIcons]);
+  const emojiNames = useMemo(() => orderedIcons.map((o) => o.name), [orderedIcons]);
+  const emojiLinks = useMemo(() => orderedIcons.map((o) => o.link), [orderedIcons]);
+  const emojiList = useMemo(
+    () =>
+      orderedIcons.map((o) => (
+        <span
+          key={o.id}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 22,
+            height: 22,
+            verticalAlign: 'middle',
+            position: 'relative',
+            top: '1px',
+            userSelect: 'none',
+          }}
+        >
+          <img
+            src={import.meta.env.BASE_URL + o.icon.replace(/^\//, '')}
+            alt={o.name}
+            style={{ width: 20, height: 20, display: 'block', userSelect: 'none' }}
+          />
+        </span>
+      )),
+    [orderedIcons]
+  );
 
   // 执行搜索并记录统计
   const performSearchWithStats = (query: string) => {
@@ -894,6 +1058,66 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       }));
   };
 
+  // 搜索右侧 AI 工具直达链接（支持英文前缀、别名与拼音）
+  const searchAiTools = useCallback(
+    (query: string): AiSuggestionData[] => {
+      const q = query.trim().toLowerCase();
+      if (!q) return [];
+
+      // 输入 "ai" 时直接展示前 4 个旗舰 AI 助手，避免列表过长
+      if (q === 'ai') {
+        return orderedIcons.slice(0, 4);
+      }
+
+      const scored: Array<{ item: AiSuggestionData; score: number; order: number }> = [];
+
+      orderedIcons.forEach((tool, order) => {
+        let best = 0;
+        const host = extractHostname(tool.link).toLowerCase();
+        const terms = [
+          tool.id,
+          tool.name,
+          tool.displayName,
+          ...tool.aliases.filter((a) => a !== 'ai'),
+          host,
+        ];
+
+        for (const rawTerm of terms) {
+          const term = rawTerm.toLowerCase();
+          if (term === q) {
+            best = Math.max(best, 100);
+          } else if (term.startsWith(q)) {
+            best = Math.max(best, 85);
+          } else if (q.length >= 2 && term.includes(q)) {
+            best = Math.max(best, 65);
+          }
+        }
+
+        if (tool.subtitle.toLowerCase().includes(q) && q.length >= 2) {
+          best = Math.max(best, 60);
+        }
+
+        // 中文名称拼音（全拼与首字母）兜底匹配
+        if (best < 55) {
+          const pyMatch = matchWithPinyin(q, `${tool.displayName} ${tool.subtitle}`);
+          if (pyMatch.matched) {
+            best = Math.max(best, 55);
+          }
+        }
+
+        if (best > 0) {
+          scored.push({ item: tool, score: best, order });
+        }
+      });
+
+      return scored
+        .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.order - b.order))
+        .slice(0, 5)
+        .map((entry) => entry.item);
+    },
+    [orderedIcons]
+  );
+
   // 监听搜索查询变化，更新建议（优化逻辑：同时显示网站卡片和搜索建议）
   useEffect(() => {
     // 彩蛋：番茄雨 (实时触发)
@@ -975,6 +1199,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           }
 
           setSuggestions(todoSuggestions);
+          setAiSuggestions([]);
           setWebsiteSuggestions([]);
           setShowSuggestions(todoSuggestions.length > 0);
           setSelectedSuggestionIndex(-1);
@@ -994,6 +1219,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           }];
 
           setSuggestions(workspaceSuggestions);
+          setAiSuggestions([]);
           setWebsiteSuggestions([]);
           setShowSuggestions(workspaceSuggestions.length > 0);
           setSelectedSuggestionIndex(-1);
@@ -1015,6 +1241,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           });
 
           setSuggestions(settingsSuggestions);
+          setAiSuggestions([]);
           setWebsiteSuggestions([]);
           setShowSuggestions(settingsSuggestions.length > 0);
           setSelectedSuggestionIndex(-1);
@@ -1034,6 +1261,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           }];
 
           setSuggestions(helpSuggestions);
+          setAiSuggestions([]);
           setWebsiteSuggestions([]);
           setShowSuggestions(helpSuggestions.length > 0);
           setSelectedSuggestionIndex(-1);
@@ -1055,15 +1283,18 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           }];
 
           setSuggestions(developerSuggestions);
+          setAiSuggestions([]);
           setWebsiteSuggestions([]);
           setShowSuggestions(developerSuggestions.length > 0);
           setSelectedSuggestionIndex(-1);
           return;
         }
 
-        // 同时搜索网站、工作空间和生成搜索建议
+        // 同时搜索 AI 助手、网站、工作空间和生成搜索建议
+        const matchedAi = searchAiTools(searchQuery);
         const matchedWebsites = searchWebsites(searchQuery);
         const matchedWorkspace = searchWorkspace(searchQuery);
+        setAiSuggestions(matchedAi);
         setWebsiteSuggestions(matchedWebsites);
         setWorkspaceSuggestions(matchedWorkspace);
 
@@ -1087,7 +1318,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
             const allSuggestions = [urlSuggestion, ...newSuggestions];
             setSuggestions(allSuggestions);
             // 只要有任一类型的建议就显示下拉框
-            setShowSuggestions(matchedWebsites.length > 0 || matchedWorkspace.length > 0 || allSuggestions.length > 0);
+            setShowSuggestions(
+              matchedAi.length > 0 ||
+                matchedWebsites.length > 0 ||
+                matchedWorkspace.length > 0 ||
+                allSuggestions.length > 0
+            );
             setSelectedSuggestionIndex(-1);
           });
         } else {
@@ -1095,12 +1331,18 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           generateSuggestions(searchQuery).then((newSuggestions) => {
             setSuggestions(newSuggestions);
             // 只要有任一类型的建议就显示下拉框
-            setShowSuggestions(matchedWebsites.length > 0 || matchedWorkspace.length > 0 || newSuggestions.length > 0);
+            setShowSuggestions(
+              matchedAi.length > 0 ||
+                matchedWebsites.length > 0 ||
+                matchedWorkspace.length > 0 ||
+                newSuggestions.length > 0
+            );
             setSelectedSuggestionIndex(-1);
           });
         }
       } else {
         setSuggestions([]);
+        setAiSuggestions([]);
         setWebsiteSuggestions([]);
         setWorkspaceSuggestions([]);
         setShowSuggestions(false);
@@ -1109,7 +1351,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     }, 300);
 
     return () => clearTimeout(debounceTimer);
-  }, [searchQuery, websites, workspaceItems]);
+  }, [searchQuery, websites, workspaceItems, orderedIcons]);
 
   const handleSearch = (
     e: React.FormEvent,
@@ -1124,6 +1366,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       openUrl(website.url);
       setSearchQuery('');
       setShowSuggestions(false);
+      setAiSuggestions([]);
       setWebsiteSuggestions([]);
       setWorkspaceSuggestions([]);
       return;
@@ -1134,36 +1377,63 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       openUrl(suggestionQuery);
       setSearchQuery('');
       setShowSuggestions(false);
+      setAiSuggestions([]);
       setWebsiteSuggestions([]);
       setWorkspaceSuggestions([]);
       return;
     }
 
     // 处理选中的建议
-    const totalSuggestions = websiteSuggestions.length + workspaceSuggestions.length + suggestions.length;
+    const totalSuggestions =
+      aiSuggestions.length +
+      websiteSuggestions.length +
+      workspaceSuggestions.length +
+      suggestions.length;
     if (selectedSuggestionIndex >= 0 && selectedSuggestionIndex < totalSuggestions) {
-      if (selectedSuggestionIndex < websiteSuggestions.length) {
-        // 选中的是网站建议
-        const selectedWebsite = websiteSuggestions[selectedSuggestionIndex];
-        openUrl(selectedWebsite.url);
+      if (selectedSuggestionIndex < aiSuggestions.length) {
+        // 选中的是 AI 助手直达建议
+        const selectedAi = aiSuggestions[selectedSuggestionIndex];
+        openUrl(selectedAi.link);
+        userStatsManager.recordSiteVisit();
         setSearchQuery('');
         setShowSuggestions(false);
+        setAiSuggestions([]);
         setWebsiteSuggestions([]);
         setWorkspaceSuggestions([]);
         return;
-      } else if (selectedSuggestionIndex < websiteSuggestions.length + workspaceSuggestions.length) {
+      } else if (selectedSuggestionIndex < aiSuggestions.length + websiteSuggestions.length) {
+        // 选中的是网站建议
+        const websiteIndex = selectedSuggestionIndex - aiSuggestions.length;
+        const selectedWebsite = websiteSuggestions[websiteIndex];
+        openUrl(selectedWebsite.url);
+        setSearchQuery('');
+        setShowSuggestions(false);
+        setAiSuggestions([]);
+        setWebsiteSuggestions([]);
+        setWorkspaceSuggestions([]);
+        return;
+      } else if (
+        selectedSuggestionIndex <
+        aiSuggestions.length + websiteSuggestions.length + workspaceSuggestions.length
+      ) {
         // 选中的是工作空间建议
-        const workspaceIndex = selectedSuggestionIndex - websiteSuggestions.length;
+        const workspaceIndex =
+          selectedSuggestionIndex - aiSuggestions.length - websiteSuggestions.length;
         const selectedWorkspace = workspaceSuggestions[workspaceIndex];
         openUrl(selectedWorkspace.url);
         setSearchQuery('');
         setShowSuggestions(false);
+        setAiSuggestions([]);
         setWebsiteSuggestions([]);
         setWorkspaceSuggestions([]);
         return;
       } else {
         // 选中的是搜索引擎建议
-        const suggestionIndex = selectedSuggestionIndex - websiteSuggestions.length - workspaceSuggestions.length;
+        const suggestionIndex =
+          selectedSuggestionIndex -
+          aiSuggestions.length -
+          websiteSuggestions.length -
+          workspaceSuggestions.length;
         const selectedSuggestion = suggestions[suggestionIndex];
 
         // 检查是否是TODO操作
@@ -1372,22 +1642,30 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
   // 处理键盘导航
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    const totalSuggestions = websiteSuggestions.length + workspaceSuggestions.length + suggestions.length;
+    const totalSuggestions =
+      aiSuggestions.length +
+      websiteSuggestions.length +
+      workspaceSuggestions.length +
+      suggestions.length;
 
     switch (e.key) {
       case 'ArrowDown':
         if (!showSuggestions || totalSuggestions === 0) return;
         e.preventDefault();
+        selectionSourceRef.current = 'keyboard';
         setSelectedSuggestionIndex((prev) => (prev < totalSuggestions - 1 ? prev + 1 : prev));
         break;
       case 'ArrowUp':
         if (!showSuggestions) return;
         e.preventDefault();
+        selectionSourceRef.current = 'keyboard';
         setSelectedSuggestionIndex((prev) => (prev > -1 ? prev - 1 : -1));
         break;
       case 'Escape':
         setShowSuggestions(false);
+        setAiSuggestions([]);
         setWebsiteSuggestions([]);
+        setWorkspaceSuggestions([]);
         setSelectedSuggestionIndex(-1);
         break;
       // Tab键处理已移至全局键盘监听，避免冲突
@@ -1525,8 +1803,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                       setIsSearchFocused(true);
                       // 聚焦时如果有搜索内容，重新生成并显示建议
                       if (searchQuery.trim()) {
+                        const matchedAi = searchAiTools(searchQuery);
                         const matchedWebsites = searchWebsites(searchQuery);
+                        const matchedWorkspace = searchWorkspace(searchQuery);
+                        setAiSuggestions(matchedAi);
                         setWebsiteSuggestions(matchedWebsites);
+                        setWorkspaceSuggestions(matchedWorkspace);
 
                         // 检测是否为URL输入
                         const isURL = isValidURL(searchQuery);
@@ -1548,7 +1830,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                             const allSuggestions = [urlSuggestion, ...newSuggestions];
                             setSuggestions(allSuggestions);
                             // 只要有任一类型的建议就显示下拉框
-                            if (matchedWebsites.length > 0 || allSuggestions.length > 0) {
+                            if (
+                              matchedAi.length > 0 ||
+                              matchedWebsites.length > 0 ||
+                              matchedWorkspace.length > 0 ||
+                              allSuggestions.length > 0
+                            ) {
                               setShowSuggestions(true);
                               setSelectedSuggestionIndex(-1);
                             }
@@ -1558,7 +1845,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                           generateSuggestions(searchQuery).then((newSuggestions) => {
                             setSuggestions(newSuggestions);
                             // 只要有任一类型的建议就显示下拉框
-                            if (matchedWebsites.length > 0 || newSuggestions.length > 0) {
+                            if (
+                              matchedAi.length > 0 ||
+                              matchedWebsites.length > 0 ||
+                              matchedWorkspace.length > 0 ||
+                              newSuggestions.length > 0
+                            ) {
                               setShowSuggestions(true);
                               setSelectedSuggestionIndex(-1);
                             }
@@ -1572,7 +1864,9 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                         setIsSearchFocused(false);
                         // 失去焦点时隐藏建议
                         setShowSuggestions(false);
+                        setAiSuggestions([]);
                         setWebsiteSuggestions([]);
+                        setWorkspaceSuggestions([]);
                         // 失去焦点时，如果鼠标不在搜索框区域内，则缩短搜索框
                         setIsHovered(false);
                       }, 150);
@@ -1585,501 +1879,668 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                   />
                 </div>
 
-                {/* 搜索建议列表 - 现在相对于输入框定位 */}
+                {/* 搜索建议列表 - Win 11 柔光玻璃精简分层版 */}
                 <AnimatePresence>
-                  {showSuggestions && (websiteSuggestions.length > 0 || workspaceSuggestions.length > 0 || suggestions.length > 0) && (
+                  {showSuggestions &&
+                    (aiSuggestions.length > 0 ||
+                      websiteSuggestions.length > 0 ||
+                      workspaceSuggestions.length > 0 ||
+                      suggestions.length > 0) && (
                     <motion.div
                       className="acrylic-elevated absolute top-full left-3 right-0 mt-2 rounded-2xl z-30 overflow-hidden"
-                      initial={{ opacity: 0, y: -10, scaleY: 0.8 }}
-                      animate={{ opacity: 1, y: 0, scaleY: 1 }}
-                      exit={{
-                        scaleY: 0,
-                        transition: {
-                          duration: 0.3,
-                          ease: 'easeInOut',
-                        },
-                      }}
+                      initial={{ opacity: 0, y: -6, scale: 0.985 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.985 }}
                       transition={{
-                        type: 'spring',
-                        stiffness: 280,
-                        damping: 6,
-                        mass: 0.5,
+                        duration: 0.16,
+                        ease: [0.22, 1, 0.36, 1],
                       }}
                       style={{
                         pointerEvents: 'auto',
                         transformOrigin: 'top center',
                       }}
-                      onMouseEnter={() => {
-                        // 保持建议显示
-                      }}
-                      onMouseLeave={() => {
-                        // 建议保持显示，只有取消聚焦时才隐藏
-                      }}
                     >
-                      <div className={`relative z-[3] overflow-y-auto custom-scrollbar ${isMobile ? 'max-h-72' : 'max-h-96'}`}>
-                      {/* 网站建议部分 */}
-                      {websiteSuggestions.length > 0 && (
-                        <div className={`border-b ${darkMode ? 'border-white/10' : 'border-slate-900/10'}`}>
-                          <div
-                            className={`${isMobile ? 'px-3 py-1.5' : 'px-4 py-2'} bg-purple-500/10 border-b ${darkMode ? 'border-purple-400/20' : 'border-purple-500/15'}`}
-                          >
-                            <div className="flex items-center gap-2">
-                              <i className={`fa-solid fa-globe ${darkMode ? 'text-purple-400' : 'text-purple-600'} text-sm`}></i>
-                              <span
-                                className={`${isMobile ? 'text-xs' : 'text-sm'} font-medium ${darkMode ? 'text-purple-300' : 'text-purple-700'}`}
-                              >
-                                网站建议
-                              </span>
-                            </div>
-                          </div>
-                          {websiteSuggestions.map((website, index) => {
-                            const isSelected = index === selectedSuggestionIndex;
-                            return (
-                              <div
-                                key={website.id}
-                                className={`${isMobile ? 'px-3 py-2' : 'px-4 py-3'} cursor-pointer transition-all duration-200 border-b last:border-b-0 select-none ${darkMode ? 'border-white/5' : 'border-slate-900/5'
-                                  } ${isSelected
-                                    ? 'bg-purple-500/15'
-                                    : 'hover:bg-white/50 dark:hover:bg-white/10'
+                      <div
+                        ref={suggestionsScrollRef}
+                        className={`relative z-[3] overflow-y-auto ws-scroll p-1.5 space-y-1.5 ${isMobile ? 'max-h-72' : 'max-h-96'}`}
+                      >
+                        {/* AI 直达联想（旗舰极光光学卡片） */}
+                        {aiSuggestions.length > 0 && (
+                          <section>
+                            <div className="px-2.5 pt-1 pb-1 flex items-center justify-between select-none">
+                              <div className="flex items-center gap-1.5">
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  fill="currentColor"
+                                  className={`w-3.5 h-3.5 ai-sparkle-pulse ${
+                                    darkMode ? 'text-indigo-400' : 'text-indigo-600'
                                   }`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleSearch(e as any, undefined, website);
-                                }}
-                                onMouseEnter={() => setSelectedSuggestionIndex(index)}
-                                onMouseDown={(e) => e.preventDefault()}
-                              >
-                                <div
-                                  className={`flex items-center ${isMobile ? 'gap-2' : 'gap-3'} select-none`}
+                                  aria-hidden="true"
                                 >
-                                  {/* 网站图标 */}
-                                  <div
-                                    className={`${isMobile ? 'w-6 h-6' : 'w-8 h-8'} rounded-lg overflow-hidden ${darkMode ? 'bg-white/10 border-white/15' : 'bg-white/70 border-white/60'} shadow-sm border flex-shrink-0`}
-                                  >
-                                    <img
-                                      src={processFaviconUrl(website.favicon, website.url, website.favicon)}
-                                      alt={website.name}
-                                      className="w-full h-full object-contain"
-                                      loading="lazy"
-                                      draggable="false"
-                                    />
-                                  </div>
-
-                                  {/* 网站信息 */}
-                                  <div className="flex-1 min-w-0">
-                                    <div
-                                      className={`flex items-center gap-2 ${isMobile ? 'mb-0.5' : 'mb-1'}`}
-                                    >
-                                      <h4
-                                        className={`font-medium ${darkMode ? 'text-slate-100' : 'text-slate-800'} ${isMobile ? 'text-xs' : 'text-sm'} truncate`}
-                                      >
-                                        {website.name}
-                                      </h4>
-                                      {(website as any).matchType && !isMobile && (
-                                        <span className={`px-2 py-0.5 ${darkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-500/15 text-blue-700'} text-xs rounded-full font-medium`}>
-                                          {(website as any).matchType}
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    {/* URL和标签 */}
-                                    <div
-                                      className={`flex items-center gap-1 ${isMobile ? 'text-[10px]' : 'text-xs'} ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}
-                                    >
-                                      <span
-                                        className={`truncate ${isMobile ? 'max-w-[120px]' : 'max-w-[200px]'}`}
-                                      >
-                                        {(() => {
-                                          try {
-                                            return new URL(website.url).hostname;
-                                          } catch {
-                                            return website.url;
-                                          }
-                                        })()}
-                                      </span>
-
-                                      {/* 标签显示 */}
-                                      {website.tags.length > 0 && !isMobile && (
-                                        <>
-                                          <span>•</span>
-                                          <div className="flex flex-nowrap items-center gap-1 overflow-hidden min-w-0">
-                                            {website.tags.slice(0, 2).map((tag, tagIndex) => (
-                                              <span
-                                                key={tagIndex}
-                                                title={tag}
-                                                className={`px-1.5 py-0.5 ${darkMode ? 'bg-white/10 text-slate-300' : 'bg-slate-900/5 text-slate-600'} rounded text-xs whitespace-nowrap truncate max-w-[96px]`}
-                                              >
-                                                {tag}
-                                              </span>
-                                            ))}
-                                            {website.tags.length > 2 && (
-                                              <span className="text-slate-400 flex-shrink-0">
-                                                +{website.tags.length - 2}
-                                              </span>
-                                            )}
-                                          </div>
-                                        </>
-                                      )}
-
-                                      {/* 访问次数 */}
-                                      {website.visitCount > 0 && !isMobile && (
-                                        <>
-                                          <span>•</span>
-                                          <span className={darkMode ? 'text-emerald-400' : 'text-emerald-600'}>
-                                            {website.visitCount}次访问
-                                          </span>
-                                        </>
-                                      )}
-                                    </div>
-
-                                    {/* 备注显示 */}
-                                    {website.note && (
-                                      <div className={`mt-1 text-xs ${darkMode ? 'text-slate-400' : 'text-slate-600'} truncate`}>
-                                        {website.note}
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  {/* 快捷键提示 */}
-                                  <div className={`text-xs ${darkMode ? 'text-purple-300 bg-purple-500/20' : 'text-purple-700 bg-purple-500/15'} px-2 py-1 rounded`}>
-                                    Enter
-                                  </div>
-                                </div>
+                                  <path d="M12 2L14.4 8.6L21 11L14.4 13.4L12 20L9.6 13.4L3 11L9.6 8.6L12 2Z" />
+                                </svg>
+                                <span className="text-[11px] font-semibold tracking-wider bg-gradient-to-r from-indigo-500 via-sky-500 to-purple-500 bg-clip-text text-transparent">
+                                  AI 直达
+                                </span>
                               </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* 工作空间建议部分 */}
-                      {workspaceSuggestions.length > 0 && (
-                        <div className={`border-b ${darkMode ? 'border-white/10' : 'border-slate-900/10'}`}>
-                          <div
-                            className={`${isMobile ? 'px-3 py-1.5' : 'px-4 py-2'} bg-blue-500/10 border-b ${darkMode ? 'border-blue-400/20' : 'border-blue-500/15'}`}
-                          >
-                            <div className="flex items-center gap-2">
-                              <i className={`fa-solid fa-briefcase ${darkMode ? 'text-blue-400' : 'text-blue-600'} text-sm`}></i>
-                              <span
-                                className={`${isMobile ? 'text-xs' : 'text-sm'} font-medium ${darkMode ? 'text-blue-300' : 'text-blue-700'}`}
-                              >
-                                工作空间建议
+                              <span className={`text-[10.5px] tabular-nums ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                                {aiSuggestions.length} 项
                               </span>
                             </div>
-                          </div>
-                          {workspaceSuggestions.map((workspace, index) => {
-                            const adjustedIndex = index + websiteSuggestions.length;
-                            const isSelected = adjustedIndex === selectedSuggestionIndex;
-                            return (
-                              <div
-                                key={workspace.id}
-                                className={`${isMobile ? 'px-3 py-2' : 'px-4 py-3'} cursor-pointer transition-all duration-200 border-b last:border-b-0 select-none ${darkMode ? 'border-white/5' : 'border-slate-900/5'
-                                  } ${isSelected
-                                    ? 'bg-blue-500/15'
-                                    : 'hover:bg-white/50 dark:hover:bg-white/10'
-                                  }`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openUrl(workspace.url);
-                                  setSearchQuery('');
-                                  setShowSuggestions(false);
-                                  setWebsiteSuggestions([]);
-                                  setWorkspaceSuggestions([]);
-                                }}
-                                onMouseEnter={() => setSelectedSuggestionIndex(adjustedIndex)}
-                                onMouseDown={(e) => e.preventDefault()}
-                              >
-                                <div
-                                  className={`flex items-center ${isMobile ? 'gap-2' : 'gap-3'} select-none`}
-                                >
-                                  {/* 工作空间图标 */}
-                                  <div
-                                    className={`${isMobile ? 'w-6 h-6' : 'w-8 h-8'} rounded-lg overflow-hidden ${darkMode ? 'bg-orange-500/15 border-orange-400/25' : 'bg-orange-500/10 border-orange-500/20'} shadow-sm border flex items-center justify-center flex-shrink-0`}
+
+                            <div className="space-y-1">
+                              {aiSuggestions.map((ai, index) => {
+                                const isSelected = index === selectedSuggestionIndex;
+                                const host = extractHostname(ai.link);
+
+                                return (
+                                  <motion.div
+                                    key={ai.id}
+                                    data-suggestion-index={index}
+                                    data-selected={isSelected ? 'true' : 'false'}
+                                    initial={{ opacity: 0, y: 6, scale: 0.985 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    transition={{
+                                      duration: 0.2,
+                                      delay: index * 0.035,
+                                      ease: [0.22, 1, 0.36, 1],
+                                    }}
+                                    className={`ai-suggest-card rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer select-none`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openUrl(ai.link);
+                                      userStatsManager.recordSiteVisit();
+                                      setSearchQuery('');
+                                      setShowSuggestions(false);
+                                      setAiSuggestions([]);
+                                      setWebsiteSuggestions([]);
+                                      setWorkspaceSuggestions([]);
+                                    }}
+                                    onMouseEnter={() => {
+                                      selectionSourceRef.current = 'pointer';
+                                      setSelectedSuggestionIndex(index);
+                                    }}
+                                    onMouseDown={(e) => e.preventDefault()}
                                   >
-                                    {workspace.icon ? (
-                                      <span className="text-lg">{workspace.icon}</span>
-                                    ) : (
-                                      <i className={`fa-solid fa-link ${darkMode ? 'text-orange-400' : 'text-orange-600'} text-sm`}></i>
-                                    )}
-                                  </div>
+                                    {/* 斜向玻璃流光扫光层 */}
+                                    <span className="ai-suggest-shimmer" aria-hidden="true" />
 
-                                  {/* 工作空间信息 */}
-                                  <div className="flex-1 min-w-0">
-                                    <div
-                                      className={`flex items-center gap-2 ${isMobile ? 'mb-0.5' : 'mb-1'}`}
-                                    >
-                                      <h4
-                                        className={`font-medium ${darkMode ? 'text-slate-100' : 'text-slate-800'} ${isMobile ? 'text-xs' : 'text-sm'} truncate`}
+                                    <div className={`relative z-[2] flex items-center ${isMobile ? 'gap-2' : 'gap-2.5'} min-w-0`}>
+                                      <motion.div
+                                        animate={{
+                                          scale: isSelected ? 1.08 : 1,
+                                        }}
+                                        transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                                        style={{
+                                          boxShadow: isSelected
+                                            ? `0 6px 16px -4px ${ai.accent}55`
+                                            : `0 2px 8px -3px ${ai.accent}30`,
+                                        }}
+                                        className={`${isMobile ? 'w-7 h-7' : 'w-[34px] h-[34px]'} rounded-xl ${
+                                          darkMode
+                                            ? 'bg-slate-900/75 border-white/[0.14]'
+                                            : 'bg-white/90 border-slate-900/[0.08]'
+                                        } border flex-shrink-0 flex items-center justify-center overflow-hidden`}
                                       >
-                                        {workspace.title}
-                                      </h4>
-                                      {(workspace as any).matchType && !isMobile && (
-                                        <span className={`px-2 py-0.5 ${darkMode ? 'bg-orange-500/20 text-orange-300' : 'bg-orange-500/15 text-orange-700'} text-xs rounded-full font-medium`}>
-                                          {(workspace as any).matchType}
-                                        </span>
-                                      )}
-                                    </div>
+                                        <img
+                                          src={import.meta.env.BASE_URL + ai.icon.replace(/^\//, '')}
+                                          alt={ai.displayName}
+                                          className={`${isMobile ? 'w-4 h-4' : 'w-5 h-5'} object-contain`}
+                                          draggable="false"
+                                        />
+                                      </motion.div>
 
-                                    {/* 分类和描述 */}
-                                    <div
-                                      className={`flex items-center gap-1 ${isMobile ? 'text-[10px]' : 'text-xs'} ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}
-                                    >
-                                      {/* 分类标签 */}
-                                      {workspace.category && (
-                                        <>
-                                          <span className={`px-1.5 py-0.5 ${darkMode ? 'bg-orange-500/20 text-orange-300' : 'bg-orange-500/15 text-orange-700'} rounded text-xs font-medium`}>
-                                            {workspace.category}
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          <h4 className={`${isMobile ? 'text-xs' : 'text-[13.5px]'} font-semibold truncate ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                                            {highlightMatch(ai.displayName, searchQuery)}
+                                          </h4>
+                                          <span className="ai-badge-pill inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] leading-none font-semibold tracking-wide whitespace-nowrap flex-shrink-0">
+                                            <span aria-hidden="true">✦</span>
+                                            <span>AI</span>
                                           </span>
-                                        </>
-                                      )}
+                                        </div>
 
-                                      {/* URL */}
+                                        <div className={`flex flex-nowrap items-center gap-1.5 mt-0.5 min-w-0 overflow-hidden ${isMobile ? 'text-[10px]' : 'text-[11.5px]'} ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                          <span className="truncate min-w-0">{ai.subtitle}</span>
+                                          <span className="opacity-50 flex-shrink-0">·</span>
+                                          <span className="font-mono text-[11px] truncate flex-shrink-0 max-w-[140px]">
+                                            {host}
+                                          </span>
+                                        </div>
+                                      </div>
+
                                       {!isMobile && (
-                                        <>
-                                          <span>•</span>
-                                          <span
-                                            className="truncate max-w-[150px]"
-                                          >
-                                            {(() => {
-                                              try {
-                                                return new URL(workspace.url).hostname;
-                                              } catch {
-                                                return workspace.url;
-                                              }
-                                            })()}
-                                          </span>
-                                        </>
+                                        <span
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-medium border flex-shrink-0 transition-opacity duration-150 ${
+                                            darkMode
+                                              ? 'bg-indigo-400/15 text-indigo-200 border-indigo-400/25'
+                                              : 'bg-indigo-500/10 text-indigo-700 border-indigo-500/20'
+                                          } ${isSelected ? 'opacity-100' : 'opacity-0'}`}
+                                          aria-hidden="true"
+                                        >
+                                          直达 ↵
+                                        </span>
                                       )}
                                     </div>
+                                  </motion.div>
+                                );
+                              })}
+                            </div>
+                          </section>
+                        )}
 
-                                    {/* 描述显示 */}
-                                    {workspace.description && !isMobile && (
-                                      <div className={`mt-1 text-xs ${darkMode ? 'text-slate-400' : 'text-slate-600'} truncate`}>
-                                        {workspace.description}
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  {/* 快捷键提示 */}
-                                  <div className={`text-xs ${darkMode ? 'text-blue-300 bg-blue-500/20' : 'text-blue-700 bg-blue-500/15'} px-2 py-1 rounded`}>
-                                    Enter
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* 搜索引擎建议部分 */}
-                      {suggestions.length > 0 && (
-                        <div className={`border-b last:border-b-0 ${darkMode ? 'border-white/10' : 'border-slate-900/10'}`}>
-                          <div
-                            className={`${isMobile ? 'px-3 py-1.5' : 'px-4 py-2'} bg-emerald-500/10 border-b ${darkMode ? 'border-emerald-400/20' : 'border-emerald-500/15'}`}
+                        {/* 快捷卡片（网站建议） */}
+                        {websiteSuggestions.length > 0 && (
+                          <section
+                            className={
+                              aiSuggestions.length > 0
+                                ? `pt-1 border-t ${darkMode ? 'border-white/[0.08]' : 'border-slate-900/[0.06]'}`
+                                : ''
+                            }
                           >
-                            <div className="flex items-center gap-2">
-                              <i className={`fa-solid fa-magnifying-glass ${darkMode ? 'text-emerald-400' : 'text-emerald-600'} text-sm`}></i>
-                              <span
-                                className={`${isMobile ? 'text-xs' : 'text-sm'} font-medium ${darkMode ? 'text-emerald-300' : 'text-emerald-700'}`}
-                              >
-                                搜索建议
+                            <div className="px-2.5 pt-1 pb-1 flex items-center justify-between select-none">
+                              <div className="flex items-center gap-1.5">
+                                <i className={`fa-solid fa-globe text-[11px] ${darkMode ? 'text-purple-400' : 'text-purple-600'}`} />
+                                <span className={`text-[11px] font-semibold tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                  快捷卡片
+                                </span>
+                              </div>
+                              <span className={`text-[10.5px] tabular-nums ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                                {websiteSuggestions.length} 项
                               </span>
                             </div>
-                          </div>
-                          {suggestions.map((suggestion, index) => {
-                            const adjustedIndex = index + websiteSuggestions.length + workspaceSuggestions.length;
-                            const isSelected = adjustedIndex === selectedSuggestionIndex;
-                            const isDirectVisit = (suggestion as any).isDirectVisit;
-                            const isTodoAction = (suggestion as any).isTodoAction;
-                            const isSettingsAction = (suggestion as any).isSettingsAction;
-                            const isHint = (suggestion as any).action === 'hint';
-                            const isAdd = (suggestion as any).action === 'add';
 
-                            return (
-                              <div
-                                key={suggestion.id}
-                                className={`${isMobile ? 'px-3 py-2' : 'px-4 py-3'} ${isHint ? 'cursor-default' : 'cursor-pointer'} transition-all duration-200 border-b ${darkMode ? 'border-white/5' : 'border-slate-900/5'} last:border-b-0 select-none ${isSelected
-                                  ? isTodoAction && !isHint
-                                    ? isAdd
-                                      ? 'bg-emerald-500/15'
-                                      : 'bg-blue-500/15'
-                                    : isSettingsAction
-                                      ? 'bg-purple-500/15'
-                                      : (suggestion as any).isHelpAction
-                                        ? 'bg-teal-500/15'
-                                        : (suggestion as any).isDeveloperAction
-                                          ? 'bg-indigo-500/15'
-                                          : (suggestion as any).isWorkspaceAction
-                                            ? 'bg-orange-500/15'
-                                            : isHint
-                                              ? 'bg-slate-500/10'
-                                              : isDirectVisit
-                                                ? 'bg-emerald-500/15'
-                                                : 'bg-emerald-500/15'
-                                  : isHint
-                                    ? 'bg-slate-500/5'
-                                    : 'hover:bg-white/50 dark:hover:bg-white/10'
-                                  }`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if ((suggestion as any).isTodoAction) {
-                                    if ((suggestion as any).action === 'open') {
-                                      setShowTodoModal(true);
-                                      setSearchQuery('');
-                                      setShowSuggestions(false);
-                                      setWebsiteSuggestions([]);
-                                    } else if ((suggestion as any).action === 'hint') {
-                                      // 提示状态，不执行操作，让用户继续输入
-                                      return;
-                                    } else if ((suggestion as any).action === 'add' && (suggestion as any).todoText) {
-                                      // 添加待办事项
-                                      addTodoToStorage((suggestion as any).todoText);
-                                      setSearchQuery('');
-                                      setShowSuggestions(false);
-                                      setWebsiteSuggestions([]);
-                                    }
-                                  } else if ((suggestion as any).isWorkspaceAction) {
-                                    if ((suggestion as any).action === 'open') {
-                                      setIsWorkspaceOpen(true);
-                                      setSearchQuery('');
-                                      setShowSuggestions(false);
-                                      setWebsiteSuggestions([]);
-                                    }
-                                  } else if ((suggestion as any).isSettingsAction) {
-                                    if ((suggestion as any).action === 'open' && onOpenSettings) {
-                                      onOpenSettings();
-                                      setSearchQuery('');
-                                      setShowSuggestions(false);
-                                      setWebsiteSuggestions([]);
-                                    }
-                                  } else if ((suggestion as any).isHelpAction) {
-                                    if ((suggestion as any).action === 'open') {
-                                      openUrl('/help/');
-                                      setSearchQuery('');
-                                      setShowSuggestions(false);
-                                      setWebsiteSuggestions([]);
-                                    }
-                                  } else if ((suggestion as any).isDeveloperAction) {
-                                    if ((suggestion as any).action === 'open') {
-                                      openUrl('/me/');
-                                      setSearchQuery('');
-                                      setShowSuggestions(false);
-                                      setWebsiteSuggestions([]);
-                                    }
-                                  } else if (isDirectVisit) {
-                                    handleSearch(e as any, suggestion.query, undefined, true);
-                                  } else {
-                                    setSearchQuery(suggestion.text);
-                                    handleSearch(e as any, suggestion.query);
-                                  }
-                                }}
-                                onMouseEnter={() => setSelectedSuggestionIndex(adjustedIndex)}
-                                onMouseDown={(e) => e.preventDefault()}
-                              >
-                                <div className="flex items-center gap-3 select-none">
-                                  {(suggestion as any).isTodoAction ? (
-                                    <div className="flex items-center gap-2">
-                                      <i className={`${isHint ? 'fa-solid fa-pencil-alt text-slate-400' : isAdd ? 'fa-solid fa-plus text-emerald-500' : 'fa-solid fa-check-square text-blue-500'} text-sm w-4 select-none`}></i>
-                                      <div className={`${isHint ? (darkMode ? 'bg-white/10 text-slate-300' : 'bg-slate-900/5 text-slate-600') : isAdd ? (darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-700') : (darkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-500/15 text-blue-700')} px-2 py-1 rounded-full text-xs font-medium`}>
-                                        {isHint ? '提示' : isAdd ? '添加' : 'TODO'}
-                                      </div>
-                                    </div>
-                                  ) : (suggestion as any).isWorkspaceAction ? (
-                                    <div className="flex items-center gap-2">
-                                      <i className="fa-solid fa-briefcase text-orange-500 text-sm w-4 select-none"></i>
-                                      <div className={`${darkMode ? 'bg-orange-500/20 text-orange-300' : 'bg-orange-500/15 text-orange-700'} px-2 py-1 rounded-full text-xs font-medium`}>
-                                        工作空间
-                                      </div>
-                                    </div>
-                                  ) : (suggestion as any).isSettingsAction ? (
-                                    <div className="flex items-center gap-2">
-                                      <i className="fa-solid fa-cogs text-purple-500 text-sm w-4 select-none"></i>
-                                      <div className={`${darkMode ? 'bg-purple-500/20 text-purple-300' : 'bg-purple-500/15 text-purple-700'} px-2 py-1 rounded-full text-xs font-medium`}>
-                                        设置
-                                      </div>
-                                    </div>
-                                  ) : (suggestion as any).isHelpAction ? (
-                                    <div className="flex items-center gap-2">
-                                      <i className="fa-solid fa-question-circle text-teal-500 text-sm w-4 select-none"></i>
-                                      <div className={`${darkMode ? 'bg-teal-500/20 text-teal-300' : 'bg-teal-500/15 text-teal-700'} px-2 py-1 rounded-full text-xs font-medium`}>
-                                        帮助
-                                      </div>
-                                    </div>
-                                  ) : (suggestion as any).isDeveloperAction ? (
-                                    <div className="flex items-center gap-2">
-                                      <i className="fa-solid fa-user-circle text-indigo-500 text-sm w-4 select-none"></i>
-                                      <div className={`${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-500/15 text-indigo-700'} px-2 py-1 rounded-full text-xs font-medium`}>
-                                        开发者
-                                      </div>
-                                    </div>
-                                  ) : isDirectVisit ? (
-                                    <div className="flex items-center gap-2">
-                                      <i className="fa-solid fa-external-link-alt text-emerald-500 text-sm w-4 select-none"></i>
-                                      <div className={`${darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-700'} px-2 py-1 rounded-full text-xs font-medium`}>
-                                        直接访问
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <i className="fa-solid fa-magnifying-glass text-slate-400 text-sm w-4 select-none"></i>
-                                  )}
-                                  <div className="flex-1 min-w-0 select-none">
-                                    {(suggestion as any).isTodoAction ? (
-                                      <div className={`font-medium text-sm ${isHint ? (darkMode ? 'text-slate-400 italic' : 'text-slate-600 italic') : isAdd ? (darkMode ? 'text-emerald-300' : 'text-emerald-700') : (darkMode ? 'text-blue-300' : 'text-blue-700')} select-none`}>
-                                        {suggestion.text}
-                                      </div>
-                                    ) : (suggestion as any).isSettingsAction ? (
-                                      <div className={`font-medium text-sm ${darkMode ? 'text-purple-300' : 'text-purple-700'} select-none`}>
-                                        {suggestion.text}
-                                      </div>
-                                    ) : (suggestion as any).isHelpAction ? (
-                                      <div className={`font-medium text-sm ${darkMode ? 'text-teal-300' : 'text-teal-700'} select-none`}>
-                                        {suggestion.text}
-                                      </div>
-                                    ) : (suggestion as any).isDeveloperAction ? (
-                                      <div className={`font-medium text-sm ${darkMode ? 'text-indigo-300' : 'text-indigo-700'} select-none`}>
-                                        {suggestion.text}
-                                      </div>
-                                    ) : isDirectVisit ? (
-                                      <div>
-                                        <div className={`font-medium text-sm ${darkMode ? 'text-emerald-300' : 'text-emerald-700'} select-none`}>
-                                          直接访问网站
-                                        </div>
-                                        <div className={`text-xs ${darkMode ? 'text-emerald-400' : 'text-emerald-600'} truncate select-none`}>
-                                          {(suggestion as any).displayUrl}
-                                        </div>
-                                      </div>
-                                    ) : (
-                                      <div className={`font-medium text-sm truncate select-none ${darkMode ? 'text-slate-100' : 'text-slate-800'}`}>
-                                        {suggestion.text}
-                                      </div>
-                                    )}
-                                  </div>
+                            <div className="space-y-0.5">
+                              {websiteSuggestions.map((website, index) => {
+                                const adjustedIndex = aiSuggestions.length + index;
+                                const isSelected = adjustedIndex === selectedSuggestionIndex;
+                                const host = extractHostname(website.url);
+                                const distinctNote = getDistinctDescription(website.name, website.note);
+
+                                return (
                                   <div
-                                    className={`text-xs px-2 py-1 rounded ${(suggestion as any).isTodoAction && !isHint
-                                      ? isAdd
-                                        ? (darkMode ? 'text-emerald-300 bg-emerald-500/20' : 'text-emerald-700 bg-emerald-500/15')
-                                        : (darkMode ? 'text-blue-300 bg-blue-500/20' : 'text-blue-700 bg-blue-500/15')
-                                      : (suggestion as any).isSettingsAction
-                                        ? (darkMode ? 'text-purple-300 bg-purple-500/20' : 'text-purple-700 bg-purple-500/15')
-                                        : (suggestion as any).isHelpAction
-                                          ? (darkMode ? 'text-teal-300 bg-teal-500/20' : 'text-teal-700 bg-teal-500/15')
-                                          : (suggestion as any).isDeveloperAction
-                                            ? (darkMode ? 'text-indigo-300 bg-indigo-500/20' : 'text-indigo-700 bg-indigo-500/15')
-                                            : isHint
-                                              ? (darkMode ? 'text-slate-400 bg-white/10' : 'text-slate-500 bg-slate-900/5')
-                                              : isDirectVisit
-                                                ? (darkMode ? 'text-emerald-300 bg-emerald-500/20' : 'text-emerald-700 bg-emerald-500/15')
-                                                : (darkMode ? 'text-slate-300 bg-white/10' : 'text-slate-500 bg-slate-900/5')
-                                      }`}
+                                    key={website.id}
+                                    data-suggestion-index={adjustedIndex}
+                                    className={`rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
+                                      isSelected
+                                        ? darkMode
+                                          ? 'bg-purple-400/[0.16] ring-1 ring-inset ring-purple-400/25'
+                                          : 'bg-purple-500/[0.12] ring-1 ring-inset ring-purple-500/20'
+                                        : darkMode
+                                          ? 'hover:bg-white/[0.07]'
+                                          : 'hover:bg-slate-900/[0.045]'
+                                    }`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleSearch(e as any, undefined, website);
+                                    }}
+                                    onMouseEnter={() => {
+                                      selectionSourceRef.current = 'pointer';
+                                      setSelectedSuggestionIndex(adjustedIndex);
+                                    }}
+                                    onMouseDown={(e) => e.preventDefault()}
                                   >
-                                    {isHint ? '输入...' : 'Enter'}
+                                    <div className={`flex items-center ${isMobile ? 'gap-2' : 'gap-2.5'} min-w-0`}>
+                                      <div
+                                        className={`${isMobile ? 'w-7 h-7' : 'w-8 h-8'} rounded-lg overflow-hidden ${darkMode ? 'bg-white/[0.08] border-white/[0.12]' : 'bg-white/85 border-slate-900/[0.08]'} border flex-shrink-0 flex items-center justify-center`}
+                                      >
+                                        <img
+                                          src={processFaviconUrl(website.favicon, website.url, website.favicon)}
+                                          alt={website.name}
+                                          className="w-5 h-5 object-contain"
+                                          loading="lazy"
+                                          draggable="false"
+                                          onError={(e) => {
+                                            const img = e.currentTarget as HTMLImageElement;
+                                            if (!img.dataset.fallbackApplied) {
+                                              img.dataset.fallbackApplied = '1';
+                                              img.src = '/icon/favicon.png';
+                                            }
+                                          }}
+                                        />
+                                      </div>
+
+                                      <div className="flex-1 min-w-0">
+                                        <h4 className={`${isMobile ? 'text-xs' : 'text-[13.5px]'} font-medium truncate ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                                          {highlightMatch(website.name, searchQuery)}
+                                        </h4>
+
+                                        <div className={`flex flex-nowrap items-center gap-1.5 mt-0.5 min-w-0 overflow-hidden ${isMobile ? 'text-[10px]' : 'text-[11.5px]'} ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                          <span className="font-mono text-[11px] truncate flex-shrink-0 max-w-[150px]">
+                                            {host}
+                                          </span>
+
+                                          {website.tags.length > 0 && !isMobile && (
+                                            <>
+                                              <span className="opacity-50 flex-shrink-0">·</span>
+                                              <div className="flex flex-nowrap items-center gap-1 overflow-hidden min-w-0">
+                                                {website.tags.slice(0, 2).map((tag, tagIndex) => (
+                                                  <span
+                                                    key={tagIndex}
+                                                    title={tag}
+                                                    className={`px-1.5 py-0.5 rounded-md text-[10.5px] leading-none font-medium whitespace-nowrap truncate max-w-[88px] border ${
+                                                      darkMode
+                                                        ? 'bg-white/[0.08] text-slate-300 border-white/[0.1]'
+                                                        : 'bg-slate-500/10 text-slate-600 border-slate-900/[0.06]'
+                                                    }`}
+                                                  >
+                                                    {tag}
+                                                  </span>
+                                                ))}
+                                              </div>
+                                            </>
+                                          )}
+
+                                          {website.visitCount > 0 && !isMobile && (
+                                            <>
+                                              <span className="opacity-50 flex-shrink-0">·</span>
+                                              <span className={`flex-shrink-0 tabular-nums text-[11px] ${darkMode ? 'text-emerald-400/90' : 'text-emerald-600'}`}>
+                                                {website.visitCount}次
+                                              </span>
+                                            </>
+                                          )}
+
+                                          {distinctNote && !isMobile && (
+                                            <>
+                                              <span className="opacity-50 flex-shrink-0">·</span>
+                                              <span className="truncate min-w-0 opacity-80">
+                                                {distinctNote}
+                                              </span>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      {!isMobile && (
+                                        <span
+                                          className={`ws-kbd flex-shrink-0 transition-opacity duration-150 ${
+                                            isSelected ? 'opacity-100' : 'opacity-0'
+                                          }`}
+                                          aria-hidden="true"
+                                        >
+                                          ↵
+                                        </span>
+                                      )}
+                                    </div>
                                   </div>
-                                </div>
+                                );
+                              })}
+                            </div>
+                          </section>
+                        )}
+
+                        {/* 工作空间建议（极简双行、低饱和徽标与严格单行元数据） */}
+                        {workspaceSuggestions.length > 0 && (
+                          <section
+                            className={
+                              aiSuggestions.length > 0 || websiteSuggestions.length > 0
+                                ? `pt-1 border-t ${darkMode ? 'border-white/[0.08]' : 'border-slate-900/[0.06]'}`
+                                : ''
+                            }
+                          >
+                            <div className="px-2.5 pt-1 pb-1 flex items-center justify-between select-none">
+                              <div className="flex items-center gap-1.5">
+                                <i className={`fa-solid fa-briefcase text-[11px] ${darkMode ? 'text-blue-400' : 'text-blue-600'}`} />
+                                <span className={`text-[11px] font-semibold tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                  工作空间
+                                </span>
                               </div>
-                            );
-                          })}
+                              <span className={`text-[10.5px] tabular-nums ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                                {workspaceSuggestions.length} 项
+                              </span>
+                            </div>
+
+                            <div className="space-y-0.5">
+                              {workspaceSuggestions.map((workspace, index) => {
+                                const adjustedIndex =
+                                  aiSuggestions.length + websiteSuggestions.length + index;
+                                const isSelected = adjustedIndex === selectedSuggestionIndex;
+                                const host = extractHostname(workspace.url);
+                                const categoryLabel = getCategoryDisplayName(workspace.category || 'Default');
+                                const distinctDesc = getDistinctDescription(
+                                  workspace.title,
+                                  workspace.description
+                                );
+
+                                return (
+                                  <div
+                                    key={workspace.id}
+                                    data-suggestion-index={adjustedIndex}
+                                    className={`rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
+                                      isSelected
+                                        ? darkMode
+                                          ? 'bg-blue-400/[0.16] ring-1 ring-inset ring-blue-400/25'
+                                          : 'bg-blue-500/[0.12] ring-1 ring-inset ring-blue-500/20'
+                                        : darkMode
+                                          ? 'hover:bg-white/[0.07]'
+                                          : 'hover:bg-slate-900/[0.045]'
+                                    }`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openUrl(workspace.url);
+                                      setSearchQuery('');
+                                      setShowSuggestions(false);
+                                      setWebsiteSuggestions([]);
+                                      setWorkspaceSuggestions([]);
+                                    }}
+                                    onMouseEnter={() => {
+                                      selectionSourceRef.current = 'pointer';
+                                      setSelectedSuggestionIndex(adjustedIndex);
+                                    }}
+                                    onMouseDown={(e) => e.preventDefault()}
+                                  >
+                                    <div className={`flex items-center ${isMobile ? 'gap-2' : 'gap-2.5'} min-w-0`}>
+                                      {workspace.icon ? (
+                                        <div
+                                          className={`${isMobile ? 'w-7 h-7' : 'w-8 h-8'} rounded-lg flex items-center justify-center flex-shrink-0 border ${
+                                            darkMode
+                                              ? 'bg-white/[0.08] border-white/[0.12]'
+                                              : 'bg-white/85 border-slate-900/[0.08]'
+                                          }`}
+                                        >
+                                          <span className="text-base leading-none">{workspace.icon}</span>
+                                        </div>
+                                      ) : (
+                                        <WorkspaceFavicon
+                                          url={workspace.url}
+                                          title={workspace.title}
+                                          size="sm"
+                                        />
+                                      )}
+
+                                      <div className="flex-1 min-w-0">
+                                        <h4 className={`${isMobile ? 'text-xs' : 'text-[13.5px]'} font-medium truncate ${darkMode ? 'text-slate-100' : 'text-slate-900'}`}>
+                                          {highlightMatch(workspace.title, searchQuery)}
+                                        </h4>
+
+                                        <div className={`flex flex-nowrap items-center gap-1.5 mt-0.5 min-w-0 overflow-hidden ${isMobile ? 'text-[10px]' : 'text-[11.5px]'} ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                          {workspace.category && (
+                                            <span
+                                              className={`px-1.5 py-0.5 rounded-md border text-[10.5px] leading-none font-medium ${getWorkspaceCategoryPillClass(
+                                                workspace.category,
+                                                darkMode
+                                              )}`}
+                                            >
+                                              {categoryLabel}
+                                            </span>
+                                          )}
+
+                                          {host && (
+                                            <>
+                                              {workspace.category && (
+                                                <span className="opacity-50 flex-shrink-0">·</span>
+                                              )}
+                                              <span className="font-mono text-[11px] truncate flex-shrink-0 max-w-[140px]">
+                                                {host}
+                                              </span>
+                                            </>
+                                          )}
+
+                                          {distinctDesc && !isMobile && (
+                                            <>
+                                              <span className="opacity-50 flex-shrink-0">·</span>
+                                              <span className="truncate min-w-0 opacity-85">
+                                                {distinctDesc}
+                                              </span>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      {!isMobile && (
+                                        <span
+                                          className={`ws-kbd flex-shrink-0 transition-opacity duration-150 ${
+                                            isSelected ? 'opacity-100' : 'opacity-0'
+                                          }`}
+                                          aria-hidden="true"
+                                        >
+                                          ↵
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </section>
+                        )}
+
+                        {/* 搜索建议部分 */}
+                        {suggestions.length > 0 && (
+                          <section
+                            className={
+                              aiSuggestions.length > 0 ||
+                              websiteSuggestions.length > 0 ||
+                              workspaceSuggestions.length > 0
+                                ? `pt-1 border-t ${darkMode ? 'border-white/[0.08]' : 'border-slate-900/[0.06]'}`
+                                : ''
+                            }
+                          >
+                            <div className="px-2.5 pt-1 pb-1 flex items-center justify-between select-none">
+                              <div className="flex items-center gap-1.5">
+                                <i className={`fa-solid fa-magnifying-glass text-[11px] ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`} />
+                                <span className={`text-[11px] font-semibold tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                  搜索建议
+                                </span>
+                              </div>
+                              <span className={`text-[10.5px] tabular-nums ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                                {suggestions.length} 项
+                              </span>
+                            </div>
+
+                            <div className="space-y-0.5">
+                              {suggestions.map((suggestion, index) => {
+                                const adjustedIndex =
+                                  index +
+                                  aiSuggestions.length +
+                                  websiteSuggestions.length +
+                                  workspaceSuggestions.length;
+                                const isSelected = adjustedIndex === selectedSuggestionIndex;
+                                const isDirectVisit = (suggestion as any).isDirectVisit;
+                                const isTodoAction = (suggestion as any).isTodoAction;
+                                const isSettingsAction = (suggestion as any).isSettingsAction;
+                                const isHint = (suggestion as any).action === 'hint';
+                                const isAdd = (suggestion as any).action === 'add';
+
+                                return (
+                                  <div
+                                    key={suggestion.id}
+                                    data-suggestion-index={adjustedIndex}
+                                    className={`rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} ${isHint ? 'cursor-default' : 'cursor-pointer'} transition-colors duration-150 select-none ${
+                                      isSelected
+                                        ? darkMode
+                                          ? 'bg-emerald-400/[0.15] ring-1 ring-inset ring-emerald-400/25'
+                                          : 'bg-emerald-500/[0.12] ring-1 ring-inset ring-emerald-500/20'
+                                        : isHint
+                                          ? darkMode
+                                            ? 'bg-white/[0.03]'
+                                            : 'bg-slate-900/[0.025]'
+                                          : darkMode
+                                            ? 'hover:bg-white/[0.07]'
+                                            : 'hover:bg-slate-900/[0.045]'
+                                    }`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if ((suggestion as any).isTodoAction) {
+                                        if ((suggestion as any).action === 'open') {
+                                          setShowTodoModal(true);
+                                          setSearchQuery('');
+                                          setShowSuggestions(false);
+                                          setWebsiteSuggestions([]);
+                                        } else if ((suggestion as any).action === 'hint') {
+                                          return;
+                                        } else if ((suggestion as any).action === 'add' && (suggestion as any).todoText) {
+                                          addTodoToStorage((suggestion as any).todoText);
+                                          setSearchQuery('');
+                                          setShowSuggestions(false);
+                                          setWebsiteSuggestions([]);
+                                        }
+                                      } else if ((suggestion as any).isWorkspaceAction) {
+                                        if ((suggestion as any).action === 'open') {
+                                          setIsWorkspaceOpen(true);
+                                          setSearchQuery('');
+                                          setShowSuggestions(false);
+                                          setWebsiteSuggestions([]);
+                                        }
+                                      } else if ((suggestion as any).isSettingsAction) {
+                                        if ((suggestion as any).action === 'open' && onOpenSettings) {
+                                          onOpenSettings();
+                                          setSearchQuery('');
+                                          setShowSuggestions(false);
+                                          setWebsiteSuggestions([]);
+                                        }
+                                      } else if ((suggestion as any).isHelpAction) {
+                                        if ((suggestion as any).action === 'open') {
+                                          openUrl('/help/');
+                                          setSearchQuery('');
+                                          setShowSuggestions(false);
+                                          setWebsiteSuggestions([]);
+                                        }
+                                      } else if ((suggestion as any).isDeveloperAction) {
+                                        if ((suggestion as any).action === 'open') {
+                                          openUrl('/me/');
+                                          setSearchQuery('');
+                                          setShowSuggestions(false);
+                                          setWebsiteSuggestions([]);
+                                        }
+                                      } else if (isDirectVisit) {
+                                        handleSearch(e as any, suggestion.query, undefined, true);
+                                      } else {
+                                        setSearchQuery(suggestion.text);
+                                        handleSearch(e as any, suggestion.query);
+                                      }
+                                    }}
+                                    onMouseEnter={() => {
+                                      selectionSourceRef.current = 'pointer';
+                                      setSelectedSuggestionIndex(adjustedIndex);
+                                    }}
+                                    onMouseDown={(e) => e.preventDefault()}
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0 select-none">
+                                      {(suggestion as any).isTodoAction ? (
+                                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                                          <i className={`${isHint ? 'fa-solid fa-pencil-alt text-slate-400' : isAdd ? 'fa-solid fa-plus text-emerald-500' : 'fa-solid fa-check-square text-blue-500'} text-xs w-4 text-center select-none`}></i>
+                                          <span className={`${isHint ? (darkMode ? 'bg-white/10 text-slate-300' : 'bg-slate-900/5 text-slate-600') : isAdd ? (darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-700') : (darkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-500/15 text-blue-700')} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
+                                            {isHint ? '提示' : isAdd ? '添加' : 'TODO'}
+                                          </span>
+                                        </div>
+                                      ) : (suggestion as any).isWorkspaceAction ? (
+                                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                                          <i className="fa-solid fa-briefcase text-blue-500 text-xs w-4 text-center select-none"></i>
+                                          <span className={`${darkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-500/15 text-blue-700'} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
+                                            工作空间
+                                          </span>
+                                        </div>
+                                      ) : (suggestion as any).isSettingsAction ? (
+                                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                                          <i className="fa-solid fa-cogs text-purple-500 text-xs w-4 text-center select-none"></i>
+                                          <span className={`${darkMode ? 'bg-purple-500/20 text-purple-300' : 'bg-purple-500/15 text-purple-700'} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
+                                            设置
+                                          </span>
+                                        </div>
+                                      ) : (suggestion as any).isHelpAction ? (
+                                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                                          <i className="fa-solid fa-question-circle text-teal-500 text-xs w-4 text-center select-none"></i>
+                                          <span className={`${darkMode ? 'bg-teal-500/20 text-teal-300' : 'bg-teal-500/15 text-teal-700'} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
+                                            帮助
+                                          </span>
+                                        </div>
+                                      ) : (suggestion as any).isDeveloperAction ? (
+                                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                                          <i className="fa-solid fa-user-circle text-indigo-500 text-xs w-4 text-center select-none"></i>
+                                          <span className={`${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-500/15 text-indigo-700'} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
+                                            开发者
+                                          </span>
+                                        </div>
+                                      ) : isDirectVisit ? (
+                                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                                          <i className="fa-solid fa-external-link-alt text-emerald-500 text-xs w-4 text-center select-none"></i>
+                                          <span className={`${darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-700'} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
+                                            直达
+                                          </span>
+                                        </div>
+                                      ) : (
+                                        <i className="fa-solid fa-magnifying-glass text-slate-400 text-xs w-4 text-center flex-shrink-0 select-none"></i>
+                                      )}
+
+                                      <div className="flex-1 min-w-0 select-none">
+                                        {isTodoAction ? (
+                                          <div className={`font-medium text-[13px] truncate ${isHint ? (darkMode ? 'text-slate-400 italic' : 'text-slate-600 italic') : isAdd ? (darkMode ? 'text-emerald-300' : 'text-emerald-700') : (darkMode ? 'text-blue-300' : 'text-blue-700')}`}>
+                                            {suggestion.text}
+                                          </div>
+                                        ) : isSettingsAction ? (
+                                          <div className={`font-medium text-[13px] truncate ${darkMode ? 'text-purple-300' : 'text-purple-700'}`}>
+                                            {suggestion.text}
+                                          </div>
+                                        ) : (suggestion as any).isHelpAction ? (
+                                          <div className={`font-medium text-[13px] truncate ${darkMode ? 'text-teal-300' : 'text-teal-700'}`}>
+                                            {suggestion.text}
+                                          </div>
+                                        ) : (suggestion as any).isDeveloperAction ? (
+                                          <div className={`font-medium text-[13px] truncate ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>
+                                            {suggestion.text}
+                                          </div>
+                                        ) : isDirectVisit ? (
+                                          <div className="flex items-center gap-2 min-w-0">
+                                            <span className={`font-medium text-[13px] flex-shrink-0 ${darkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                                              直接访问
+                                            </span>
+                                            <span className={`text-xs font-mono truncate ${darkMode ? 'text-emerald-400/80' : 'text-emerald-600'}`}>
+                                              {(suggestion as any).displayUrl}
+                                            </span>
+                                          </div>
+                                        ) : (
+                                          <div className={`font-medium text-[13px] truncate ${darkMode ? 'text-slate-100' : 'text-slate-800'}`}>
+                                            {highlightMatch(suggestion.text, searchQuery)}
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      {!isMobile && (
+                                        isHint ? (
+                                          <span className={`text-[10.5px] flex-shrink-0 ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                                            继续输入
+                                          </span>
+                                        ) : (
+                                          <span
+                                            className={`ws-kbd flex-shrink-0 transition-opacity duration-150 ${
+                                              isSelected ? 'opacity-100' : 'opacity-0'
+                                            }`}
+                                            aria-hidden="true"
+                                          >
+                                            ↵
+                                          </span>
+                                        )
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </section>
+                        )}
+                      </div>
+
+                      {!isMobile && (
+                        <div
+                          className={`relative z-[3] px-3 py-1.5 border-t flex items-center justify-between text-[10.5px] select-none ${
+                            darkMode
+                              ? 'border-white/[0.07] bg-white/[0.02] text-slate-500'
+                              : 'border-slate-900/[0.06] bg-white/25 text-slate-400'
+                          }`}
+                        >
+                          <span>↑↓ 切换 · Enter 打开 · Esc 关闭</span>
+                          <span className="tabular-nums">
+                            共{' '}
+                            {aiSuggestions.length +
+                              websiteSuggestions.length +
+                              workspaceSuggestions.length +
+                              suggestions.length}{' '}
+                            项
+                          </span>
                         </div>
                       )}
-                      </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
