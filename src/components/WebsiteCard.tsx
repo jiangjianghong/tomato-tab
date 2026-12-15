@@ -262,6 +262,10 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
         <motion.div
           data-website-card="true"
           data-acrylic-specular
+          data-snow-surface="card"
+          data-snow-id={id}
+          data-snow-dragging={isDragging ? 'true' : undefined}
+          data-snow-tilt-enabled={!isMobile && !isDragging && !autoSortEnabled ? 'true' : 'false'}
           className={`${getCardClasses()} relative rounded-xl acrylic-tinted acrylic-card-perf ${!isMobile && !isDragging ? 'hover:ring-1 hover:ring-white/40 hover:shadow-[0_12px_28px_-8px_rgba(0,0,0,0.22)] transition-shadow duration-200' : ''}`}
           style={{
             '--acrylic-tint-rgb': cardColor,

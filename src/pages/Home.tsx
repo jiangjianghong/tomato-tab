@@ -802,6 +802,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
                   onExitComplete={onExit}
                   parallaxMode={atmosphereParallaxMode}
                   isSearchFocused={isSearchFocused}
+                  interactive={!isMobile}
                 />
               );
             case 'leaf':

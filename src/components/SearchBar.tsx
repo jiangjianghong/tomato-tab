@@ -1783,6 +1783,8 @@ function SearchBarComponent(props: SearchBarProps = {}) {
               <div className="relative flex-1">
                 <div
                   data-acrylic-specular
+                  data-snow-surface="search"
+                  data-snow-radius={searchBarBorderRadius}
                   className="relative acrylic-tinted w-full ml-3 transition-all duration-200"
                   style={{
                     '--acrylic-tint-rgb': searchBarColor,

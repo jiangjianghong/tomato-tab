@@ -1,16 +1,18 @@
 /**
  * 雪花效果组件
- * 使用双层 Canvas 实现视觉深度效果：
+ * 使用三层 Canvas 实现视觉深度与 UI 物理交互：
  * - 远景层（小雪花，z-0）：位于背景之上、搜索框与卡片下方
- * - 近景层（大雪花/散景，z-[25]）：位于搜索框之上、顶部控件与弹窗之下
+ * - 中景交互层（清晰锐利，z-[5]）：与 UI 同焦平面，落在卡片/搜索框顶边堆积并响应物理交互
+ * - 近景层（大雪花/散景，z-[25]）：位于搜索框之上、下拉建议与弹窗之下（同时承接搜索框顶边积雪）
  */
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useCallback, useState } from 'react';
 import { useAtmosphereParallax, AtmosphereParallaxMode } from './useAtmosphereParallax';
+import { SnowSurfaceEngine } from './snowSurfacePhysics';
 
 export type { AtmosphereParallaxMode as SnowParallaxMode } from './useAtmosphereParallax';
 
-type SnowLayer = 'far' | 'near';
-type SpriteKind = 'far' | 'near' | 'bokeh';
+type SnowLayer = 'far' | 'mid' | 'near';
+type SpriteKind = 'far' | 'mid' | 'near' | 'bokeh';
 type OpacityBucket = 0 | 1 | 2;
 
 interface Snowflake {
@@ -38,11 +40,13 @@ interface SnowEffectProps {
     isExiting?: boolean; // 退场状态：停止生成新粒子，加速飘出
     onExitComplete?: () => void;
     parallaxMode?: AtmosphereParallaxMode; // 鼠标随动模式：关闭 / 仅左键拖动 / 始终随动
-    isSearchFocused?: boolean; // 搜索框聚焦时淡化近景层
+    isSearchFocused?: boolean; // 搜索框聚焦时淡化近景大雪花
+    interactive?: boolean; // 是否启用中景积雪与 UI 物理交互（桌面端默认开启）
 }
 
 interface SnowSprites {
     far: HTMLCanvasElement;
+    mid: HTMLCanvasElement;
     near: HTMLCanvasElement;
     bokeh: HTMLCanvasElement;
 }
@@ -50,11 +54,14 @@ interface SnowSprites {
 // 性能与物理配置
 const SLOW_MOTION_FACTOR = 0.1; // 慢放时速度降为原来的 10%
 const MOTION_DAMPING = 4.5; // 慢放状态指数阻尼系数（1/s）
+const FOCUS_DAMPING = 8.0; // 搜索聚焦淡化近景雪花阻尼系数（1/s）
 const EXIT_SPEED_MULTIPLIER = 2.2; // 退场时下落速度倍率
+const EXIT_MAX_HOLD_MS = 2500; // 退场最长等待积雪消融时间（ms）
 const ENTER_DURATION = 1200; // 入场时长（ms）
 const WRAP_MARGIN = 32; // 左右边界回绕与底部回收边距（CSS px）
 
 const FAR_ALPHAS: readonly [number, number, number] = [0.31, 0.45, 0.59];
+const MID_ALPHAS: readonly [number, number, number] = [0.56, 0.74, 0.90];
 const NEAR_ALPHAS: readonly [number, number, number] = [0.46, 0.66, 0.84];
 
 let cachedSprites: SnowSprites | null = null;
@@ -90,6 +97,12 @@ function getSnowSprites(): SnowSprites | null {
             [0.72, 'rgba(255, 255, 255, 0.30)'],
             [1, 'rgba(255, 255, 255, 0)'],
         ]),
+        mid: createRadialSprite(40, [
+            [0, 'rgba(255, 255, 255, 1)'],
+            [0.52, 'rgba(255, 255, 255, 0.92)'],
+            [0.78, 'rgba(242, 249, 255, 0.42)'],
+            [1, 'rgba(242, 249, 255, 0)'],
+        ]),
         near: createRadialSprite(64, [
             [0, 'rgba(255, 255, 255, 0.98)'],
             [0.38, 'rgba(255, 255, 255, 0.86)'],
@@ -116,17 +129,37 @@ export default function SnowEffect({
     onExitComplete,
     parallaxMode = 'drag',
     isSearchFocused = false,
+    interactive = true,
 }: SnowEffectProps) {
     const maxSnowflakes = particleCount;
     const farCanvasRef = useRef<HTMLCanvasElement>(null);
+    const midCanvasRef = useRef<HTMLCanvasElement>(null);
     const nearCanvasRef = useRef<HTMLCanvasElement>(null);
     const farCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+    const midCtxRef = useRef<CanvasRenderingContext2D | null>(null);
     const nearCtxRef = useRef<CanvasRenderingContext2D | null>(null);
     const sizeRef = useRef({ width: 0, height: 0, dpr: 1 });
 
+    const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+        typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
+    );
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return;
+        const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+        setPrefersReducedMotion(mql.matches);
+        mql.addEventListener('change', onChange);
+        return () => mql.removeEventListener('change', onChange);
+    }, []);
+
+    const isInteractive = interactive && !prefersReducedMotion;
+
     const snowflakesRef = useRef<Snowflake[]>([]);
     const farBucketsRef = useRef<[Snowflake[], Snowflake[], Snowflake[]]>([[], [], []]);
+    const midBucketsRef = useRef<[Snowflake[], Snowflake[], Snowflake[]]>([[], [], []]);
     const nearBucketsRef = useRef<[Snowflake[], Snowflake[], Snowflake[]]>([[], [], []]);
+    const surfaceEngineRef = useRef<SnowSurfaceEngine | null>(null);
 
     const animationFrameRef = useRef<number | null>(null);
     const lastTimeRef = useRef<number>(0);
@@ -136,14 +169,20 @@ export default function SnowEffect({
     const isSlowMotionRef = useRef(isSlowMotion);
     const currentMotionFactorRef = useRef(1);
     const isExitingRef = useRef(isExiting);
+    const exitStartTimeRef = useRef<number | null>(null);
     const onExitCompleteRef = useRef(onExitComplete);
     const hasNotifiedExitRef = useRef(false);
     const mountTimeRef = useRef(0);
+    const isSearchFocusedRef = useRef(isSearchFocused);
+    const nearFocusAlphaRef = useRef(isSearchFocused ? 0.35 : 1);
+    const isInteractiveRef = useRef(isInteractive);
     const stepParallax = useAtmosphereParallax(parallaxMode);
 
     isSlowMotionRef.current = isSlowMotion;
     isExitingRef.current = isExiting;
     onExitCompleteRef.current = onExitComplete;
+    isSearchFocusedRef.current = isSearchFocused;
+    isInteractiveRef.current = isInteractive;
 
     // 风力系统（秒制）
     const windRef = useRef({
@@ -156,15 +195,53 @@ export default function SnowEffect({
 
     // 创建雪花（所有物理属性均与景深 depth 耦合）
     const createSnowflake = useCallback((canvasWidth: number): Snowflake => {
-        const isFar = Math.random() < 0.7;
-        const layer: SnowLayer = isFar ? 'far' : 'near';
-        const depth = isFar
-            ? Math.random() * 0.55
-            : 0.62 + Math.random() * 0.38;
+        const useMidLayer = isInteractiveRef.current;
+        const r = Math.random();
 
-        const radius = isFar
-            ? 1.45 + depth * 2.0
-            : 3.0 + ((depth - 0.62) / 0.38) * 2.8;
+        let layer: SnowLayer;
+        let depth: number;
+        let radius: number;
+        let depthNorm: number;
+        let spriteKind: SpriteKind;
+        let spriteScale: number;
+        let parallaxScale: number;
+
+        if (useMidLayer) {
+            if (r < 0.52) {
+                layer = 'far';
+                depth = Math.random() * 0.48;
+                depthNorm = depth / 0.48;
+                radius = 1.45 + depthNorm * 1.1;
+                spriteKind = 'far';
+                spriteScale = 1.45;
+                parallaxScale = -(4 + (1 - depthNorm) * 12);
+            } else if (r < 0.80) {
+                layer = 'mid';
+                depth = 0.50 + Math.random() * 0.14;
+                depthNorm = (depth - 0.50) / 0.14;
+                radius = 2.0 + depthNorm * 1.0;
+                spriteKind = 'mid';
+                spriteScale = 1.38;
+                parallaxScale = 0; // 与 UI 处于同一焦平面，保持精准碰撞对齐
+            } else {
+                layer = 'near';
+                depth = 0.66 + Math.random() * 0.34;
+                depthNorm = (depth - 0.66) / 0.34;
+                radius = 3.1 + depthNorm * 2.7;
+                spriteKind = depth > 0.82 ? 'bokeh' : 'near';
+                spriteScale = spriteKind === 'bokeh' ? 1.9 : 1.5;
+                parallaxScale = 6 + depthNorm * 16;
+            }
+        } else {
+            const isFar = r < 0.7;
+            layer = isFar ? 'far' : 'near';
+            depth = isFar ? Math.random() * 0.55 : 0.62 + Math.random() * 0.38;
+            depthNorm = isFar ? depth / 0.55 : (depth - 0.62) / 0.38;
+            radius = isFar ? 1.45 + depth * 2.0 : 3.0 + depthNorm * 2.8;
+            spriteKind = isFar ? 'far' : depth > 0.82 ? 'bokeh' : 'near';
+            spriteScale = spriteKind === 'far' ? 1.45 : spriteKind === 'bokeh' ? 1.9 : 1.5;
+            parallaxScale = isFar ? -(4 + (1 - depthNorm) * 12) : 6 + depthNorm * 16;
+        }
 
         const speed = (22 + depth * 56) * (0.88 + Math.random() * 0.24);
         const windFactor = 0.35 + depth * 0.95;
@@ -172,15 +249,8 @@ export default function SnowEffect({
         const swingSpeed = 0.6 + Math.random() * 0.7;
         const swingOffset = Math.random() * Math.PI * 2;
 
-        const depthNorm = isFar ? depth / 0.55 : (depth - 0.62) / 0.38;
         const opacityScore = Math.min(1, Math.max(0, depthNorm * 0.7 + Math.random() * 0.3));
         const opacityBucket: OpacityBucket = opacityScore < 0.34 ? 0 : opacityScore < 0.68 ? 1 : 2;
-
-        const spriteKind: SpriteKind = isFar ? 'far' : depth > 0.82 ? 'bokeh' : 'near';
-        const spriteScale = spriteKind === 'far' ? 1.45 : spriteKind === 'bokeh' ? 1.9 : 1.5;
-        const parallaxScale = isFar
-            ? -(4 + (1 - depth / 0.55) * 12)
-            : 6 + ((depth - 0.62) / 0.38) * 16;
 
         return {
             x: Math.random() * (canvasWidth + WRAP_MARGIN * 2) - WRAP_MARGIN,
@@ -223,6 +293,7 @@ export default function SnowEffect({
     // 动画循环（跟随刷新率，dt 归一化）
     const animate = useCallback((currentTime: number) => {
         const farCtx = farCtxRef.current;
+        const midCtx = midCtxRef.current;
         const nearCtx = nearCtxRef.current;
         if (!farCtx || !nearCtx) return;
 
@@ -245,18 +316,34 @@ export default function SnowEffect({
         // 重置 globalAlpha 后清空画布（额外 +2px 避免小数 DPR 残留边缘像素）
         farCtx.globalAlpha = 1;
         farCtx.clearRect(0, 0, width + 2, height + 2);
+        if (isInteractiveRef.current && midCtx) {
+            midCtx.globalAlpha = 1;
+            midCtx.clearRect(0, 0, width + 2, height + 2);
+        }
         nearCtx.globalAlpha = 1;
         nearCtx.clearRect(0, 0, width + 2, height + 2);
 
-        // 平滑过渡运动系数与鼠标视差（均使用帧率无关指数阻尼）
+        // 平滑过渡运动系数、搜索聚焦淡化系数与鼠标视差
         const targetFactor = isSlowMotionRef.current ? SLOW_MOTION_FACTOR : 1;
         const motionAlpha = 1 - Math.exp(-MOTION_DAMPING * dt);
         currentMotionFactorRef.current += (targetFactor - currentMotionFactorRef.current) * motionAlpha;
         const motionFactor = currentMotionFactorRef.current;
 
+        const targetNearAlpha = isSearchFocusedRef.current ? 0.35 : 1;
+        const focusAlpha = 1 - Math.exp(-FOCUS_DAMPING * dt);
+        nearFocusAlphaRef.current += (targetNearAlpha - nearFocusAlphaRef.current) * focusAlpha;
+
         const { x: px, y: py } = stepParallax(dt);
 
-        // 入场与粒子补充：按屏幕高度与平均滞留时间计算稳态生成速率，避免首屏涌出后出现空档断层
+        if (isExitingRef.current) {
+            if (exitStartTimeRef.current === null) {
+                exitStartTimeRef.current = currentTime;
+            }
+        } else {
+            exitStartTimeRef.current = null;
+        }
+
+        // 入场与粒子补充：按屏幕高度与平均滞留时间计算稳态生成速率
         const flakes = snowflakesRef.current;
         if (isExitingRef.current || flakes.length >= maxSnowflakes) {
             spawnAccumulatorRef.current = 0;
@@ -278,10 +365,14 @@ export default function SnowEffect({
 
         // 清空复用桶
         const farBuckets = farBucketsRef.current;
+        const midBuckets = midBucketsRef.current;
         const nearBuckets = nearBucketsRef.current;
         farBuckets[0].length = 0;
         farBuckets[1].length = 0;
         farBuckets[2].length = 0;
+        midBuckets[0].length = 0;
+        midBuckets[1].length = 0;
+        midBuckets[2].length = 0;
         nearBuckets[0].length = 0;
         nearBuckets[1].length = 0;
         nearBuckets[2].length = 0;
@@ -289,10 +380,13 @@ export default function SnowEffect({
         // 原地双指针更新位置并分桶（零临时数组分配）
         const speedBoost = isExitingRef.current ? EXIT_SPEED_MULTIPLIER : 1;
         const windTime = elapsedSec - wind.start;
+        const surfaceEngine = isInteractiveRef.current ? surfaceEngineRef.current : null;
+        const searchFocused = isSearchFocusedRef.current;
         let writeIdx = 0;
 
         for (let i = 0; i < flakes.length; i++) {
             const flake = flakes[i];
+            const prevY = flake.y;
             const windBase = windEnabled ? wind.speed(windTime, flake.y) * 15 : 0;
 
             flake.x -= windBase * flake.windFactor * motionFactor * dt;
@@ -302,10 +396,19 @@ export default function SnowEffect({
             if (flake.x < -WRAP_MARGIN) flake.x = width + WRAP_MARGIN;
             else if (flake.x > width + WRAP_MARGIN) flake.x = -WRAP_MARGIN;
 
+            if (flake.layer === 'mid' && surfaceEngine && !isExitingRef.current) {
+                const landX = flake.x + Math.sin(flake.swingOffset) * flake.swing;
+                if (surfaceEngine.tryLandFlake(landX, prevY, flake.y, flake.radius, searchFocused)) {
+                    continue;
+                }
+            }
+
             if (flake.y < height + WRAP_MARGIN) {
                 flakes[writeIdx++] = flake;
                 if (flake.layer === 'far') {
                     farBuckets[flake.opacityBucket].push(flake);
+                } else if (flake.layer === 'mid') {
+                    midBuckets[flake.opacityBucket].push(flake);
                 } else {
                     nearBuckets[flake.opacityBucket].push(flake);
                 }
@@ -313,8 +416,25 @@ export default function SnowEffect({
         }
         flakes.length = writeIdx;
 
-        // 退场完成检测：粒子清空后通知一次
-        if (isExitingRef.current && flakes.length === 0 && !hasNotifiedExitRef.current) {
+        // 更新积雪与碎雪物理状态
+        if (surfaceEngine) {
+            const avgWindX = windEnabled ? -wind.speed(windTime, height * 0.4) * 15 * 0.7 : 0;
+            surfaceEngine.update({
+                dt,
+                motionFactor,
+                speedBoost,
+                windSpeedX: avgWindX,
+                viewportWidth: width,
+                viewportHeight: height,
+                isExiting: isExitingRef.current,
+                isSearchFocused: searchFocused,
+            });
+        }
+
+        // 退场完成检测：粒子与积雪清空（或达到最长消融上限）后通知一次
+        const exitElapsed = exitStartTimeRef.current !== null ? currentTime - exitStartTimeRef.current : 0;
+        const surfacesCleared = !surfaceEngine || !surfaceEngine.hasActiveContent() || exitElapsed >= EXIT_MAX_HOLD_MS;
+        if (isExitingRef.current && flakes.length === 0 && surfacesCleared && !hasNotifiedExitRef.current) {
             hasNotifiedExitRef.current = true;
             onExitCompleteRef.current?.();
         }
@@ -322,6 +442,7 @@ export default function SnowEffect({
         // 按景深层与 3 档透明度分桶批量绘制预渲染柔和雪花精灵
         const sprites = getSnowSprites();
         if (sprites) {
+            // 1. 远景层
             for (let b = 0; b < 3; b++) {
                 const fb = farBuckets[b];
                 if (fb.length > 0) {
@@ -335,10 +456,39 @@ export default function SnowEffect({
                         farCtx.drawImage(sprites[flake.spriteKind], drawX - half, drawY - half, size, size);
                     }
                 }
+            }
 
+            // 2. 中景交互层：中景飘雪 + 卡片积雪 + 卡片层碎雪
+            if (isInteractiveRef.current && midCtx) {
+                for (let b = 0; b < 3; b++) {
+                    const mb = midBuckets[b];
+                    if (mb.length > 0) {
+                        midCtx.globalAlpha = MID_ALPHAS[b];
+                        for (let i = 0; i < mb.length; i++) {
+                            const flake = mb[i];
+                            const drawX = flake.x + Math.sin(flake.swingOffset) * flake.swing;
+                            const drawY = flake.y;
+                            const size = flake.radius * 2 * flake.spriteScale;
+                            const half = size * 0.5;
+                            midCtx.drawImage(sprites[flake.spriteKind], drawX - half, drawY - half, size, size);
+                        }
+                    }
+                }
+                midCtx.globalAlpha = 1;
+                surfaceEngine?.renderCardLayer(midCtx, sprites.mid);
+            }
+
+            // 3. 近景层：先以满透明度绘制搜索框顶边积雪，再叠画受聚焦淡化的近景大雪花
+            if (surfaceEngine) {
+                nearCtx.globalAlpha = 1;
+                surfaceEngine.renderSearchLayer(nearCtx, sprites.mid);
+            }
+
+            const nearFade = nearFocusAlphaRef.current;
+            for (let b = 0; b < 3; b++) {
                 const nb = nearBuckets[b];
                 if (nb.length > 0) {
-                    nearCtx.globalAlpha = NEAR_ALPHAS[b];
+                    nearCtx.globalAlpha = NEAR_ALPHAS[b] * nearFade;
                     for (let i = 0; i < nb.length; i++) {
                         const flake = nb[i];
                         const drawX = flake.x + Math.sin(flake.swingOffset) * flake.swing + px * flake.parallaxScale;
@@ -357,6 +507,7 @@ export default function SnowEffect({
     // 调整 Canvas 大小（高分屏 DPR 适配 + Context 缓存）
     const resizeCanvas = useCallback(() => {
         const farCanvas = farCanvasRef.current;
+        const midCanvas = midCanvasRef.current;
         const nearCanvas = nearCanvasRef.current;
         if (!farCanvas || !nearCanvas) return;
 
@@ -365,24 +516,44 @@ export default function SnowEffect({
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         sizeRef.current = { width, height, dpr };
 
-        farCanvas.width = Math.round(width * dpr);
-        farCanvas.height = Math.round(height * dpr);
-        farCanvas.style.width = `${width}px`;
-        farCanvas.style.height = `${height}px`;
+        const applyCanvasSize = (canvas: HTMLCanvasElement): CanvasRenderingContext2D | null => {
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+            const ctx = canvas.getContext('2d');
+            ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return ctx;
+        };
 
-        nearCanvas.width = Math.round(width * dpr);
-        nearCanvas.height = Math.round(height * dpr);
-        nearCanvas.style.width = `${width}px`;
-        nearCanvas.style.height = `${height}px`;
-
-        const farCtx = farCanvas.getContext('2d');
-        const nearCtx = nearCanvas.getContext('2d');
-        farCtxRef.current = farCtx;
-        nearCtxRef.current = nearCtx;
-
-        farCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-        nearCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+        farCtxRef.current = applyCanvasSize(farCanvas);
+        midCtxRef.current = midCanvas ? applyCanvasSize(midCanvas) : null;
+        nearCtxRef.current = applyCanvasSize(nearCanvas);
     }, []);
+
+    // 生命周期与物理表面引擎挂载
+    useEffect(() => {
+        if (!isInteractive) {
+            surfaceEngineRef.current?.detach();
+            midCtxRef.current = null;
+            const midBuckets = midBucketsRef.current;
+            midBuckets[0].length = 0;
+            midBuckets[1].length = 0;
+            midBuckets[2].length = 0;
+            return;
+        }
+
+        if (!surfaceEngineRef.current) {
+            surfaceEngineRef.current = new SnowSurfaceEngine();
+        }
+        const engine = surfaceEngineRef.current;
+        engine.attach();
+        resizeCanvas();
+
+        return () => {
+            engine.detach();
+        };
+    }, [isInteractive, resizeCanvas]);
 
     useEffect(() => {
         resizeCanvas();
@@ -391,6 +562,7 @@ export default function SnowEffect({
         window.addEventListener('resize', resizeCanvas);
 
         const farBuckets = farBucketsRef.current;
+        const midBuckets = midBucketsRef.current;
         const nearBuckets = nearBucketsRef.current;
 
         return () => {
@@ -399,6 +571,9 @@ export default function SnowEffect({
             farBuckets[0].length = 0;
             farBuckets[1].length = 0;
             farBuckets[2].length = 0;
+            midBuckets[0].length = 0;
+            midBuckets[1].length = 0;
+            midBuckets[2].length = 0;
             nearBuckets[0].length = 0;
             nearBuckets[1].length = 0;
             nearBuckets[2].length = 0;
@@ -420,6 +595,7 @@ export default function SnowEffect({
             }
             if (animationFrameRef.current === null) {
                 lastTimeRef.current = performance.now();
+                surfaceEngineRef.current?.resetTemporalState();
                 animationFrameRef.current = requestAnimationFrame(animate);
             }
         };
@@ -441,13 +617,24 @@ export default function SnowEffect({
                 className="fixed inset-0 pointer-events-none z-0"
                 style={{ background: 'transparent' }}
             />
-            {/* 近景层 - 大雪花与离焦散景，在搜索框之上、弹窗与顶部控件之下 */}
+            {/* 中景交互层 - 锐利中景雪花、卡片顶边积雪与卡片碎雪（位于搜索聚焦模糊遮罩 z-10 之下） */}
+            {isInteractive && (
+                <canvas
+                    ref={midCanvasRef}
+                    className="fixed inset-0 pointer-events-none z-[5] transition-opacity duration-300"
+                    style={{
+                        background: 'transparent',
+                        opacity: isPaused ? 0 : 1,
+                    }}
+                />
+            )}
+            {/* 近景层 - 搜索框顶边积雪与大雪花/散景，在搜索框之上、下拉建议与顶部控件之下 */}
             <canvas
                 ref={nearCanvasRef}
                 className="fixed inset-0 pointer-events-none z-[25] transition-opacity duration-300"
                 style={{
                     background: 'transparent',
-                    opacity: isPaused ? 0 : isSearchFocused ? 0.35 : 1,
+                    opacity: isPaused ? 0 : 1,
                 }}
             />
         </>
