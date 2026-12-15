@@ -409,7 +409,7 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                                                     {formatDate(announcement.created_at)}
                                                                 </span>
                                                             </div>
-                                                            <p className="text-slate-700 dark:text-slate-200 text-sm leading-relaxed whitespace-pre-wrap">{announcement.content}</p>
+                                                            <p className="text-slate-700 dark:text-slate-200 text-sm leading-relaxed whitespace-pre-wrap select-text">{announcement.content}</p>
 
                                                             {/* 回复区域 */}
                                                             <div className="mt-4 pt-3 border-t border-white/40 dark:border-white/10">

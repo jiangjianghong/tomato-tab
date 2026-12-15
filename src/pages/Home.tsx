@@ -196,6 +196,68 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     };
   }, [setIsSlowMotion]);
 
+  // 在输入框/可选区域外按住鼠标拖动时，禁止框选延展进搜索框或其他输入控件
+  useEffect(() => {
+    let isDraggingOutside = false;
+
+    const clearOutsideDrag = () => {
+      isDraggingOutside = false;
+      document.documentElement.removeAttribute('data-outside-drag');
+    };
+
+    const shouldAllowSelectionStart = (target: EventTarget | null): boolean => {
+      if (!(target instanceof Node)) return false;
+      const el = target instanceof HTMLElement ? target : target.parentElement;
+      if (!el) return false;
+      return Boolean(
+        el.closest(
+          'input, textarea, select, label, [contenteditable="true"], .select-text, [data-allow-select], [data-workspace-modal] a'
+        )
+      );
+    };
+
+    const handleMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      if (shouldAllowSelectionStart(e.target)) {
+        clearOutsideDrag();
+        return;
+      }
+      isDraggingOutside = true;
+      document.documentElement.setAttribute('data-outside-drag', 'true');
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (isDraggingOutside && (e.buttons & 1) === 0) {
+        clearOutsideDrag();
+      }
+    };
+
+    const handleSelectStart = (e: Event) => {
+      if (isDraggingOutside) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('mousedown', handleMouseDown, true);
+    document.addEventListener('selectstart', handleSelectStart, true);
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    window.addEventListener('mouseup', clearOutsideDrag);
+    window.addEventListener('blur', clearOutsideDrag);
+    window.addEventListener('dragend', clearOutsideDrag);
+    window.addEventListener('contextmenu', clearOutsideDrag);
+
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown, true);
+      document.removeEventListener('selectstart', handleSelectStart, true);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', clearOutsideDrag);
+      window.removeEventListener('blur', clearOutsideDrag);
+      window.removeEventListener('dragend', clearOutsideDrag);
+      window.removeEventListener('contextmenu', clearOutsideDrag);
+      document.documentElement.removeAttribute('data-outside-drag');
+    };
+  }, []);
+
   // 检查当前壁纸是否已收藏
   useEffect(() => {
     const checkIfFavorited = async () => {
@@ -700,7 +762,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     const gridClasses = getGridClasses();
 
     return {
-      container: `relative min-h-[100dvh] ${isMobile ? 'pt-[12vh]' : 'pt-[33vh]'}`,
+      container: `relative min-h-[100dvh] select-none ${isMobile ? 'pt-[12vh]' : 'pt-[33vh]'}`,
       searchContainer: searchBarLayout.containerClass,
       cardContainer: `${isMobile ? 'pt-2 pb-4' : 'pt-16 pb-8'} px-2 max-w-6xl mx-auto`,
       gridLayout: gridClasses,

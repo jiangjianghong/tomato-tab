@@ -39,15 +39,23 @@ body {
 }
 
 /* 全局兼容性样式 */
-* {
-  user-select: text;
-  user-select: text;
-}
-
 button,
 [role='button'] {
   user-select: none;
-  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable='true'] {
+  user-select: text;
+}
+
+/* 在输入框外部按下鼠标拖动时，禁止误选中输入框内文字 */
+html[data-outside-drag='true'] input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='button']):not([type='submit']):not([type='reset']):not([type='color']):not([type='file']),
+html[data-outside-drag='true'] textarea,
+html[data-outside-drag='true'] [contenteditable='true'] {
+  user-select: none !important;
+  pointer-events: none !important;
 }
 
 @keyframes particle-burst {
