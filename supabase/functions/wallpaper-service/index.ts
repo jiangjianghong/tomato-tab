@@ -1,234 +1,203 @@
 // Wallpaper Service - Supabase Edge Function
-// 获取Bing每日壁纸，避免外部服务被墙问题
+// 仅返回 Bing 每日壁纸元数据（JSON）或 302 重定向到 cn.bing.com CDN，不再中转或存储图片二进制数据
 
-import { corsHeaders } from '../_shared/cors.ts'
+import { corsHeaders } from '../_shared/cors.ts';
 
-console.log("Wallpaper Service started");
+interface WallpaperMetadataPayload {
+  date: string;
+  urlbase: string;
+  title: string;
+  copyright: string;
+  urls: {
+    '4k': string;
+    '1080p': string;
+    '720p': string;
+    mobile: string;
+  };
+  fallbackUrls: {
+    '4k': string;
+    '1080p': string;
+    '720p': string;
+    mobile: string;
+  };
+}
 
-// 支持的壁纸分辨率
-const RESOLUTIONS = {
-  'uhd': '3840x2160',    // 4K
-  '1920x1080': '1920x1080', // 1080p
-  '1366x768': '1366x768',   // 720p
-  'mobile': '1080x1920'     // 移动端
+interface BingImageItem {
+  urlbase?: string;
+  title?: string;
+  copyright?: string;
+}
+
+const RESOLUTION_SUFFIX_MAP = {
+  '4k': '_UHD.jpg',
+  '1080p': '_1920x1080.jpg',
+  '720p': '_1366x768.jpg',
+  mobile: '_1080x1920.jpg',
+} as const;
+
+const LEGACY_RESOLUTION_MAP: Record<string, keyof WallpaperMetadataPayload['urls']> = {
+  uhd: '4k',
+  '4k': '4k',
+  '3840x2160': '4k',
+  '1920x1080': '1080p',
+  '1080p': '1080p',
+  '1366x768': '720p',
+  '720p': '720p',
+  mobile: 'mobile',
+  '1080x1920': 'mobile',
 };
 
-// 获取中国时区的时间对象
-// 获取中国时区的时间对象
-function getChinaDate(): Date {
+// 按日缓存（Isolate 生命周期内复用，避免重复请求 Bing 接口）
+let cachedDate: string | null = null;
+let cachedPayload: WallpaperMetadataPayload | null = null;
+
+function getChinaDateString(): string {
   const now = new Date();
-  // 直接使用 UTC 时间戳 + 8小时
-  return new Date(now.getTime() + (8 * 60 * 60 * 1000));
+  const chinaTime = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+  return chinaTime.toISOString().split('T')[0];
 }
 
-// 注意：以前的 BING_SOURCES 和 getBingImageId/getTodayId 已移除
-// 因为直接构造的 Bing 图片 URL 无效（ID 格式不对）
-// 实际使用的是 HPImageArchive API 返回的真实 URL
-
-// 获取Bing每日壁纸元数据
-async function getBingWallpaperMetadata(): Promise<any> {
+async function fetchBingMetadataFrom(endpoint: string): Promise<BingImageItem | null> {
   try {
-    const response = await fetch('https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN', {
+    const response = await fetch(endpoint, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; WallpaperBot/1.0)',
+        Accept: 'application/json',
       },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(6000),
     });
 
-    if (response.ok) {
-      const data = await response.json();
-      if (data.images && data.images[0]) {
-        return data.images[0];
-      }
+    if (!response.ok) {
+      return null;
     }
-  } catch (error: any) {
-    console.log('获取Bing元数据失败:', error.message || error);
+
+    const data = await response.json();
+    const image = data?.images?.[0];
+    if (image && typeof image.urlbase === 'string' && image.urlbase.length > 0) {
+      return image;
+    }
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.log(`获取 Bing 元数据失败 (${endpoint}):`, message);
   }
   return null;
 }
 
-// 获取壁纸图片
-async function fetchWallpaperImage(imageUrl: string): Promise<ArrayBuffer | null> {
-  try {
-    console.log(`尝试获取壁纸: ${imageUrl}`);
+async function getBingWallpaperMetadata(): Promise<BingImageItem | null> {
+  const cnMeta = await fetchBingMetadataFrom(
+    'https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN'
+  );
+  if (cnMeta) return cnMeta;
 
-    const response = await fetch(imageUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; WallpaperBot/1.0)',
-        'Accept': 'image/*,*/*;q=0.8',
-        'Referer': 'https://www.bing.com/',
-      },
-      signal: AbortSignal.timeout(45000), // 45秒超时
-    });
-
-    if (response.ok) {
-      const imageData = await response.arrayBuffer();
-      console.log(`成功获取壁纸: ${imageUrl} (${imageData.byteLength} bytes)`);
-      return imageData;
-    }
-  } catch (error: any) {
-    console.log(`获取壁纸失败: ${imageUrl} - ${error.message || error}`);
-  }
-  return null;
+  return await fetchBingMetadataFrom(
+    'https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=zh-CN'
+  );
 }
 
-// 主处理函数
+function buildPayload(today: string, meta: BingImageItem): WallpaperMetadataPayload {
+  const urlbase = meta.urlbase!;
+  return {
+    date: today,
+    urlbase,
+    title: meta.title || '',
+    copyright: meta.copyright || '',
+    urls: {
+      '4k': `https://cn.bing.com${urlbase}${RESOLUTION_SUFFIX_MAP['4k']}`,
+      '1080p': `https://cn.bing.com${urlbase}${RESOLUTION_SUFFIX_MAP['1080p']}`,
+      '720p': `https://cn.bing.com${urlbase}${RESOLUTION_SUFFIX_MAP['720p']}`,
+      mobile: `https://cn.bing.com${urlbase}${RESOLUTION_SUFFIX_MAP.mobile}`,
+    },
+    fallbackUrls: {
+      '4k': `https://www.bing.com${urlbase}${RESOLUTION_SUFFIX_MAP['4k']}`,
+      '1080p': `https://www.bing.com${urlbase}${RESOLUTION_SUFFIX_MAP['1080p']}`,
+      '720p': `https://www.bing.com${urlbase}${RESOLUTION_SUFFIX_MAP['720p']}`,
+      mobile: `https://www.bing.com${urlbase}${RESOLUTION_SUFFIX_MAP.mobile}`,
+    },
+  };
+}
+
 // @ts-ignore: Deno global
-Deno.serve(async (req) => {
+Deno.serve(async (req: Request) => {
   const { url, method } = req;
   const requestUrl = new URL(url);
 
-  // 处理CORS预检请求
   if (method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
 
   try {
-    // 获取参数
-    const resolution = requestUrl.searchParams.get('resolution') || 'uhd';
+    const today = getChinaDateString();
     const forceRefresh = requestUrl.searchParams.get('refresh') === 'true';
+    const formatParam = requestUrl.searchParams.get('format');
+    const resolutionParam = requestUrl.searchParams.get('resolution');
+    const acceptHeader = req.headers.get('accept') || '';
 
-    // 验证分辨率参数
-    const targetResolution = RESOLUTIONS[resolution as keyof typeof RESOLUTIONS] || RESOLUTIONS['uhd'];
+    let payload = !forceRefresh && cachedDate === today ? cachedPayload : null;
 
-    console.log(`壁纸请求: ${resolution} (${targetResolution})`);
-
-    // 生成缓存键 - 基于日期和分辨率 (使用UTC+8)
-    const today = getChinaDate().toISOString().split('T')[0];
-    const cacheKey = `wallpaper-${today}-${resolution}.jpg`;
-
-    // 获取Supabase环境变量
-    // @ts-ignore: Deno global
-    const supabaseUrl = Deno.env.get('SUPABASE_URL');
-    // @ts-ignore: Deno global
-    const supabaseKey = Deno.env.get('SUPABASE_ANON_KEY');
-
-    // 如果不强制刷新，先检查缓存
-    if (!forceRefresh && supabaseUrl && supabaseKey) {
-      try {
-        const cacheResponse = await fetch(`${supabaseUrl}/storage/v1/object/wallpapers/${cacheKey}`, {
-          headers: {
-            'Authorization': `Bearer ${supabaseKey}`,
-          },
-        });
-
-        if (cacheResponse.ok) {
-          console.log(`使用缓存壁纸: ${cacheKey}`);
-          const cachedData = await cacheResponse.arrayBuffer();
-          return new Response(cachedData, {
-            headers: {
-              ...corsHeaders,
-              'Content-Type': 'image/jpeg',
-              'Cache-Control': 'public, max-age=43200', // 12小时缓存
-              'X-Wallpaper-Source': 'cache',
-              'X-Wallpaper-Date': today,
-            },
-          });
-        }
-      } catch (error) {
-        console.log(`缓存未找到: ${cacheKey}`);
-      }
-    }
-
-    // 获取Bing壁纸元数据
-    const metadata = await getBingWallpaperMetadata();
-    let imageUrl = '';
-    let wallpaperData: ArrayBuffer | null = null;
-
-    if (metadata && metadata.urlbase) {
-      // 确定尝试的分辨率列表
-      let resolutionCandidates = [targetResolution];
-
-      // 如果请求的是4K，优先尝试 UHD，失败后依次尝试 3840x2160, 1920x1200, 1920x1080
-      // 这样确保即使4K不可用，也能获取到当天的Bing壁纸（只是分辨率低一些）
-      if (targetResolution === '3840x2160') {
-        resolutionCandidates = ['UHD', '3840x2160', '1920x1200', '1920x1080'];
+    if (!payload) {
+      const meta = await getBingWallpaperMetadata();
+      if (!meta) {
+        return new Response(
+          JSON.stringify({
+            error: '无法获取今日 Bing 壁纸元数据',
+            date: today,
+            message: '服务端暂时无法连接 Bing 元数据接口，请稍后重试',
+          }),
+          {
+            status: 503,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' },
+          }
+        );
       }
 
-      // 尝试获取壁纸（按优先级）
-      for (const res of resolutionCandidates) {
-        const url = `https://www.bing.com${metadata.urlbase}_${res}.jpg`;
-        wallpaperData = await fetchWallpaperImage(url);
-
-        if (wallpaperData) {
-          imageUrl = url;
-          console.log(`成功获取分辨率 ${res} 的壁纸`);
-          break;
-        }
-      }
+      payload = buildPayload(today, meta);
+      cachedDate = today;
+      cachedPayload = payload;
     }
 
+    const wantsJson =
+      formatParam === 'json' ||
+      (acceptHeader.includes('application/json') && !resolutionParam);
 
-    // 如果 Bing 壁纸获取失败，直接返回错误
-    // 让客户端决定如何处理（使用本地缓存或显示默认图片）
-    if (!wallpaperData) {
-      console.log('Bing壁纸获取失败，返回错误');
-      return new Response(
-        JSON.stringify({
-          error: '无法获取今日Bing壁纸',
-          resolution: targetResolution,
-          date: today,
-          message: '服务端无法从Bing获取壁纸，请稍后重试'
-        }),
-        {
-          status: 503,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        }
-      );
+    if (wantsJson) {
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=43200, stale-while-revalidate=86400',
+          'X-Wallpaper-Date': today,
+        },
+      });
     }
 
+    // 兼容旧版直接以图片 URL 调用的客户端：302 重定向至 cn.bing.com CDN
+    const mappedResolution =
+      LEGACY_RESOLUTION_MAP[(resolutionParam || 'uhd').toLowerCase()] || '4k';
+    const targetUrl = payload.urls[mappedResolution];
 
-    // 缓存壁纸到Storage（使用 upsert 模式确保覆盖旧文件）
-    if (supabaseUrl && supabaseKey) {
-      try {
-        // 使用 x-upsert: true 头部确保覆盖已存在的文件
-        const uploadResponse = await fetch(`${supabaseUrl}/storage/v1/object/wallpapers/${cacheKey}`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${supabaseKey}`,
-            'Content-Type': 'image/jpeg',
-            'x-upsert': 'true',  // 关键：确保覆盖已存在的文件
-          },
-          body: wallpaperData,
-        });
-
-        if (uploadResponse.ok) {
-          console.log(`成功缓存壁纸: ${cacheKey}`);
-        } else {
-          const errorText = await uploadResponse.text();
-          console.log(`缓存壁纸响应异常: ${uploadResponse.status} - ${errorText}`);
-        }
-      } catch (error: any) {
-        console.log('缓存壁纸失败:', error.message || error);
-      }
-    }
-
-
-    // 返回壁纸数据
-    return new Response(wallpaperData, {
+    return new Response(null, {
+      status: 302,
       headers: {
         ...corsHeaders,
-        'Content-Type': 'image/jpeg',
-        'Cache-Control': 'public, max-age=43200', // 12小时缓存
-        'X-Wallpaper-Source': imageUrl,
-        'X-Wallpaper-Resolution': targetResolution,
+        Location: targetUrl,
+        'Cache-Control': 'public, max-age=43200',
+        'X-Wallpaper-Source': targetUrl,
         'X-Wallpaper-Date': today,
-        'X-Wallpaper-Size': wallpaperData.byteLength.toString(),
       },
     });
-
-
-  } catch (error: any) {
-    console.error('壁纸服务错误:', error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('壁纸服务错误:', message);
 
     return new Response(
       JSON.stringify({
         error: '壁纸服务内部错误',
-        message: error.message || String(error)
+        message,
       }),
       {
         status: 500,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' },
       }
     );
   }

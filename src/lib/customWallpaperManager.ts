@@ -589,7 +589,7 @@ class CustomWallpaperManager {
       // 完整 URL 示例: https://www.bing.com/th?id=OHR.LakeAubert_ZH-CN4567890123_UHD.jpg
       // 或者路径格式: https://www.bing.com/th/id/OHR.LakeAubert_ZH-CN4567890123_1920x1080.jpg
       // 注意：OHR ID 可能在 URL 参数中，所以需要在完整 URL 中搜索
-      const bingMatch = url.match(/OHR\.([A-Za-z0-9]+)_[A-Z]{2,3}-[A-Z]{2,3}\d+/);
+      const bingMatch = url.match(/OHR\.([A-Za-z0-9_-]+)_[A-Z]{2,3}-[A-Z]{2,3}\d+/);
       if (bingMatch) {
         logger.wallpaper.debug('提取 Bing OHR ID:', bingMatch[0]);
         return bingMatch[0];

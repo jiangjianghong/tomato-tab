@@ -70,16 +70,8 @@
   </script>
 
   <!-- 预连接到重要的第三方域名 -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
-    rel="stylesheet"
-  />
-  <link rel="preconnect" href="https://bing.img.run" />
-  <link rel="preconnect" href="https://www.google.com" />
+  <link rel="preconnect" href="https://cn.bing.com" crossorigin />
   <link rel="preconnect" href="https://favicon.yandex.net" />
-  <link rel="preconnect" href="https://icons.duckduckgo.com" />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" />
   <link rel="preconnect" href="https://favicon.im" />
 
@@ -95,10 +87,8 @@
   <link rel="dns-prefetch" href="//cdnjs.cloudflare.com" />
 
   <!-- DNS预取常用域名 -->
-  <link rel="dns-prefetch" href="//source.unsplash.com" />
+  <link rel="dns-prefetch" href="//cn.bing.com" />
   <link rel="dns-prefetch" href="//github.githubassets.com" />
-  <link rel="dns-prefetch" href="//bing.img.run" />
-  <link rel="dns-prefetch" href="//icons.duckduckgo.com" />
 
   <!-- 预连接Supabase -->
   <link rel="preconnect" href="https://wxheqargopbsrruootyr.supabase.co" />
@@ -150,15 +140,9 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        // 强制使用带时间戳的路径避免缓存问题
-        const timestamp = Date.now();
-        const swPath = './sw.js?v=' + timestamp;
+        const swPath = './sw.js';
 
-        console.log('🔧 尝试注册Service Worker:', swPath);
-        console.log('🌐 当前URL:', window.location.href);
-        console.log('📍 当前路径:', window.location.pathname);
-
-        navigator.serviceWorker.register(swPath)
+        navigator.serviceWorker.register(swPath, { updateViaCache: 'none' })
           .then((registration) => {
             console.log('✅ Service Worker 注册成功:', registration.scope);
           })

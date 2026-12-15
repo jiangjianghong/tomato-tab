@@ -302,9 +302,62 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     }
   };
 
-  // 壁纸加载 - 统一处理挂载和分辨率变化
+  // 壁纸加载 - 统一处理挂载、分辨率变化及后台更新推送
   // 注意：所有日期检测逻辑都在 optimizedWallpaperService 中统一处理
   useEffect(() => {
+    let cancelled = false;
+
+    const applyImageWallpaper = (url: string, originalUrl?: string) => {
+      if (cancelled || !url) return;
+
+      setWallpaperLoaded(false);
+
+      const img = new Image();
+      if (!url.startsWith('blob:') && !url.startsWith('/')) {
+        img.crossOrigin = 'anonymous';
+      }
+
+      img.onload = async () => {
+        if (cancelled) return;
+
+        setBgImage(url);
+        setBgOriginalUrl(originalUrl);
+
+        // 智能遮罩模式：分析壁纸颜色（在图片加载完成后进行）
+        if (darkOverlayMode === 'smart') {
+          try {
+            const wallpaperId = wallpaperResolution === 'custom' ? 'current-custom' : undefined;
+            const needsOverlay = await shouldApplyOverlay(url, wallpaperId);
+            if (!cancelled) {
+              setSmartOverlayNeeded(needsOverlay);
+              logger.debug('🎨 智能遮罩检测结果:', needsOverlay ? '需要遮罩' : '不需要遮罩');
+            }
+          } catch (error) {
+            logger.warn('壁纸颜色分析失败:', error);
+            if (!cancelled) {
+              setSmartOverlayNeeded(false);
+            }
+          }
+        }
+
+        // 延迟一帧设置加载完成，确保transition生效
+        requestAnimationFrame(() => {
+          if (!cancelled) {
+            setWallpaperLoaded(true);
+          }
+        });
+      };
+
+      img.onerror = () => {
+        if (cancelled) return;
+        setBgImage(url);
+        setBgOriginalUrl(originalUrl);
+        setWallpaperLoaded(true);
+      };
+
+      img.src = url;
+    };
+
     const loadWallpaper = async () => {
       try {
         logger.debug('🖼️ 开始加载壁纸，分辨率:', wallpaperResolution);
@@ -319,10 +372,12 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
             isVideo = current?.metadata.type === 'video';
           }
         }
+        if (cancelled) return;
         setBgType(isVideo ? 'video' : 'image');
 
         // 调用壁纸服务获取壁纸（日期检测和缓存逻辑在服务中统一处理）
         const result = await optimizedWallpaperService.getWallpaper(wallpaperResolution);
+        if (cancelled) return;
 
         if (result.url) {
           logger.debug(result.isFromCache ? '📦 使用缓存壁纸' : '🌐 加载新壁纸', {
@@ -331,45 +386,14 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
             type: isVideo ? 'video' : 'image',
           });
 
-          // 重置加载状态，实现淡入效果
-          setWallpaperLoaded(false);
-
           if (isVideo) {
             // 视频壁纸：直接设置，由 <video> 元素处理加载
+            setWallpaperLoaded(false);
             setBgImage(result.url);
             setBgOriginalUrl(result.originalUrl);
             // 视频 loadeddata 事件中设置 wallpaperLoaded
           } else {
-            // 图片壁纸：预加载
-            const img = new Image();
-            img.onload = async () => {
-              setBgImage(result.url);
-              setBgOriginalUrl(result.originalUrl);
-
-              // 智能遮罩模式：分析壁纸颜色（在图片加载完成后进行）
-              if (darkOverlayMode === 'smart') {
-                try {
-                  const wallpaperId = wallpaperResolution === 'custom' ? 'current-custom' : undefined;
-                  const needsOverlay = await shouldApplyOverlay(result.url, wallpaperId);
-                  setSmartOverlayNeeded(needsOverlay);
-                  logger.debug('🎨 智能遮罩检测结果:', needsOverlay ? '需要遮罩' : '不需要遮罩');
-                } catch (error) {
-                  logger.warn('壁纸颜色分析失败:', error);
-                  setSmartOverlayNeeded(false);
-                }
-              }
-
-              // 延迟一帧设置加载完成，确保transition生效
-              requestAnimationFrame(() => {
-                setWallpaperLoaded(true);
-              });
-            };
-            img.onerror = () => {
-              setBgImage(result.url);
-              setBgOriginalUrl(result.originalUrl);
-              setWallpaperLoaded(true);
-            };
-            img.src = result.url;
+            applyImageWallpaper(result.url, result.originalUrl);
           }
 
           // 如果缓存的不是今天的壁纸，记录警告
@@ -377,20 +401,39 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
             logger.warn('⚠️ 使用的是过期壁纸缓存，后台正在更新');
           }
         } else {
-          logger.warn('❌ 无法获取壁纸');
+          logger.warn('❌ 无法获取壁纸，等待后台重试');
           setBgImage('');
           setBgOriginalUrl(undefined);
           setWallpaperLoaded(true); // 确保不会一直透明
         }
       } catch (error) {
         logger.warn('获取壁纸失败:', error);
-        setBgImage('');
-        setBgOriginalUrl(undefined);
-        setWallpaperLoaded(true); // 确保不会一直透明
+        if (!cancelled) {
+          setBgImage('');
+          setBgOriginalUrl(undefined);
+          setWallpaperLoaded(true); // 确保不会一直透明
+        }
       }
     };
 
+    const unsubscribe = optimizedWallpaperService.subscribe((update) => {
+      if (
+        !cancelled &&
+        update.resolution === wallpaperResolution &&
+        wallpaperResolution !== 'custom'
+      ) {
+        logger.debug('✨ 收到后台壁纸更新推送，自动刷新显示');
+        setBgType('image');
+        applyImageWallpaper(update.url, update.originalUrl);
+      }
+    });
+
     loadWallpaper();
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [wallpaperResolution]); // 分辨率变化时重新加载
 
   // 智能遮罩模式切换时重新检测颜色

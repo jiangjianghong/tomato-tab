@@ -1,6 +1,6 @@
 // 离线优先的Service Worker
 // ⚠️ 更新版本时，请同步更新 src/lib/swConfig.ts 中的 SW_VERSION
-const SW_VERSION = 'vdf0d304';
+const SW_VERSION = 'v20261215a';
 const CACHE_NAME = `tomato-tab-${SW_VERSION}-offline`;
 const STATIC_CACHE_NAME = `static-${SW_VERSION}`;
 const DYNAMIC_CACHE_NAME = `dynamic-${SW_VERSION}`;
@@ -16,18 +16,17 @@ const isLocalhost = self.location.hostname === 'localhost' || self.location.host
 
 console.log('Service Worker 路径配置:', { basePath, hostname: self.location.hostname, pathname: self.location.pathname });
 
-// 静态缓存URL（核心文件）
+// 静态缓存URL（核心文件，仅放同源核心文档避免外网 CDN 阻塞安装）
 const STATIC_CACHE_URLS = [
   `${basePath}/`,
-  `${basePath}/index.html`,
-  // 预缓存关键资源
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css'
+  `${basePath}/index.html`
 ];
 
-// 可选缓存URL（这些文件可能不存在）
+// 可选缓存URL（这些文件可能不存在或位于第三方 CDN）
 const OPTIONAL_CACHE_URLS = [
   `${basePath}/404.html`,
   `${basePath}/icon/favicon.png`,
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/webfonts/fa-solid-900.woff2'
 ];
 
@@ -49,13 +48,18 @@ const SKIP_CACHE_PATTERNS = [
 
 // 壁纸资源URL模式
 const WALLPAPER_PATTERNS = [
-  /wallpaper-service/,
+  /\/wallpaper-service/,
+  /cn\.bing\.com\/th\?id=OHR/,
+  /bing\.com\/th\?id=OHR/,
   /bing\.com.*\.(jpg|jpeg|png)$/,
   /unsplash\.com.*\.(jpg|jpeg|png)$/
 ];
 
-// 检查是否为壁纸请求
+// 检查是否为壁纸图片请求（跳过轻量 JSON 元数据请求）
 const isWallpaperRequest = (url) => {
+  if (url.includes('format=json')) {
+    return false;
+  }
   return WALLPAPER_PATTERNS.some(pattern => pattern.test(url));
 };
 
@@ -154,43 +158,31 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 对于HTML文件，使用缓存优先策略(后台更新)确保快速加载
+  // 对于HTML文件，使用 Network-First（3秒超时）确保发新版后不会命中过期 HTML 导致资源 404
   if (event.request.destination === 'document') {
     event.respondWith(
-      caches.match(event.request)
-        .then((cachedResponse) => {
-          // 后台更新缓存
-          const fetchPromise = fetch(event.request)
-            .then((response) => {
-              if (response.status === 200) {
-                const responseClone = response.clone();
-                caches.open(CACHE_NAME).then((cache) => {
-                  cache.put(event.request, responseClone);
-                });
-              }
-              return response;
-            })
-            .catch(() => {
-              // 网络错误忽略
+      fetchWithTimeout(event.request, 3000)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const responseClone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseClone);
             });
-
-          // 如果有缓存，立即返回缓存
+            return response;
+          }
+          throw new Error(`HTTP ${response ? response.status : 'unknown'}`);
+        })
+        .catch(async () => {
+          const cachedResponse = await caches.match(event.request);
           if (cachedResponse) {
             return cachedResponse;
           }
-
-          // 无缓存时等待网络请求
-          return fetchPromise.then((response) => {
-            if (response && response.status === 200) {
-              return response;
-            }
-            // 如果网络也失败，对于SPA路由返回index.html
-            if (event.request.mode === 'navigate') {
-              return caches.match(`${basePath}/index.html`);
-            }
-            // 其他情况返回404页面
-            return caches.match(`${basePath}/404.html`);
-          });
+          if (event.request.mode === 'navigate') {
+            const indexCache = await caches.match(`${basePath}/index.html`);
+            if (indexCache) return indexCache;
+          }
+          const notFoundCache = await caches.match(`${basePath}/404.html`);
+          return notFoundCache || new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
         })
     );
     return;
@@ -349,20 +341,14 @@ async function wallpaperStrategy(request) {
     return cachedResponse;
   }
 
-  // 没有缓存也没有网络，尝试返回本地默认图片
-  console.log('[SW] 壁纸不可用，尝试返回默认图片');
-  const defaultImageResponse = await caches.match(`${basePath}/icon/favicon.png`);
-  if (defaultImageResponse) {
-    return defaultImageResponse;
-  }
-
-  // 最后回退：返回透明1x1像素图片
-  const transparentPixel = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99, 0, 1, 0, 0, 5, 0, 1, 13, 10, 45, 180, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
-  return new Response(transparentPixel, {
-    status: 200,
+  // 没有缓存也没有网络：明确返回 503，绝不返回 1x1 透明图伪装 200 成功
+  console.log('[SW] 壁纸不可用，返回 503');
+  return new Response('Wallpaper unavailable', {
+    status: 503,
+    statusText: 'Service Unavailable',
     headers: {
-      'Content-Type': 'image/png',
-      'Cache-Control': 'no-cache'
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store'
     }
   });
 }
