@@ -339,35 +339,3 @@ html.dark .acrylic-mica-bg {
   border: 1px solid var(--acrylic-sub-border) !important;
   box-shadow: var(--acrylic-shadow-elevated) !important;
 }
-
-/* Reduced Transparency Accessibility Fallback */
-@media (prefers-reduced-transparency: reduce) {
-  .acrylic-surface,
-  .acrylic-elevated,
-  .acrylic-tinted,
-  .acrylic-tooltip,
-  .acrylic-backdrop,
-  [data-sonner-toast] {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-
-  .acrylic-surface,
-  .acrylic-elevated,
-  .acrylic-tinted,
-  .acrylic-tooltip,
-  [data-sonner-toast] {
-    background-image: none !important;
-    background-color: rgba(248, 250, 252, 0.96) !important;
-    color: #0f172a !important;
-  }
-
-  html.dark .acrylic-surface,
-  html.dark .acrylic-elevated,
-  html.dark .acrylic-tinted,
-  html.dark .acrylic-tooltip,
-  html.dark [data-sonner-toast] {
-    background-color: rgba(20, 26, 36, 0.96) !important;
-    color: #f8fafc !important;
-  }
-}

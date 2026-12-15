@@ -1590,39 +1590,3 @@
     animation-iteration-count: 1 !important;
   }
 }
-
-@media (prefers-reduced-transparency: reduce) {
-  .admin-sheet,
-  .admin-drawer,
-  .admin-modal,
-  .admin-cmd-modal,
-  .admin-chart-tooltip,
-  .admin-topbar {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    background-image: none !important;
-    background-color: rgba(255, 255, 255, 0.96) !important;
-  }
-
-  .admin-root[data-admin-theme='dark'] .admin-sheet,
-  .admin-root[data-admin-theme='dark'] .admin-drawer,
-  .admin-root[data-admin-theme='dark'] .admin-modal,
-  .admin-root[data-admin-theme='dark'] .admin-cmd-modal,
-  .admin-root[data-admin-theme='dark'] .admin-chart-tooltip,
-  .admin-root[data-admin-theme='dark'] .admin-topbar {
-    background-color: rgba(18, 22, 25, 0.96) !important;
-  }
-
-  @media (max-width: 960px) {
-    .admin-sidebar {
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-      background-image: none !important;
-      background-color: rgba(255, 255, 255, 0.96) !important;
-    }
-
-    .admin-root[data-admin-theme='dark'] .admin-sidebar {
-      background-color: rgba(18, 22, 25, 0.96) !important;
-    }
-  }
-}
