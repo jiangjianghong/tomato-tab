@@ -257,25 +257,23 @@ export default function GeneralInteractionPanel({
               />
             </SettingsRow>
 
-            {(atmosphereMode === 'auto' || atmosphereMode === 'snow') && (
-              <SettingsRow
-                settingId="snowParallaxEnabled"
-                highlighted={highlightedSettingId === 'snowParallaxEnabled'}
-                icon={<SnowflakeIcon className="w-4 h-4" />}
-                title="雪花鼠标随动"
-                description={
-                  snowParallaxEnabled
-                    ? '雪花随鼠标移动实时产生立体视差偏移'
-                    : '关闭时仅在按住鼠标左键拖动时随动，避免日常晕眩'
-                }
-              >
-                <FluentToggle
-                  checked={snowParallaxEnabled}
-                  onChange={setSnowParallaxEnabled}
-                  ariaLabel="雪花鼠标随动"
-                />
-              </SettingsRow>
-            )}
+            <SettingsRow
+              settingId="snowParallaxEnabled"
+              highlighted={highlightedSettingId === 'snowParallaxEnabled'}
+              icon={<SparklesIcon className="w-4 h-4" />}
+              title="粒子鼠标随动"
+              description={
+                snowParallaxEnabled
+                  ? '氛围粒子随鼠标移动实时产生立体视差偏移'
+                  : '关闭时仅在按住鼠标左键拖动时随动，避免日常晕眩'
+              }
+            >
+              <FluentToggle
+                checked={snowParallaxEnabled}
+                onChange={setSnowParallaxEnabled}
+                ariaLabel="粒子鼠标随动"
+              />
+            </SettingsRow>
           </>
         )}
       </SettingsGroup>

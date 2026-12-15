@@ -779,68 +779,77 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       )}
 
       {/* 氛围效果：通过 mountedEffects 列表支持平滑切换（弹窗激活时自动暂停重绘以保帧率） */}
-      {mountedEffects.map((effect) => {
-        const onExit = () => handleEffectExited(effect.id);
-        switch (effect.kind) {
-          case 'snow': {
-            const snowParallaxMode =
-              isOverlayActive || isSearchFocused || isMobile
-                ? 'off'
-                : snowParallaxEnabled
-                  ? 'always'
-                  : 'drag';
-            return (
-              <SnowEffect
-                key={effect.id}
-                particleCount={atmosphereParticleCount * 6}
-                windEnabled={atmosphereWindEnabled}
-                isSlowMotion={isSlowMotion}
-                isPaused={isOverlayActive}
-                isExiting={effect.isExiting}
-                onExitComplete={onExit}
-                parallaxMode={snowParallaxMode}
-                isSearchFocused={isSearchFocused}
-              />
-            );
+      {(() => {
+        const atmosphereParallaxMode =
+          isOverlayActive || isSearchFocused || isMobile
+            ? 'off'
+            : snowParallaxEnabled
+              ? 'always'
+              : 'drag';
+
+        return mountedEffects.map((effect) => {
+          const onExit = () => handleEffectExited(effect.id);
+          switch (effect.kind) {
+            case 'snow':
+              return (
+                <SnowEffect
+                  key={effect.id}
+                  particleCount={atmosphereParticleCount * 6}
+                  windEnabled={atmosphereWindEnabled}
+                  isSlowMotion={isSlowMotion}
+                  isPaused={isOverlayActive}
+                  isExiting={effect.isExiting}
+                  onExitComplete={onExit}
+                  parallaxMode={atmosphereParallaxMode}
+                  isSearchFocused={isSearchFocused}
+                />
+              );
+            case 'leaf':
+              return (
+                <LeafEffect
+                  key={effect.id}
+                  particleCount={atmosphereParticleCount * 4}
+                  windEnabled={atmosphereWindEnabled}
+                  isSlowMotion={isSlowMotion}
+                  isPaused={isOverlayActive}
+                  isExiting={effect.isExiting}
+                  onExitComplete={onExit}
+                  parallaxMode={atmosphereParallaxMode}
+                  isSearchFocused={isSearchFocused}
+                />
+              );
+            case 'cherry':
+              return (
+                <CherryBlossom
+                  key={effect.id}
+                  particleCount={atmosphereParticleCount * 5}
+                  windEnabled={atmosphereWindEnabled}
+                  isSlowMotion={isSlowMotion}
+                  isPaused={isOverlayActive}
+                  isExiting={effect.isExiting}
+                  onExitComplete={onExit}
+                  parallaxMode={atmosphereParallaxMode}
+                  isSearchFocused={isSearchFocused}
+                />
+              );
+            case 'firefly':
+              return (
+                <FireflyEffect
+                  key={effect.id}
+                  particleCount={atmosphereParticleCount * 2}
+                  isSlowMotion={isSlowMotion}
+                  isPaused={isOverlayActive}
+                  isExiting={effect.isExiting}
+                  onExitComplete={onExit}
+                  parallaxMode={atmosphereParallaxMode}
+                  isSearchFocused={isSearchFocused}
+                />
+              );
+            default:
+              return null;
           }
-          case 'leaf':
-            return (
-              <LeafEffect
-                key={effect.id}
-                particleCount={atmosphereParticleCount * 4}
-                windEnabled={atmosphereWindEnabled}
-                isSlowMotion={isSlowMotion}
-                isPaused={isOverlayActive}
-                isExiting={effect.isExiting}
-                onExitComplete={onExit}
-              />
-            );
-          case 'cherry':
-            return (
-              <CherryBlossom
-                key={effect.id}
-                particleCount={atmosphereParticleCount * 5}
-                isSlowMotion={isSlowMotion}
-                isPaused={isOverlayActive}
-                isExiting={effect.isExiting}
-                onExitComplete={onExit}
-              />
-            );
-          case 'firefly':
-            return (
-              <FireflyEffect
-                key={effect.id}
-                particleCount={atmosphereParticleCount * 2}
-                isSlowMotion={isSlowMotion}
-                isPaused={isOverlayActive}
-                isExiting={effect.isExiting}
-                onExitComplete={onExit}
-              />
-            );
-          default:
-            return null;
-        }
-      })}
+        });
+      })()}
 
 
 

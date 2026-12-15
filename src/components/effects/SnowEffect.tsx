@@ -5,6 +5,9 @@
  * - 近景层（大雪花/散景，z-[25]）：位于搜索框之上、顶部控件与弹窗之下
  */
 import { useEffect, useRef, useCallback } from 'react';
+import { useAtmosphereParallax, AtmosphereParallaxMode } from './useAtmosphereParallax';
+
+export type { AtmosphereParallaxMode as SnowParallaxMode } from './useAtmosphereParallax';
 
 type SnowLayer = 'far' | 'near';
 type SpriteKind = 'far' | 'near' | 'bokeh';
@@ -27,8 +30,6 @@ interface Snowflake {
     parallaxScale: number;
 }
 
-export type SnowParallaxMode = 'off' | 'drag' | 'always';
-
 interface SnowEffectProps {
     particleCount?: number;
     windEnabled?: boolean; // 风力开关
@@ -36,7 +37,7 @@ interface SnowEffectProps {
     isPaused?: boolean; // 弹窗覆盖或切后台时暂停绘制
     isExiting?: boolean; // 退场状态：停止生成新粒子，加速飘出
     onExitComplete?: () => void;
-    parallaxMode?: SnowParallaxMode; // 鼠标随动模式：关闭 / 仅左键拖动 / 始终随动
+    parallaxMode?: AtmosphereParallaxMode; // 鼠标随动模式：关闭 / 仅左键拖动 / 始终随动
     isSearchFocused?: boolean; // 搜索框聚焦时淡化近景层
 }
 
@@ -49,7 +50,6 @@ interface SnowSprites {
 // 性能与物理配置
 const SLOW_MOTION_FACTOR = 0.1; // 慢放时速度降为原来的 10%
 const MOTION_DAMPING = 4.5; // 慢放状态指数阻尼系数（1/s）
-const PARALLAX_DAMPING = 6; // 视差偏移指数阻尼系数（1/s）
 const EXIT_SPEED_MULTIPLIER = 2.2; // 退场时下落速度倍率
 const ENTER_DURATION = 1200; // 入场时长（ms）
 const WRAP_MARGIN = 32; // 左右边界回绕与底部回收边距（CSS px）
@@ -139,15 +139,11 @@ export default function SnowEffect({
     const onExitCompleteRef = useRef(onExitComplete);
     const hasNotifiedExitRef = useRef(false);
     const mountTimeRef = useRef(0);
-
-    const parallaxModeRef = useRef<SnowParallaxMode>(parallaxMode);
-    const parallaxTargetRef = useRef({ x: 0, y: 0 });
-    const parallaxCurrentRef = useRef({ x: 0, y: 0 });
+    const stepParallax = useAtmosphereParallax(parallaxMode);
 
     isSlowMotionRef.current = isSlowMotion;
     isExitingRef.current = isExiting;
     onExitCompleteRef.current = onExitComplete;
-    parallaxModeRef.current = parallaxMode;
 
     // 风力系统（秒制）
     const windRef = useRef({
@@ -258,14 +254,7 @@ export default function SnowEffect({
         currentMotionFactorRef.current += (targetFactor - currentMotionFactorRef.current) * motionAlpha;
         const motionFactor = currentMotionFactorRef.current;
 
-        const pTarget = parallaxModeRef.current === 'off' ? { x: 0, y: 0 } : parallaxTargetRef.current;
-        const pCurrent = parallaxCurrentRef.current;
-        const pAlpha = 1 - Math.exp(-PARALLAX_DAMPING * dt);
-        pCurrent.x += (pTarget.x - pCurrent.x) * pAlpha;
-        pCurrent.y += (pTarget.y - pCurrent.y) * pAlpha;
-
-        const px = pCurrent.x;
-        const py = pCurrent.y;
+        const { x: px, y: py } = stepParallax(dt);
 
         // 入场与粒子补充：按屏幕高度与平均滞留时间计算稳态生成速率，避免首屏涌出后出现空档断层
         const flakes = snowflakesRef.current;
@@ -363,7 +352,7 @@ export default function SnowEffect({
         }
 
         animationFrameRef.current = requestAnimationFrame(animate);
-    }, [createSnowflake, maxSnowflakes, updateWind, windEnabled]);
+    }, [createSnowflake, maxSnowflakes, stepParallax, updateWind, windEnabled]);
 
     // 调整 Canvas 大小（高分屏 DPR 适配 + Context 缓存）
     const resizeCanvas = useCallback(() => {
@@ -394,89 +383,6 @@ export default function SnowEffect({
         farCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
         nearCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
     }, []);
-
-    // 鼠标视差目标跟踪（复用现有动画循环插值，不额外开启 RAF）
-    useEffect(() => {
-        const prefersReducedMotion =
-            typeof window !== 'undefined' &&
-            window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-        if (parallaxMode === 'off' || prefersReducedMotion) {
-            parallaxTargetRef.current = { x: 0, y: 0 };
-            return;
-        }
-
-        if (parallaxMode === 'always') {
-            const handleMouseMove = (e: MouseEvent) => {
-                const w = window.innerWidth || 1;
-                const h = window.innerHeight || 1;
-                parallaxTargetRef.current = {
-                    x: (e.clientX / w - 0.5) * 2,
-                    y: (e.clientY / h - 0.5) * 2,
-                };
-            };
-
-            const handleMouseLeave = () => {
-                parallaxTargetRef.current = { x: 0, y: 0 };
-            };
-
-            window.addEventListener('mousemove', handleMouseMove, { passive: true });
-            document.addEventListener('mouseleave', handleMouseLeave);
-            return () => {
-                window.removeEventListener('mousemove', handleMouseMove);
-                document.removeEventListener('mouseleave', handleMouseLeave);
-                parallaxTargetRef.current = { x: 0, y: 0 };
-            };
-        }
-
-        // 'drag' 模式：平时静止，仅按住鼠标左键拖动时相对按下起点产生随动
-        let isLeftPressed = false;
-        let originX = 0;
-        let originY = 0;
-
-        const resetDrag = () => {
-            isLeftPressed = false;
-            parallaxTargetRef.current = { x: 0, y: 0 };
-        };
-
-        const handleMouseDown = (e: MouseEvent) => {
-            if (e.button !== 0) return;
-            isLeftPressed = true;
-            originX = e.clientX;
-            originY = e.clientY;
-            parallaxTargetRef.current = { x: 0, y: 0 };
-        };
-
-        const handleMouseMove = (e: MouseEvent) => {
-            if (!isLeftPressed) return;
-            if ((e.buttons & 1) === 0) {
-                resetDrag();
-                return;
-            }
-            const rangeX = Math.max(160, (window.innerWidth || 1) * 0.35);
-            const rangeY = Math.max(120, (window.innerHeight || 1) * 0.35);
-            const nx = Math.max(-1, Math.min(1, (e.clientX - originX) / rangeX));
-            const ny = Math.max(-1, Math.min(1, (e.clientY - originY) / rangeY));
-            parallaxTargetRef.current = { x: nx, y: ny };
-        };
-
-        window.addEventListener('mousedown', handleMouseDown);
-        window.addEventListener('mousemove', handleMouseMove, { passive: true });
-        window.addEventListener('mouseup', resetDrag);
-        window.addEventListener('blur', resetDrag);
-        window.addEventListener('dragstart', resetDrag);
-        document.addEventListener('mouseleave', resetDrag);
-
-        return () => {
-            window.removeEventListener('mousedown', handleMouseDown);
-            window.removeEventListener('mousemove', handleMouseMove);
-            window.removeEventListener('mouseup', resetDrag);
-            window.removeEventListener('blur', resetDrag);
-            window.removeEventListener('dragstart', resetDrag);
-            document.removeEventListener('mouseleave', resetDrag);
-            resetDrag();
-        };
-    }, [parallaxMode]);
 
     useEffect(() => {
         resizeCanvas();

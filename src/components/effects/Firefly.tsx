@@ -1,25 +1,37 @@
 /**
  * 萤火虫效果组件
- * 温暖光点缓慢漂浮闪烁，适合暗色背景
+ * 使用双层 DPR Canvas + 离屏发光精灵与增量相位积分：
+ * - 远景层（小光点，z-0）：位于背景之上、搜索框与卡片下方
+ * - 近景层（大光晕，z-[25]）：位于搜索框之上、顶部控件与弹窗之下
  */
 import { useEffect, useRef, useCallback } from 'react';
+import { useAtmosphereParallax, AtmosphereParallaxMode } from './useAtmosphereParallax';
+
+type FireflyLayer = 'far' | 'near';
 
 interface Firefly {
     x: number;
     y: number;
-    radius: number;
+    depth: number;
+    glowRadius: number;
     opacity: number;
     targetOpacity: number;
-    fadeSpeed: number;
-    baseX: number; // 基础位置（正弦波中心）
+    fadeRate: number;
+    alphaScale: number;
+    baseX: number;
     baseY: number;
-    phaseX: number; // 正弦波相位
+    phaseX: number;
     phaseY: number;
-    ampX: number; // 正弦波振幅
+    ampX: number;
     ampY: number;
-    freqX: number; // 正弦波频率
+    freqX: number;
     freqY: number;
-    layer: 'far' | 'near';
+    driftPhase: number;
+    driftFreq: number;
+    driftSpeed: number;
+    colorIndex: number;
+    layer: FireflyLayer;
+    parallaxScale: number;
 }
 
 interface FireflyEffectProps {
@@ -28,175 +40,322 @@ interface FireflyEffectProps {
     isPaused?: boolean;
     isExiting?: boolean;
     onExitComplete?: () => void;
+    parallaxMode?: AtmosphereParallaxMode;
+    isSearchFocused?: boolean;
 }
 
 const SLOW_MOTION_FACTOR = 0.1;
-const TRANSITION_SPEED = 0.05;
-const ENTER_DURATION = 1200; // 入场补满粒子的时长（ms）
+const MOTION_DAMPING = 4.5;
+const ENTER_DURATION_SEC = 2.0;
+const WRAP_MARGIN = 80;
 
-// 萤火虫颜色：温暖的黄色/橙色
+// 萤火虫颜色：温暖的黄色/橙色/黄绿
 const FIREFLY_COLORS = [
     { r: 255, g: 220, b: 80 },  // 暖黄
     { r: 255, g: 190, b: 60 },  // 橙黄
     { r: 255, g: 240, b: 130 }, // 亮黄
     { r: 180, g: 255, b: 100 }, // 黄绿
-];
+] as const;
 
-export default function FireflyEffect({ particleCount = 40, isSlowMotion = false, isPaused = false, isExiting = false, onExitComplete }: FireflyEffectProps) {
+let cachedFireflySprites: HTMLCanvasElement[] | null = null;
+
+function createFireflySprite(r: number, g: number, b: number): HTMLCanvasElement {
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        const half = size / 2;
+
+        // 外围柔和荧光光晕
+        const outerGrad = ctx.createRadialGradient(half, half, 0, half, half, half);
+        outerGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.95)`);
+        outerGrad.addColorStop(0.28, `rgba(${r}, ${g}, ${b}, 0.36)`);
+        outerGrad.addColorStop(0.65, `rgba(${r}, ${g}, ${b}, 0.10)`);
+        outerGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.fillStyle = outerGrad;
+        ctx.fillRect(0, 0, size, size);
+
+        // 中心暖白高光核
+        const coreGrad = ctx.createRadialGradient(half, half, 0, half, half, half * 0.22);
+        coreGrad.addColorStop(0, 'rgba(255, 255, 235, 0.98)');
+        coreGrad.addColorStop(0.65, 'rgba(255, 255, 230, 0.65)');
+        coreGrad.addColorStop(1, 'rgba(255, 255, 230, 0)');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(half, half, half * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    return canvas;
+}
+
+function getFireflySprites(): HTMLCanvasElement[] | null {
+    if (typeof document === 'undefined') return null;
+    if (cachedFireflySprites) return cachedFireflySprites;
+
+    cachedFireflySprites = FIREFLY_COLORS.map((c) => createFireflySprite(c.r, c.g, c.b));
+    return cachedFireflySprites;
+}
+
+export default function FireflyEffect({
+    particleCount = 40,
+    isSlowMotion = false,
+    isPaused = false,
+    isExiting = false,
+    onExitComplete,
+    parallaxMode = 'drag',
+    isSearchFocused = false,
+}: FireflyEffectProps) {
     const maxFireflies = particleCount;
-    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const farCanvasRef = useRef<HTMLCanvasElement>(null);
+    const nearCanvasRef = useRef<HTMLCanvasElement>(null);
+    const farCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+    const nearCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+    const sizeRef = useRef({ width: 0, height: 0, dpr: 1 });
+
     const firefliesRef = useRef<Firefly[]>([]);
+    const farListRef = useRef<Firefly[]>([]);
+    const nearListRef = useRef<Firefly[]>([]);
+
     const animationFrameRef = useRef<number | null>(null);
-    const tickRef = useRef(0);
-    const lastFrameTimeRef = useRef(0);
+    const lastTimeRef = useRef<number>(0);
+    const spawnAccumulatorRef = useRef<number>(0);
+
     const isSlowMotionRef = useRef(isSlowMotion);
     const currentMotionFactorRef = useRef(1);
     const isExitingRef = useRef(isExiting);
     const onExitCompleteRef = useRef(onExitComplete);
     const hasNotifiedExitRef = useRef(false);
-    const mountTimeRef = useRef(0);
+    const stepParallax = useAtmosphereParallax(parallaxMode);
 
     isSlowMotionRef.current = isSlowMotion;
     isExitingRef.current = isExiting;
     onExitCompleteRef.current = onExitComplete;
 
     const createFirefly = useCallback((width: number, height: number): Firefly => {
-        const isNear = Math.random() > 0.5;
+        const isFar = Math.random() < 0.6;
+        const layer: FireflyLayer = isFar ? 'far' : 'near';
+        const depth = isFar
+            ? Math.random() * 0.55
+            : 0.62 + Math.random() * 0.38;
+
         const baseX = Math.random() * width;
         const baseY = Math.random() * height;
+        const glowRadius = isFar
+            ? (1.6 + depth * 1.6) * 4.2
+            : (2.8 + ((depth - 0.62) / 0.38) * 2.4) * 5.0;
+
+        const alphaScale = isFar
+            ? 0.36 + (depth / 0.55) * 0.22
+            : 0.68 + ((depth - 0.62) / 0.38) * 0.32;
+
+        const parallaxScale = isFar
+            ? -(4 + (1 - depth / 0.55) * 12)
+            : 6 + ((depth - 0.62) / 0.38) * 16;
+
         return {
             x: baseX,
             y: baseY,
             baseX,
             baseY,
-            radius: isNear ? Math.random() * 3 + 2 : Math.random() * 2 + 1,
-            opacity: Math.random(),
-            targetOpacity: Math.random() * 0.5 + 0.5,
-            fadeSpeed: Math.random() * 0.015 + 0.008,
+            depth,
+            glowRadius,
+            opacity: 0,
+            targetOpacity: 0.55 + Math.random() * 0.45,
+            fadeRate: 0.9 + Math.random() * 1.2,
+            alphaScale,
             phaseX: Math.random() * Math.PI * 2,
             phaseY: Math.random() * Math.PI * 2,
-            ampX: Math.random() * 80 + 30,
-            ampY: Math.random() * 60 + 20,
-            freqX: Math.random() * 0.008 + 0.003,
-            freqY: Math.random() * 0.006 + 0.002,
-            layer: isNear ? 'near' : 'far',
+            ampX: 28 + depth * 65,
+            ampY: 20 + depth * 45,
+            freqX: 0.25 + Math.random() * 0.35,
+            freqY: 0.20 + Math.random() * 0.30,
+            driftPhase: Math.random() * Math.PI * 2,
+            driftFreq: 0.14 + Math.random() * 0.18,
+            driftSpeed: 6 + depth * 10,
+            colorIndex: Math.floor(Math.random() * FIREFLY_COLORS.length),
+            layer,
+            parallaxScale,
         };
     }, []);
 
-    const animate = useCallback((_currentTime: number) => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
+    const drawLayer = useCallback(
+        (
+            ctx: CanvasRenderingContext2D,
+            list: Firefly[],
+            sprites: HTMLCanvasElement[],
+            px: number,
+            py: number
+        ) => {
+            for (let i = 0; i < list.length; i++) {
+                const f = list[i];
+                const alpha = Math.max(0, Math.min(1, f.opacity * f.alphaScale));
+                if (alpha <= 0.01) continue;
+                const drawX = f.x + px * f.parallaxScale;
+                const drawY = f.y + py * f.parallaxScale * 0.6;
+                const diameter = f.glowRadius * 2;
+                ctx.globalAlpha = alpha;
+                ctx.drawImage(
+                    sprites[f.colorIndex],
+                    drawX - f.glowRadius,
+                    drawY - f.glowRadius,
+                    diameter,
+                    diameter
+                );
+            }
+        },
+        []
+    );
 
-        // 控制帧率约为 30fps
-        if (_currentTime - lastFrameTimeRef.current < 33) {
-            animationFrameRef.current = requestAnimationFrame(animate);
-            return;
-        }
-        lastFrameTimeRef.current = _currentTime;
-        tickRef.current++;
+    const animate = useCallback(
+        (currentTime: number) => {
+            const farCtx = farCtxRef.current;
+            const nearCtx = nearCtxRef.current;
+            if (!farCtx || !nearCtx) return;
 
-        const { width, height } = canvas;
-        ctx.clearRect(0, 0, width, height);
+            const dt = Math.min(Math.max((currentTime - lastTimeRef.current) / 1000, 0), 0.05);
+            lastTimeRef.current = currentTime;
 
-        // 平滑过渡
-        const targetFactor = isSlowMotionRef.current ? SLOW_MOTION_FACTOR : 1;
-        currentMotionFactorRef.current += (targetFactor - currentMotionFactorRef.current) * TRANSITION_SPEED;
-        const motionFactor = currentMotionFactorRef.current;
+            const { width, height } = sizeRef.current;
+            if (width <= 0 || height <= 0) {
+                animationFrameRef.current = requestAnimationFrame(animate);
+                return;
+            }
 
-        // 退场逻辑：停止补充粒子，加速向上飘走并淡出
-        if (isExitingRef.current) {
-            firefliesRef.current = firefliesRef.current.filter((firefly) => {
-                firefly.opacity *= 0.94;
-                firefly.baseY -= 1.4;
-                firefly.targetOpacity = 0;
-                return firefly.opacity > 0.02;
-            });
+            farCtx.globalAlpha = 1;
+            farCtx.clearRect(0, 0, width + 2, height + 2);
+            nearCtx.globalAlpha = 1;
+            nearCtx.clearRect(0, 0, width + 2, height + 2);
 
-            if (firefliesRef.current.length === 0 && !hasNotifiedExitRef.current) {
+            const targetFactor = isSlowMotionRef.current ? SLOW_MOTION_FACTOR : 1;
+            const motionAlpha = 1 - Math.exp(-MOTION_DAMPING * dt);
+            currentMotionFactorRef.current += (targetFactor - currentMotionFactorRef.current) * motionAlpha;
+            const motionFactor = currentMotionFactorRef.current;
+
+            const { x: px, y: py } = stepParallax(dt);
+
+            // 入场匀速补满粒子；满额或退场清零累加器
+            const fireflies = firefliesRef.current;
+            if (isExitingRef.current || fireflies.length >= maxFireflies) {
+                spawnAccumulatorRef.current = 0;
+            } else {
+                const spawnRatePerSec = Math.max(1, maxFireflies / ENTER_DURATION_SEC);
+                spawnAccumulatorRef.current = Math.min(
+                    2,
+                    spawnAccumulatorRef.current + spawnRatePerSec * dt
+                );
+                while (spawnAccumulatorRef.current >= 1 && fireflies.length < maxFireflies) {
+                    fireflies.push(createFirefly(width, height));
+                    spawnAccumulatorRef.current -= 1;
+                }
+            }
+
+            const farList = farListRef.current;
+            const nearList = nearListRef.current;
+            farList.length = 0;
+            nearList.length = 0;
+
+            const exiting = isExitingRef.current;
+            const exitDecay = exiting ? Math.exp(-2.4 * dt) : 1;
+            let writeIdx = 0;
+
+            for (let i = 0; i < fireflies.length; i++) {
+                const f = fireflies[i];
+
+                if (exiting) {
+                    f.opacity *= exitDecay;
+                    f.baseY -= (26 + f.depth * 30) * dt;
+                    f.targetOpacity = 0;
+                    if (f.opacity <= 0.02) continue;
+                } else {
+                    const fadeAlpha = 1 - Math.exp(-f.fadeRate * motionFactor * dt);
+                    f.opacity += (f.targetOpacity - f.opacity) * fadeAlpha;
+                    if (Math.abs(f.opacity - f.targetOpacity) < 0.03) {
+                        f.targetOpacity = Math.random() > 0.7 ? 0 : 0.55 + Math.random() * 0.45;
+                    }
+                }
+
+                // 增量相位积分（避免慢放过渡期间发生位置跳变）
+                f.phaseX += f.freqX * motionFactor * dt;
+                f.phaseY += f.freqY * motionFactor * dt;
+                f.driftPhase += f.driftFreq * motionFactor * dt;
+
+                f.baseX += Math.sin(f.driftPhase) * f.driftSpeed * motionFactor * dt;
+                f.baseY += Math.cos(f.driftPhase * 0.8) * f.driftSpeed * 0.7 * motionFactor * dt;
+
+                if (f.baseX < -WRAP_MARGIN) f.baseX = width + WRAP_MARGIN;
+                else if (f.baseX > width + WRAP_MARGIN) f.baseX = -WRAP_MARGIN;
+                if (f.baseY < -WRAP_MARGIN) f.baseY = height + WRAP_MARGIN;
+                else if (f.baseY > height + WRAP_MARGIN) f.baseY = -WRAP_MARGIN;
+
+                f.x = f.baseX + Math.sin(f.phaseX) * f.ampX;
+                f.y = f.baseY + Math.cos(f.phaseY) * f.ampY;
+
+                fireflies[writeIdx++] = f;
+                if (f.layer === 'far') farList.push(f);
+                else nearList.push(f);
+            }
+            fireflies.length = writeIdx;
+
+            if (exiting && fireflies.length === 0 && !hasNotifiedExitRef.current) {
                 hasNotifiedExitRef.current = true;
                 onExitCompleteRef.current?.();
             }
-        } else {
-            // 入场：粒子数按时间逐步补满，避免一次性铺满屏幕
-            const elapsed = _currentTime - mountTimeRef.current;
-            const enterProgress = Math.min(1, elapsed / ENTER_DURATION);
-            const targetCount = Math.floor(maxFireflies * enterProgress);
-            if (firefliesRef.current.length < targetCount) {
-                const needed = Math.min(2, targetCount - firefliesRef.current.length);
-                for (let i = 0; i < needed; i++) {
-                    firefliesRef.current.push(createFirefly(width, height));
-                }
-            }
-        }
 
-        // 更新位置
-        firefliesRef.current.forEach((firefly) => {
-            // 闪烁效果
-            firefly.opacity += (firefly.targetOpacity - firefly.opacity) * firefly.fadeSpeed * motionFactor;
-            if (Math.abs(firefly.opacity - firefly.targetOpacity) < 0.01) {
-                firefly.targetOpacity = Math.random() > 0.7 ? 0 : Math.random() * 0.4 + 0.6;
+            const sprites = getFireflySprites();
+            if (sprites) {
+                drawLayer(farCtx, farList, sprites, px, py);
+                drawLayer(nearCtx, nearList, sprites, px, py);
             }
 
-            // 正弦波平滑移动
-            const t = tickRef.current * motionFactor;
-            firefly.x = firefly.baseX + Math.sin(firefly.phaseX + t * firefly.freqX) * firefly.ampX;
-            firefly.y = firefly.baseY + Math.cos(firefly.phaseY + t * firefly.freqY) * firefly.ampY;
-
-            // 缓慢漂移基础位置
-            firefly.baseX += Math.sin(t * 0.005 + firefly.phaseX) * 0.15;
-            firefly.baseY += Math.cos(t * 0.004 + firefly.phaseY) * 0.1;
-
-            // 边界回绕
-            if (firefly.baseX < -50) firefly.baseX = width + 50;
-            if (firefly.baseX > width + 50) firefly.baseX = -50;
-            if (firefly.baseY < -50) firefly.baseY = height + 50;
-            if (firefly.baseY > height + 50) firefly.baseY = -50;
-
-            const actualColor = FIREFLY_COLORS[Math.abs(firefly.phaseX * 100 | 0) % FIREFLY_COLORS.length];
-            const alpha = firefly.opacity * (firefly.layer === 'near' ? 1 : 0.4);
-
-            // 外发光
-            const glowRadius = firefly.radius * (firefly.layer === 'near' ? 5 : 3);
-            const gradient = ctx.createRadialGradient(
-                firefly.x, firefly.y, 0,
-                firefly.x, firefly.y, glowRadius
-            );
-            gradient.addColorStop(0, `rgba(${actualColor.r}, ${actualColor.g}, ${actualColor.b}, ${alpha})`);
-            gradient.addColorStop(0.3, `rgba(${actualColor.r}, ${actualColor.g}, ${actualColor.b}, ${alpha * 0.3})`);
-            gradient.addColorStop(1, `rgba(${actualColor.r}, ${actualColor.g}, ${actualColor.b}, 0)`);
-
-            ctx.beginPath();
-            ctx.arc(firefly.x, firefly.y, glowRadius, 0, Math.PI * 2);
-            ctx.fillStyle = gradient;
-            ctx.fill();
-
-            // 核心亮点
-            ctx.beginPath();
-            ctx.arc(firefly.x, firefly.y, firefly.radius * 0.6, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(255, 255, 230, ${alpha * 0.9})`;
-            ctx.fill();
-        });
-
-        animationFrameRef.current = requestAnimationFrame(animate);
-    }, [createFirefly, maxFireflies]);
+            animationFrameRef.current = requestAnimationFrame(animate);
+        },
+        [createFirefly, drawLayer, maxFireflies, stepParallax]
+    );
 
     const resizeCanvas = useCallback(() => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
+        const farCanvas = farCanvasRef.current;
+        const nearCanvas = nearCanvasRef.current;
+        if (!farCanvas || !nearCanvas) return;
+
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        sizeRef.current = { width, height, dpr };
+
+        farCanvas.width = Math.round(width * dpr);
+        farCanvas.height = Math.round(height * dpr);
+        farCanvas.style.width = `${width}px`;
+        farCanvas.style.height = `${height}px`;
+
+        nearCanvas.width = Math.round(width * dpr);
+        nearCanvas.height = Math.round(height * dpr);
+        nearCanvas.style.width = `${width}px`;
+        nearCanvas.style.height = `${height}px`;
+
+        const farCtx = farCanvas.getContext('2d');
+        const nearCtx = nearCanvas.getContext('2d');
+        farCtxRef.current = farCtx;
+        nearCtxRef.current = nearCtx;
+
+        farCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+        nearCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
     }, []);
 
     useEffect(() => {
         resizeCanvas();
-        mountTimeRef.current = performance.now();
+        spawnAccumulatorRef.current = 0;
         window.addEventListener('resize', resizeCanvas);
+
+        const farList = farListRef.current;
+        const nearList = nearListRef.current;
 
         return () => {
             window.removeEventListener('resize', resizeCanvas);
             firefliesRef.current = [];
+            farList.length = 0;
+            nearList.length = 0;
         };
     }, [resizeCanvas]);
 
@@ -214,7 +373,7 @@ export default function FireflyEffect({ particleCount = 40, isSlowMotion = false
                 return;
             }
             if (animationFrameRef.current === null) {
-                lastFrameTimeRef.current = performance.now();
+                lastTimeRef.current = performance.now();
                 animationFrameRef.current = requestAnimationFrame(animate);
             }
         };
@@ -229,10 +388,20 @@ export default function FireflyEffect({ particleCount = 40, isSlowMotion = false
     }, [animate, isPaused]);
 
     return (
-        <canvas
-            ref={canvasRef}
-            className="fixed inset-0 pointer-events-none z-[100]"
-            style={{ background: 'transparent' }}
-        />
+        <>
+            <canvas
+                ref={farCanvasRef}
+                className="fixed inset-0 pointer-events-none z-0"
+                style={{ background: 'transparent' }}
+            />
+            <canvas
+                ref={nearCanvasRef}
+                className="fixed inset-0 pointer-events-none z-[25] transition-opacity duration-300"
+                style={{
+                    background: 'transparent',
+                    opacity: isPaused ? 0 : isSearchFocused ? 0.35 : 1,
+                }}
+            />
+        </>
     );
 }
