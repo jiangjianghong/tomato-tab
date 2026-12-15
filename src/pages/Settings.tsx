@@ -1261,6 +1261,7 @@ function SettingsComponent({
       {/* 新增卡片模态框 */}
       {showAddCardModal && (
         <CardEditModal
+          mode="create"
           id={`new-${Date.now()}`}
           name=""
           url=""

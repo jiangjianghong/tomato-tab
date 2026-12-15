@@ -1043,6 +1043,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         {/* 新增卡片模态框 */}
         {showAddCardModal && (
           <CardEditModal
+            mode="create"
             id=""
             name=""
             url=""

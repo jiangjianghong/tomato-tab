@@ -58,7 +58,7 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
   const cardRef = useRef<HTMLDivElement>(null);
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const { cardOpacity, cardColor, autoSortEnabled, searchInNewTab } = useTransparency();
-  const { faviconUrl, isLoading, error } = useLazyFavicon(url, favicon, cardRef);
+  const { faviconUrl, isLoading, error, handleImgError } = useLazyFavicon(url, favicon, cardRef);
   const { isMobile, getCardClasses } = useResponsiveLayout();
 
   const [{ isDragging }, drag] = useDrag({
@@ -220,6 +220,10 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
     setContextMenu({ x: e.clientX, y: e.clientY });
   }, []);
 
+  const handleCloseContextMenu = useCallback(() => {
+    setContextMenu(null);
+  }, []);
+
   // 右键菜单项
   const contextMenuItems: ContextMenuItem[] = [
     {
@@ -325,18 +329,13 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
               >
                 {faviconUrl ? (
                   <img
+                    key={faviconUrl}
                     src={faviconUrl}
                     alt={`${name} favicon`}
                     className="w-full h-full object-contain select-none"
                     loading="lazy"
                     draggable="false"
-                    onError={(e) => {
-                      const img = e.currentTarget as HTMLImageElement;
-                      if (!img.dataset.fallbackApplied) {
-                        img.dataset.fallbackApplied = '1';
-                        img.src = '/icon/favicon.png';
-                      }
-                    }}
+                    onError={handleImgError}
                   />
                 ) : (
                   <div className="w-full h-full rounded-md bg-white/10" aria-hidden="true" />
@@ -371,14 +370,15 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
               </div>
             )}
 
-            {/* 标签区域 - 移动端隐藏 */}
-            {!isMobile && (
-              <div className="mt-0 px-3 pb-2 select-none">
-                <div className="flex flex-wrap gap-1 justify-center select-none">
-                  {tags.slice(0, 6).map((tag) => (
+            {/* 标签区域 - 移动端隐藏，严格单行截断不换行 */}
+            {!isMobile && tags.length > 0 && (
+              <div className="mt-0 px-2 pb-2 select-none">
+                <div className="flex flex-nowrap items-center justify-center gap-1 overflow-hidden w-full select-none">
+                  {tags.slice(0, 2).map((tag, tagIdx) => (
                     <span
-                      key={tag}
-                      className="px-1.5 py-0.5 bg-white/20 rounded-full text-[0.65rem] text-white max-w-[60px] truncate select-none"
+                      key={`${tag}-${tagIdx}`}
+                      title={tag}
+                      className="px-1.5 py-0.5 bg-white/20 rounded-full text-[0.65rem] leading-tight text-white min-w-0 shrink truncate whitespace-nowrap select-none"
                     >
                       {tag}
                     </span>
@@ -427,6 +427,7 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
 
       {showEditModal && (
         <CardEditModal
+          mode="edit"
           id={id}
           name={name}
           url={url}
@@ -451,7 +452,7 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
           x={contextMenu.x}
           y={contextMenu.y}
           items={contextMenuItems}
-          onClose={() => setContextMenu(null)}
+          onClose={handleCloseContextMenu}
         />
       )}
     </>

@@ -5,6 +5,7 @@
 
 import { indexedDBCache } from './indexedDBCache';
 import { createManagedBlobUrl, releaseManagedBlobUrl, memoryManager } from './memoryManager';
+import { isAutoFaviconUrl, isPlaceholderFaviconSvgText } from './faviconUtils';
 
 interface FaviconMetadata {
   domain: string;
@@ -107,19 +108,17 @@ class FaviconCacheManager {
    * 获取 favicon 的备用 URL 列表
    * 优先级：
    *  1. Supabase Storage 公开 URL（CDN 直出，无 Function 调用，最快）
-   *  2. Supabase Edge Function（拉源 + 写 Storage，首次访问走这条）
-   *  3. 公共 CORS 代理（自家服务不可用时兜底）
+   *  2. Supabase Edge Function（多源并发 + 占位图校验 + 写 Storage）
+   *  3. 目标站点直连 /favicon.ico（支持允许 CORS 的站点）
    */
   private getFaviconUrls(originalUrl: string, domain: string): string[] {
-    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+    const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '');
     const safeDomain = encodeURIComponent(domain);
 
     const supabaseUrls = supabaseUrl
       ? [
-          // Storage CDN 直连（命中即返回，404 时进入 Edge Function 填充）
           `${supabaseUrl}/storage/v1/object/public/favicons/favicons/${domain}-64.ico`,
           `${supabaseUrl}/storage/v1/object/public/favicons/favicons/${domain}-32.ico`,
-          // Edge Function：拉源 + 写 Storage
           `${supabaseUrl}/functions/v1/favicon-service?domain=${safeDomain}&size=64`,
           `${supabaseUrl}/functions/v1/favicon-service?domain=${safeDomain}&size=32`,
         ]
@@ -127,13 +126,8 @@ class FaviconCacheManager {
 
     return [
       ...supabaseUrls,
-
-      // Fallback：公共 CORS 代理
-      `https://api.allorigins.win/raw?url=${encodeURIComponent(`https://favicon.im/${domain}?larger=true&size=64`)}`,
-      `https://corsproxy.io/?${encodeURIComponent(`https://favicon.im/${domain}?larger=true&size=64`)}`,
-
-      // 最后使用原始 URL（如果提供）
-      ...(originalUrl && !originalUrl.includes('favicon.im') ? [originalUrl] : []),
+      `https://${domain}/favicon.ico`,
+      ...(originalUrl && !isAutoFaviconUrl(originalUrl) ? [originalUrl] : []),
     ];
   }
 
@@ -165,9 +159,15 @@ class FaviconCacheManager {
 
         const blob = await response.blob();
 
-        // 验证是否为有效图片
-        if (!blob.type.startsWith('image/') || blob.size < 100) {
+        // 验证是否为有效图片（并剔除 favicon.im 灰色 "f" SVG 占位图）
+        if (!blob.type.startsWith('image/') || blob.size < 64) {
           throw new Error('无效的图片文件');
+        }
+        if (blob.type.includes('svg') && blob.size < 600) {
+          const svgText = await blob.text();
+          if (isPlaceholderFaviconSvgText(svgText)) {
+            throw new Error('命中占位符图标，跳过缓存');
+          }
         }
 
         // 保存到 IndexedDB
@@ -237,6 +237,17 @@ class FaviconCacheManager {
       const blob = await indexedDBCache.get(cacheKey);
 
       if (blob) {
+        // 剔除历史可能缓存进来的 favicon.im 灰色 "f" 占位 SVG
+        if (blob.type.includes('svg') && blob.size < 600) {
+          const svgText = await blob.text();
+          if (isPlaceholderFaviconSvgText(svgText)) {
+            await this.deleteFaviconFile(domain);
+            delete this.metadata[domain];
+            this.saveMetadata();
+            return null;
+          }
+        }
+
         console.log(`📁 使用缓存 favicon 文件: ${domain} (${(blob.size / 1024).toFixed(1)}KB)`);
 
         // 检查是否已有 Blob URL 缓存
@@ -483,6 +494,9 @@ class FaviconCacheManager {
    */
   async preloadFavicons(websites: Array<{ url: string; favicon: string }>): Promise<void> {
     const uncachedWebsites = websites.filter((website) => {
+      if (!isAutoFaviconUrl(website.favicon)) {
+        return false;
+      }
       const cached = this.getCachedFavicon(website.url);
       return !cached;
     });
@@ -539,6 +553,11 @@ class FaviconCacheManager {
 
       const promises = batch.map(async (site, index) => {
         const domain = this.extractDomain(site.url);
+
+        if (!isAutoFaviconUrl(site.favicon)) {
+          skipCount++;
+          return;
+        }
 
         try {
           // 检查是否已有文件缓存
@@ -651,6 +670,38 @@ class FaviconCacheManager {
     }
 
     console.log(`✅ favicon 缓存清理完成: 文件=${cleanedFiles}, Blob=${cleanedBlobs}`);
+  }
+
+  /**
+   * 清理指定域名或 URL 的 favicon 缓存（含内存、IndexedDB 及旧版 localStorage 缓存）
+   */
+  async clearDomainCache(urlOrDomain: string): Promise<void> {
+    const domain = this.extractDomain(urlOrDomain);
+    if (!domain) return;
+
+    this.safeBlobUrlCleanup(domain);
+    this.loadingPromises.delete(domain);
+
+    if (this.metadata[domain]) {
+      delete this.metadata[domain];
+      this.saveMetadata();
+    }
+
+    await this.deleteFaviconFile(domain);
+
+    try {
+      const legacyKey = 'favicon-cache-simple';
+      const raw = localStorage.getItem(legacyKey);
+      if (raw) {
+        const legacyData = JSON.parse(raw);
+        if (legacyData && typeof legacyData === 'object' && domain in legacyData) {
+          delete legacyData[domain];
+          localStorage.setItem(legacyKey, JSON.stringify(legacyData));
+        }
+      }
+    } catch (error) {
+      console.warn('清理旧版 favicon 缓存失败:', error);
+    }
   }
 
   /**

@@ -1702,17 +1702,18 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                       {website.tags.length > 0 && !isMobile && (
                                         <>
                                           <span>•</span>
-                                          <div className="flex gap-1">
+                                          <div className="flex flex-nowrap items-center gap-1 overflow-hidden min-w-0">
                                             {website.tags.slice(0, 2).map((tag, tagIndex) => (
                                               <span
                                                 key={tagIndex}
-                                                className={`px-1.5 py-0.5 ${darkMode ? 'bg-white/10 text-slate-300' : 'bg-slate-900/5 text-slate-600'} rounded text-xs`}
+                                                title={tag}
+                                                className={`px-1.5 py-0.5 ${darkMode ? 'bg-white/10 text-slate-300' : 'bg-slate-900/5 text-slate-600'} rounded text-xs whitespace-nowrap truncate max-w-[96px]`}
                                               >
                                                 {tag}
                                               </span>
                                             ))}
                                             {website.tags.length > 2 && (
-                                              <span className="text-slate-400">
+                                              <span className="text-slate-400 flex-shrink-0">
                                                 +{website.tags.length - 2}
                                               </span>
                                             )}

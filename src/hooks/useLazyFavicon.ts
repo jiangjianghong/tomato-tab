@@ -1,8 +1,12 @@
-import { useState, useEffect, useRef, RefObject } from 'react';
+import { useState, useEffect, useRef, useCallback, RefObject } from 'react';
 import { faviconCache } from '@/lib/faviconCache';
 import { isDefaultIcon } from '@/lib/iconPath';
-import { releaseManagedBlobUrl, memoryManager } from '@/lib/memoryManager';
-import { processFaviconUrl } from '@/lib/faviconUtils';
+import { releaseManagedBlobUrl } from '@/lib/memoryManager';
+import {
+  getAutoFaviconCandidates,
+  isAutoFaviconUrl,
+  processFaviconUrl,
+} from '@/lib/faviconUtils';
 
 interface UseLazyFaviconOptions {
   /** IntersectionObserver root margin (default: '50px') */
@@ -12,12 +16,7 @@ interface UseLazyFaviconOptions {
 }
 
 /**
- * 使用 favicon 缓存的 Hook，支持懒加载
- * @param originalUrl 网站原始 URL
- * @param faviconUrl favicon URL
- * @param elementRef 元素引用，用于 IntersectionObserver
- * @param options 懒加载选项
- * @returns { faviconUrl: string, isLoading: boolean, error: boolean }
+ * 使用 favicon 缓存的 Hook，支持自动获取、自定义图标独立展示以及多源错误兜底
  */
 export function useLazyFavicon(
   originalUrl: string,
@@ -26,19 +25,17 @@ export function useLazyFavicon(
   options: UseLazyFaviconOptions = {}
 ) {
   const { rootMargin = '50px', threshold = 0.1 } = options;
+  const isCustom = !isAutoFaviconUrl(faviconUrl);
 
   const [currentFaviconUrl, setCurrentFaviconUrl] = useState<string>(() => {
-    // 初始化仅做“探测”（acquire=false，不加引用），用于即时绘制；
-    // Blob url 的引用所有权由下方“认领”effect 在挂载时统一获取，与卸载配对。
+    if (isCustom) {
+      return processFaviconUrl(faviconUrl, originalUrl, faviconUrl);
+    }
     const cached = faviconCache.getCachedFavicon(originalUrl);
-    if (cached && !isDefaultIcon(cached)) {
-      // 元数据命中但 Blob 尚未水合时返回空串而非默认图标，由挂载后零延迟本地 IndexedDB 水合填充
-      return cached.startsWith('blob:') ? cached : '';
+    if (cached && cached.startsWith('blob:') && !isDefaultIcon(cached)) {
+      return cached;
     }
-    if (isDefaultIcon(faviconUrl)) {
-      return '';
-    }
-    return processFaviconUrl(faviconUrl, originalUrl, faviconUrl);
+    return '';
   });
 
   const [isLoading, setIsLoading] = useState(false);
@@ -46,21 +43,61 @@ export function useLazyFavicon(
   const [isVisible, setIsVisible] = useState(false);
   const currentBlobUrlRef = useRef<string | null>(null);
   const hasStartedLoading = useRef(false);
+  const prevPropsRef = useRef({ originalUrl, faviconUrl });
+  const fallbackCandidatesRef = useRef<string[]>([]);
+  const fallbackIndexRef = useRef(0);
 
-  // 清理当前的 Blob URL
-  const cleanupCurrentBlobUrl = () => {
+  const cleanupCurrentBlobUrl = useCallback(() => {
     if (currentBlobUrlRef.current && currentBlobUrlRef.current.startsWith('blob:')) {
       releaseManagedBlobUrl(currentBlobUrlRef.current);
       currentBlobUrlRef.current = null;
     }
-  };
+  }, []);
 
-  // 零延迟本地 IndexedDB 水合：不等待 IntersectionObserver 与 100ms 延迟，进场动画期间直接出真实图标
+  // 构建 <img> 加载失败时的多源兜底候选（自动模式走完整候选链，自定义模式兜底默认图标）
+  const resetFallbackCandidates = useCallback(() => {
+    if (isCustom) {
+      fallbackCandidatesRef.current = ['/icon/favicon.png'];
+    } else {
+      fallbackCandidatesRef.current = getAutoFaviconCandidates(originalUrl);
+    }
+    fallbackIndexRef.current = 0;
+  }, [isCustom, originalUrl]);
+
+  // 当卡片链接或图标地址在运行期被编辑修改时，立即重置并切换展示新图标
   useEffect(() => {
-    if (currentFaviconUrl) return;
-    let cancelled = false;
+    if (
+      prevPropsRef.current.originalUrl === originalUrl &&
+      prevPropsRef.current.faviconUrl === faviconUrl
+    ) {
+      return;
+    }
+    prevPropsRef.current = { originalUrl, faviconUrl };
+    cleanupCurrentBlobUrl();
+    resetFallbackCandidates();
+    setError(false);
+    setIsLoading(false);
 
-    const hydrateLocal = async () => {
+    if (!isAutoFaviconUrl(faviconUrl)) {
+      setCurrentFaviconUrl(processFaviconUrl(faviconUrl, originalUrl, faviconUrl));
+    } else {
+      const cached = faviconCache.getCachedFavicon(originalUrl);
+      setCurrentFaviconUrl(
+        cached && cached.startsWith('blob:') && !isDefaultIcon(cached) ? cached : ''
+      );
+    }
+  }, [originalUrl, faviconUrl, cleanupCurrentBlobUrl, resetFallbackCandidates]);
+
+  // 自动模式水合 & 获取：本地 IndexedDB 优先，未命中则走 Supabase Edge Function / 多源直连
+  useEffect(() => {
+    if (isCustom) return;
+    if (currentFaviconUrl) return;
+
+    let cancelled = false;
+    resetFallbackCandidates();
+
+    const resolveAutoIcon = async () => {
+      // 1. 零延迟本地 IndexedDB 读取
       const localBlob = await faviconCache.getLocalCachedFavicon(originalUrl, true);
       if (cancelled) {
         if (localBlob && localBlob.startsWith('blob:')) {
@@ -78,7 +115,8 @@ export function useLazyFavicon(
         return;
       }
 
-      // 本地 IndexedDB 未命中，立即拉取远端或回退原始 URL
+      // 2. 远端多源获取并写入 IndexedDB 缓存
+      setIsLoading(true);
       try {
         const fetched = await faviconCache.getFavicon(originalUrl, faviconUrl, true);
         if (cancelled) {
@@ -87,37 +125,46 @@ export function useLazyFavicon(
           }
           return;
         }
+
         if (fetched && !isDefaultIcon(fetched)) {
           const processed = processFaviconUrl(fetched, originalUrl, faviconUrl);
           cleanupCurrentBlobUrl();
           currentBlobUrlRef.current = processed.startsWith('blob:') ? processed : null;
           setCurrentFaviconUrl(processed);
           setError(false);
+          setIsLoading(false);
           return;
         }
+
         if (fetched && fetched.startsWith('blob:')) {
           releaseManagedBlobUrl(fetched);
         }
       } catch {
-        // 交由下方 fallback 兜底
+        // 交由下方直连 <img> 候选链兜底
       }
 
+      // 3. 若 fetch() 全部失败（例如内网/CORS 限制），降级到直连 <img> 候选（如 origin/favicon.ico）
       if (!cancelled) {
-        setCurrentFaviconUrl(processFaviconUrl(faviconUrl, originalUrl, faviconUrl));
+        const candidates = getAutoFaviconCandidates(originalUrl);
+        fallbackCandidatesRef.current = candidates;
+        const firstDirect =
+          candidates.find((c) => !c.startsWith('blob:')) || '/icon/favicon.png';
+        fallbackIndexRef.current = Math.max(0, candidates.indexOf(firstDirect));
+        setCurrentFaviconUrl(firstDirect);
+        setIsLoading(false);
       }
     };
 
-    hydrateLocal();
+    resolveAutoIcon();
 
     return () => {
       cancelled = true;
     };
-  }, [originalUrl, faviconUrl]);
+  }, [isCustom, currentFaviconUrl, originalUrl, faviconUrl, cleanupCurrentBlobUrl, resetFallbackCandidates]);
 
-  // 认领（获取所有权）当前展示的 Blob URL 引用：
-  // 挂载时若展示的是缓存 Blob url 且尚未持有引用，则 acquire 一份（+1）记入 ref，
-  // 卸载时 release 一次 → 严格“+1 配 -1”，首次挂载与 StrictMode 重挂载对称。
+  // 认领初始内存 Blob URL 的引用所有权，与卸载 release 严格 +1 / -1 配对
   useEffect(() => {
+    if (isCustom) return;
     if (!currentBlobUrlRef.current && currentFaviconUrl.startsWith('blob:')) {
       const owned = faviconCache.getCachedFavicon(originalUrl, true);
       if (owned && owned.startsWith('blob:')) {
@@ -127,9 +174,9 @@ export function useLazyFavicon(
         }
       }
     }
-  }, [originalUrl]);
+  }, [isCustom, originalUrl, currentFaviconUrl]);
 
-  // IntersectionObserver effect
+  // IntersectionObserver 监听可见性（保留对外 isVisible 状态）
   useEffect(() => {
     if (!elementRef.current) return;
 
@@ -141,132 +188,55 @@ export function useLazyFavicon(
           hasStartedLoading.current = true;
         }
       },
-      {
-        rootMargin,
-        threshold,
-      }
+      { rootMargin, threshold }
     );
 
     observer.observe(elementRef.current);
-
-    return () => {
-      observer.disconnect();
-    };
+    return () => observer.disconnect();
   }, [elementRef, rootMargin, threshold]);
 
-  // 立即检查缓存的 effect（只在可见时执行）
-  useEffect(() => {
-    if (!isVisible) return;
+  // <img> onError 顺延尝试下一候选源，最终才回退 /icon/favicon.png
+  const handleImgError = useCallback(() => {
+    cleanupCurrentBlobUrl();
 
-    const checkImmediateCache = async () => {
-      const cached = faviconCache.getCachedFavicon(originalUrl);
-      if (cached?.startsWith('blob:') && !isDefaultIcon(cached) && cached !== currentFaviconUrl) {
-        const processedUrl = processFaviconUrl(cached, originalUrl, faviconUrl);
-        cleanupCurrentBlobUrl();
-        setCurrentFaviconUrl(processedUrl);
-        if (processedUrl.startsWith('blob:')) {
-          // 为新展示的 Blob url 获取一份引用（+1），与卸载 release 配对
-          memoryManager.addRef(processedUrl);
-          currentBlobUrlRef.current = processedUrl;
-        } else {
-          currentBlobUrlRef.current = null;
-        }
-        setError(false);
-        setIsLoading(false);
-      }
-    };
+    if (fallbackCandidatesRef.current.length === 0) {
+      resetFallbackCandidates();
+    }
 
-    checkImmediateCache();
-  }, [originalUrl, isVisible]);
+    const candidates = fallbackCandidatesRef.current;
+    let nextIndex = fallbackIndexRef.current;
 
-  // 主要的 favicon 加载逻辑（只在可见时执行）
-  useEffect(() => {
-      if (!isVisible) return;
-      if (!currentFaviconUrl) return;
+    // 跳过当前已经失败的 URL
+    while (
+      nextIndex < candidates.length &&
+      candidates[nextIndex] === currentFaviconUrl
+    ) {
+      nextIndex++;
+    }
 
-      const timeoutId = setTimeout(() => {
-      const processedFaviconUrl = processFaviconUrl(faviconUrl, originalUrl, faviconUrl);
-      const isDefaultIconUrl = isDefaultIcon(faviconUrl);
-      const cached = faviconCache.getCachedFavicon(originalUrl);
-      const hasMetadataOnlyCache =
-        !!cached && !cached.startsWith('blob:') && !isDefaultIcon(cached);
+    if (nextIndex < candidates.length) {
+      fallbackIndexRef.current = nextIndex + 1;
+      setCurrentFaviconUrl(candidates[nextIndex]);
+      return;
+    }
 
-      if (cached?.startsWith('blob:') && !isDefaultIcon(cached)) {
-        const cachedProcessedUrl = processFaviconUrl(cached, originalUrl, faviconUrl);
-        if (currentFaviconUrl !== cachedProcessedUrl) {
-          cleanupCurrentBlobUrl();
-          setCurrentFaviconUrl(cachedProcessedUrl);
-          if (cachedProcessedUrl.startsWith('blob:')) {
-            // 为新展示的 Blob url 获取一份引用（+1），与卸载 release 配对
-            memoryManager.addRef(cachedProcessedUrl);
-            currentBlobUrlRef.current = cachedProcessedUrl;
-          } else {
-            currentBlobUrlRef.current = null;
-          }
-        }
-        setError(false);
-        setIsLoading(false);
-        return;
-      }
+    if (currentFaviconUrl !== '/icon/favicon.png') {
+      setCurrentFaviconUrl('/icon/favicon.png');
+    }
+    setError(true);
+  }, [cleanupCurrentBlobUrl, resetFallbackCandidates, currentFaviconUrl]);
 
-      if (!isDefaultIcon(currentFaviconUrl) && !cached) {
-        return;
-      }
-
-      if (currentFaviconUrl !== processedFaviconUrl) {
-        cleanupCurrentBlobUrl();
-        setCurrentFaviconUrl(processedFaviconUrl);
-        currentBlobUrlRef.current = processedFaviconUrl.startsWith('blob:')
-          ? processedFaviconUrl
-          : null;
-      }
-      setError(false);
-      setIsLoading(false);
-
-      if ((isDefaultIconUrl && !cached) || hasMetadataOnlyCache) {
-        setIsLoading(true);
-        faviconCache
-          // acquire=true：本 hook 会持有返回的 Blob url 并在卸载时 release，
-          // 命中缓存时需 addRef 配对；新建路径 createManagedBlobUrl 自带 +1。
-          .getFavicon(originalUrl, faviconUrl, true)
-          .then((url: string) => {
-            if (url !== faviconUrl && !isDefaultIcon(url)) {
-              const processedUrl = processFaviconUrl(url, originalUrl, faviconUrl);
-              cleanupCurrentBlobUrl();
-              setCurrentFaviconUrl(processedUrl);
-              currentBlobUrlRef.current = processedUrl.startsWith('blob:') ? processedUrl : null;
-            } else {
-              // 未采用返回结果：若拿到的是带引用的 Blob url，需释放，避免泄漏
-              if (url && url.startsWith('blob:')) {
-                releaseManagedBlobUrl(url);
-              }
-            }
-            setError(false);
-          })
-          .catch((err: any) => {
-            console.warn('Favicon 优化失败:', err);
-            setError(true);
-          })
-          .finally(() => {
-            setIsLoading(false);
-          });
-      }
-    }, 100);
-
-    return () => clearTimeout(timeoutId);
-  }, [originalUrl, faviconUrl, isVisible]);
-
-  // 组件卸载时清理 Blob URL
   useEffect(() => {
     return () => {
       cleanupCurrentBlobUrl();
     };
-  }, []);
+  }, [cleanupCurrentBlobUrl]);
 
   return {
     faviconUrl: currentFaviconUrl,
     isLoading,
     error,
     isVisible,
+    handleImgError,
   };
 }

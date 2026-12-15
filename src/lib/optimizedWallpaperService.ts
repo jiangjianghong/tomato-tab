@@ -284,16 +284,19 @@ class OptimizedWallpaperService {
     }
   }
 
-  private async isBlobValidWallpaper(key: string, blob: unknown): Promise<blob is Blob> {
-    if (!(blob instanceof Blob) || blob.size < MIN_VALID_WALLPAPER_BYTES) {
-      logger.wallpaper.warn(`清理无效或过小的壁纸缓存: ${key}`, {
-        size: blob instanceof Blob ? blob.size : 0,
-      });
-      await indexedDBCache.delete(key).catch(() => {});
-      await indexedDBCache.delete(`${key}-metadata`).catch(() => {});
-      return false;
+  private async getValidCachedBlob(key: string): Promise<Blob | null> {
+    const cached: unknown = await indexedDBCache.get(key);
+    if (!cached) return null;
+    if (cached instanceof Blob && cached.size >= MIN_VALID_WALLPAPER_BYTES) {
+      return cached;
     }
-    return true;
+
+    logger.wallpaper.warn(`清理无效或过小的壁纸缓存: ${key}`, {
+      size: cached instanceof Blob ? cached.size : 0,
+    });
+    await indexedDBCache.delete(key).catch(() => {});
+    await indexedDBCache.delete(`${key}-metadata`).catch(() => {});
+    return null;
   }
 
   // 智能获取缓存（今天 > 昨天 > 更早），自动剔除污染的小于 10KB 的无效缓存
@@ -303,9 +306,9 @@ class OptimizedWallpaperService {
     try {
       // 1. 优先尝试今天的缓存
       const todayKey = this.getTodayCacheKey(resolution);
-      const todayCache = await indexedDBCache.get(todayKey);
+      const todayCache = await this.getValidCachedBlob(todayKey);
 
-      if (todayCache && (await this.isBlobValidWallpaper(todayKey, todayCache))) {
+      if (todayCache) {
         logger.wallpaper.info('使用今天的壁纸缓存');
         const originalUrl = await this.getOriginalUrl(todayKey);
         return {
@@ -317,9 +320,9 @@ class OptimizedWallpaperService {
 
       // 2. 尝试昨天的缓存作为降级
       const yesterdayKey = this.getYesterdayCacheKey(resolution);
-      const yesterdayCache = await indexedDBCache.get(yesterdayKey);
+      const yesterdayCache = await this.getValidCachedBlob(yesterdayKey);
 
-      if (yesterdayCache && (await this.isBlobValidWallpaper(yesterdayKey, yesterdayCache))) {
+      if (yesterdayCache) {
         logger.wallpaper.info('使用昨天的壁纸缓存作为降级');
         const originalUrl = await this.getOriginalUrl(yesterdayKey);
         return {
@@ -339,8 +342,8 @@ class OptimizedWallpaperService {
       if (wallpaperKeys.length > 0) {
         wallpaperKeys.sort().reverse();
         for (const latestKey of wallpaperKeys) {
-          const latestCache = await indexedDBCache.get(latestKey);
-          if (latestCache && (await this.isBlobValidWallpaper(latestKey, latestCache))) {
+          const latestCache = await this.getValidCachedBlob(latestKey);
+          if (latestCache) {
             logger.wallpaper.info('使用最新可用的壁纸缓存', { key: latestKey });
             const originalUrl = await this.getOriginalUrl(latestKey);
             return {
