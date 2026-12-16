@@ -1,10 +1,10 @@
-import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import type React from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { WebsiteCard } from '@/components/WebsiteCard';
 import { SearchBar } from '@/components/SearchBar';
 import { TimeDisplay } from '@/components/TimeDisplay';
 import { PoemDisplay } from '@/components/PoemDisplay';
 import { AnimatedCat } from '@/components/AnimatedCat';
-import CardEditModal from '@/components/CardEditModal';
 // 拖拽逻辑已迁移到 WebsiteCard
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTransparency } from '@/contexts/TransparencyContext';
@@ -17,15 +17,17 @@ import { optimizedWallpaperService } from '@/lib/optimizedWallpaperService';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { logger } from '@/utils/logger';
 import { customWallpaperManager } from '@/lib/customWallpaperManager';
-import SnowEffect from '@/components/effects/SnowEffect';
-import LeafEffect from '@/components/effects/LeafEffect';
-import CherryBlossom from '@/components/effects/CherryBlossom';
-import FireflyEffect from '@/components/effects/Firefly';
-import AnnouncementCenter from '@/components/AnnouncementCenter';
 import OfflineBanner from '@/components/OfflineBanner';
 import { isWinterSeason, isAutumnSeason } from '@/utils/solarTerms';
 import { shouldApplyOverlay, clearAllColorCache } from '@/utils/imageColorAnalyzer';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+
+const SnowEffect = lazy(() => import('@/components/effects/SnowEffect'));
+const LeafEffect = lazy(() => import('@/components/effects/LeafEffect'));
+const CherryBlossom = lazy(() => import('@/components/effects/CherryBlossom'));
+const FireflyEffect = lazy(() => import('@/components/effects/Firefly'));
+const CardEditModal = lazy(() => import('@/components/CardEditModal'));
+const AnnouncementCenter = lazy(() => import('@/components/AnnouncementCenter'));
 
 // 暴露给控制台调试用
 if (typeof window !== 'undefined') {
@@ -34,7 +36,7 @@ if (typeof window !== 'undefined') {
 
 interface HomeProps {
   websites: any[];
-  setWebsites: (websites: any[]) => void;
+  setWebsites: React.Dispatch<React.SetStateAction<any[]>>;
   dataInitialized?: boolean;
 }
 
@@ -60,13 +62,15 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
   // 启用自动同步（传递数据初始化状态）
   const { triggerSync } = useAutoSync(websites, dataInitialized);
 
-  // 拖拽排序逻辑
+  // 拖拽排序逻辑（使用函数式更新保持稳定引用，避免单卡变化触发全列表重渲染）
   const moveCard = useCallback((dragIndex: number, hoverIndex: number) => {
-    const newWebsites = [...websites];
-    const [removed] = newWebsites.splice(dragIndex, 1);
-    newWebsites.splice(hoverIndex, 0, removed);
-    setWebsites(newWebsites);
-  }, [websites, setWebsites]);
+    setWebsites((prev) => {
+      const newWebsites = [...prev];
+      const [removed] = newWebsites.splice(dragIndex, 1);
+      newWebsites.splice(hoverIndex, 0, removed);
+      return newWebsites;
+    });
+  }, [setWebsites]);
 
   const [bgImage, setBgImage] = useState('');
   const [bgOriginalUrl, setBgOriginalUrl] = useState<string | undefined>(); // 原始URL用于收藏检测
@@ -271,27 +275,10 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
 
       const favorited = await customWallpaperManager.isUrlAlreadyFavorited(bgOriginalUrl);
       setIsAlreadyFavorited(favorited);
-
-      console.log('🔍 [收藏状态检查]', {
-        bgOriginalUrl: bgOriginalUrl ? '有原始URL' : '无原始URL',
-        isAlreadyFavorited: favorited,
-      });
     };
 
     checkIfFavorited();
   }, [bgOriginalUrl, wallpaperResolution]);
-
-  // 调试：监控状态变化
-  useEffect(() => {
-    console.log('🔍 [收藏按钮调试]', {
-      wallpaperResolution,
-      bgImage: bgImage ? '有图片' : '无图片',
-      bgOriginalUrl: bgOriginalUrl ? bgOriginalUrl : '无原始URL',
-      isSearchFocused,
-      shouldShow: wallpaperResolution !== 'custom' && bgImage,
-      isAlreadyFavorited,
-    });
-  }, [wallpaperResolution, bgImage, bgOriginalUrl, isSearchFocused, isAlreadyFavorited]);
 
   // 收藏/取消收藏当前壁纸
   const handleFavoriteWallpaper = async (e: React.MouseEvent) => {
@@ -365,12 +352,16 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     }
   };
 
+  const darkOverlayModeRef = useRef(darkOverlayMode);
+  darkOverlayModeRef.current = darkOverlayMode;
+  const lastColorCheckedUrlRef = useRef<string>('');
+
   // 壁纸加载 - 统一处理挂载、分辨率变化及后台更新推送
   // 注意：所有日期检测逻辑都在 optimizedWallpaperService 中统一处理
   useEffect(() => {
     let cancelled = false;
 
-    const applyImageWallpaper = (url: string, originalUrl?: string) => {
+    const applyImageWallpaper = (url: string, originalUrl?: string, isColdStart = false) => {
       if (cancelled || !url) return;
 
       setWallpaperLoaded(false);
@@ -383,14 +374,17 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       img.onload = async () => {
         if (cancelled) return;
 
-        setBgImage(url);
-        setBgOriginalUrl(originalUrl);
+        // 冷启动图片就绪后再后台写入 IndexedDB（优先命中浏览器 CORS 缓存，避免并发双发下载）
+        if (isColdStart && wallpaperResolution !== 'custom') {
+          optimizedWallpaperService.confirmColdStartRendered(wallpaperResolution);
+        }
 
-        // 智能遮罩模式：分析壁纸颜色（在图片加载完成后进行）
-        if (darkOverlayMode === 'smart') {
+        // 智能遮罩模式：直接复用已解码的 img 元素采样颜色，避免二次创建 Image
+        if (darkOverlayModeRef.current === 'smart') {
           try {
             const wallpaperId = wallpaperResolution === 'custom' ? 'current-custom' : undefined;
-            const needsOverlay = await shouldApplyOverlay(url, wallpaperId);
+            const needsOverlay = await shouldApplyOverlay(url, wallpaperId, img);
+            lastColorCheckedUrlRef.current = url;
             if (!cancelled) {
               setSmartOverlayNeeded(needsOverlay);
               logger.debug('🎨 智能遮罩检测结果:', needsOverlay ? '需要遮罩' : '不需要遮罩');
@@ -403,6 +397,9 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           }
         }
 
+        setBgImage(url);
+        setBgOriginalUrl(originalUrl);
+
         // 延迟一帧设置加载完成，确保transition生效
         requestAnimationFrame(() => {
           if (!cancelled) {
@@ -413,6 +410,9 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
 
       img.onerror = () => {
         if (cancelled) return;
+        if (isColdStart && wallpaperResolution !== 'custom') {
+          optimizedWallpaperService.confirmColdStartRendered(wallpaperResolution);
+        }
         setBgImage(url);
         setBgOriginalUrl(originalUrl);
         setWallpaperLoaded(true);
@@ -425,15 +425,12 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       try {
         logger.debug('🖼️ 开始加载壁纸，分辨率:', wallpaperResolution);
 
-        // 自定义壁纸：检测是否为视频
+        // 自定义壁纸：直接读取 localStorage 元数据判断类型（避免全量读取 IndexedDB 缩略图）
         let isVideo = false;
         if (wallpaperResolution === 'custom') {
           const currentId = await customWallpaperManager.getCurrentWallpaperId();
-          if (currentId) {
-            const allWallpapers = await customWallpaperManager.getAllWallpapers();
-            const current = allWallpapers.find(w => w.metadata.id === currentId);
-            isVideo = current?.metadata.type === 'video';
-          }
+          const currentMeta = customWallpaperManager.getWallpaperMetadataById(currentId);
+          isVideo = currentMeta?.type === 'video';
         }
         if (cancelled) return;
         setBgType(isVideo ? 'video' : 'image');
@@ -456,7 +453,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
             setBgOriginalUrl(result.originalUrl);
             // 视频 loadeddata 事件中设置 wallpaperLoaded
           } else {
-            applyImageWallpaper(result.url, result.originalUrl);
+            applyImageWallpaper(result.url, result.originalUrl, !result.isFromCache);
           }
 
           // 如果缓存的不是今天的壁纸，记录警告
@@ -487,7 +484,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       ) {
         logger.debug('✨ 收到后台壁纸更新推送，自动刷新显示');
         setBgType('image');
-        applyImageWallpaper(update.url, update.originalUrl);
+        applyImageWallpaper(update.url, update.originalUrl, false);
       }
     });
 
@@ -499,14 +496,17 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     };
   }, [wallpaperResolution]); // 分辨率变化时重新加载
 
-  // 智能遮罩模式切换时重新检测颜色
+  // 智能遮罩模式切换时重新检测颜色（跳过刚刚在 img.onload 中已分析过的相同壁纸）
   useEffect(() => {
-    // 只有在智能模式且已有壁纸时才检测
     if (darkOverlayMode === 'smart' && bgImage) {
+      if (lastColorCheckedUrlRef.current === bgImage) {
+        return;
+      }
       const checkColor = async () => {
         try {
           const wallpaperId = wallpaperResolution === 'custom' ? 'current-custom' : undefined;
           const needsOverlay = await shouldApplyOverlay(bgImage, wallpaperId);
+          lastColorCheckedUrlRef.current = bgImage;
           setSmartOverlayNeeded(needsOverlay);
           logger.debug('🎨 模式切换触发颜色检测:', needsOverlay ? '需要遮罩' : '不需要遮罩');
         } catch (error) {
@@ -516,7 +516,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       };
       checkColor();
     } else if (darkOverlayMode !== 'smart') {
-      // 非智能模式时重置状态
+      lastColorCheckedUrlRef.current = '';
       setSmartOverlayNeeded(false);
     }
   }, [darkOverlayMode, bgImage, wallpaperResolution]);
@@ -557,54 +557,43 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     visitCount?: number;
     lastVisit?: string;
   }) => {
-    setWebsites(
-      websites.map((card) => (card.id === updatedCard.id ? { ...card, ...updatedCard } : card))
+    setWebsites((prev) =>
+      prev.map((card) => (card.id === updatedCard.id ? { ...card, ...updatedCard } : card))
     );
-  }, [websites, setWebsites]);
+  }, [setWebsites]);
 
   const handleDelete = useCallback((id: string) => {
-    setWebsites(websites.filter((card) => card.id !== id));
-  }, [websites, setWebsites]);
+    setWebsites((prev) => prev.filter((card) => card.id !== id));
+  }, [setWebsites]);
 
   // 打开新增卡片弹窗（稳定引用，避免内联函数击穿 WebsiteCard 的 memo）
   const handleAddCard = useCallback(() => setShowAddCardModal(true), []);
 
-  // 壁纸加载已在上方统一处理
-
-  // 预加载当前页面的图标
+  // 页面空闲时仅对尚未本地缓存的自动图标做一次轻量补全（避免与视口懒加载重复抢并发）
   useEffect(() => {
-    if (websites.length > 0) {
-      // 延迟预加载，避免阻塞首屏渲染
-      const timer = setTimeout(() => {
+    if (!isOnline || websites.length === 0) return;
+
+    let idleId: number | null = null;
+    const timer = setTimeout(() => {
+      const run = () => {
         faviconCache.preloadFavicons(websites).catch((err) => {
-          console.warn('批量预加载图标失败:', err);
+          logger.warn('增量预加载图标失败:', err);
         });
-      }, 500); // 延迟500ms，确保首屏渲染完成
-
-      return () => clearTimeout(timer);
-    }
-  }, [websites]);
-
-  // 页面空闲时预加载设置和工作空间组件
-  useEffect(() => {
-    const preloadComponents = () => {
-      // 使用 requestIdleCallback 在浏览器空闲时预加载
+      };
       if ('requestIdleCallback' in window) {
-        (window as any).requestIdleCallback(() => {
-          preloadSettings();
-          preloadWorkspaceModal();
-        }, { timeout: 1200 }); // 最多等待1.2秒
+        idleId = (window as any).requestIdleCallback(run, { timeout: 3000 });
       } else {
-        // 降级方案：延迟800ms后预加载
-        setTimeout(() => {
-          preloadSettings();
-          preloadWorkspaceModal();
-        }, 800);
+        run();
+      }
+    }, 2500);
+
+    return () => {
+      clearTimeout(timer);
+      if (idleId !== null && 'cancelIdleCallback' in window) {
+        (window as any).cancelIdleCallback(idleId);
       }
     };
-
-    preloadComponents();
-  }, []);
+  }, [websites, isOnline]);
 
   // 壁纸视差与聚焦缩放：ref 驱动 + 帧率无关指数阻尼（RAF Lerp）+ 收敛自动停机
   const isOverlayActive =
@@ -734,27 +723,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     };
   }, [parallaxActive, isOnline, startParallaxLoop]);
 
-  // 预加载 favicon（已移除，使用下面的 IndexedDB 批量缓存代替）
-
-  // 批量预缓存 favicon（简化版）
-  useEffect(() => {
-    if (websites.length > 0) {
-      // 延迟执行，避免阻塞首屏渲染
-      const timer = setTimeout(() => {
-        logger.debug('🚀 开始简单批量预缓存 favicon...');
-        faviconCache
-          .batchCacheFaviconsToIndexedDB(websites)
-          .then(() => {
-            logger.debug('✅ Favicon 简单批量预缓存完成');
-          })
-          .catch((error) => {
-            logger.warn('❌ Favicon 简单批量预缓存失败:', error);
-          });
-      }, 2000); // 2秒后开始，确保不影响首屏渲染
-
-      return () => clearTimeout(timer);
-    }
-  }, [websites]); // 当网站数据变化时触发
+  // 仅保留一份稳定的空闲图标预缓存逻辑（已在上方合并）
 
   // 响应式布局配置
   const getResponsiveClasses = () => {
@@ -840,81 +809,85 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         />
       )}
 
-      {/* 氛围效果：通过 mountedEffects 列表支持平滑切换（弹窗激活时自动暂停重绘以保帧率） */}
-      {(() => {
-        const atmosphereParallaxMode =
-          isOverlayActive || isSearchFocused || isMobile
-            ? 'off'
-            : snowParallaxEnabled
-              ? 'always'
-              : 'drag';
+      {/* 氛围效果：通过 mountedEffects 列表按需懒加载当前模式（弹窗激活时自动暂停重绘以保帧率） */}
+      {mountedEffects.length > 0 && (
+        <Suspense fallback={null}>
+          {(() => {
+            const atmosphereParallaxMode =
+              isOverlayActive || isSearchFocused || isMobile
+                ? 'off'
+                : snowParallaxEnabled
+                  ? 'always'
+                  : 'drag';
 
-        return mountedEffects.map((effect) => {
-          const onExit = () => handleEffectExited(effect.id);
-          switch (effect.kind) {
-            case 'snow':
-              return (
-                <SnowEffect
-                  key={effect.id}
-                  particleCount={atmosphereParticleCount * 6}
-                  windEnabled={atmosphereWindEnabled}
-                  isSlowMotion={isSlowMotion}
-                  isPaused={isOverlayActive}
-                  isExiting={effect.isExiting}
-                  onExitComplete={onExit}
-                  parallaxMode={atmosphereParallaxMode}
-                  isSearchFocused={isSearchFocused}
-                  interactive={!isMobile}
-                />
-              );
-            case 'leaf':
-              return (
-                <LeafEffect
-                  key={effect.id}
-                  particleCount={atmosphereParticleCount * 4}
-                  windEnabled={atmosphereWindEnabled}
-                  isSlowMotion={isSlowMotion}
-                  isPaused={isOverlayActive}
-                  isExiting={effect.isExiting}
-                  onExitComplete={onExit}
-                  parallaxMode={atmosphereParallaxMode}
-                  isSearchFocused={isSearchFocused}
-                  interactive={!isMobile}
-                />
-              );
-            case 'cherry':
-              return (
-                <CherryBlossom
-                  key={effect.id}
-                  particleCount={atmosphereParticleCount * 5}
-                  windEnabled={atmosphereWindEnabled}
-                  isSlowMotion={isSlowMotion}
-                  isPaused={isOverlayActive}
-                  isExiting={effect.isExiting}
-                  onExitComplete={onExit}
-                  parallaxMode={atmosphereParallaxMode}
-                  isSearchFocused={isSearchFocused}
-                  interactive={!isMobile}
-                />
-              );
-            case 'firefly':
-              return (
-                <FireflyEffect
-                  key={effect.id}
-                  particleCount={atmosphereParticleCount * 2}
-                  isSlowMotion={isSlowMotion}
-                  isPaused={isOverlayActive}
-                  isExiting={effect.isExiting}
-                  onExitComplete={onExit}
-                  parallaxMode={atmosphereParallaxMode}
-                  isSearchFocused={isSearchFocused}
-                />
-              );
-            default:
-              return null;
-          }
-        });
-      })()}
+            return mountedEffects.map((effect) => {
+              const onExit = () => handleEffectExited(effect.id);
+              switch (effect.kind) {
+                case 'snow':
+                  return (
+                    <SnowEffect
+                      key={effect.id}
+                      particleCount={atmosphereParticleCount * 6}
+                      windEnabled={atmosphereWindEnabled}
+                      isSlowMotion={isSlowMotion}
+                      isPaused={isOverlayActive}
+                      isExiting={effect.isExiting}
+                      onExitComplete={onExit}
+                      parallaxMode={atmosphereParallaxMode}
+                      isSearchFocused={isSearchFocused}
+                      interactive={!isMobile}
+                    />
+                  );
+                case 'leaf':
+                  return (
+                    <LeafEffect
+                      key={effect.id}
+                      particleCount={atmosphereParticleCount * 4}
+                      windEnabled={atmosphereWindEnabled}
+                      isSlowMotion={isSlowMotion}
+                      isPaused={isOverlayActive}
+                      isExiting={effect.isExiting}
+                      onExitComplete={onExit}
+                      parallaxMode={atmosphereParallaxMode}
+                      isSearchFocused={isSearchFocused}
+                      interactive={!isMobile}
+                    />
+                  );
+                case 'cherry':
+                  return (
+                    <CherryBlossom
+                      key={effect.id}
+                      particleCount={atmosphereParticleCount * 5}
+                      windEnabled={atmosphereWindEnabled}
+                      isSlowMotion={isSlowMotion}
+                      isPaused={isOverlayActive}
+                      isExiting={effect.isExiting}
+                      onExitComplete={onExit}
+                      parallaxMode={atmosphereParallaxMode}
+                      isSearchFocused={isSearchFocused}
+                      interactive={!isMobile}
+                    />
+                  );
+                case 'firefly':
+                  return (
+                    <FireflyEffect
+                      key={effect.id}
+                      particleCount={atmosphereParticleCount * 2}
+                      isSlowMotion={isSlowMotion}
+                      isPaused={isOverlayActive}
+                      isExiting={effect.isExiting}
+                      onExitComplete={onExit}
+                      parallaxMode={atmosphereParallaxMode}
+                      isSearchFocused={isSearchFocused}
+                    />
+                  );
+                default:
+                  return null;
+              }
+            });
+          })()}
+        </Suspense>
+      )}
 
 
 
@@ -1001,6 +974,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           whileTap={{ scale: 0.9 }}
           transition={{ duration: 0.3, ease: "easeInOut" }}
           onMouseEnter={preloadWorkspaceModal} // 鼠标悬停时预加载工作空间组件
+          onFocus={preloadWorkspaceModal}
         >
           <div className="relative group">
             <button
@@ -1092,6 +1066,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           whileTap={{ scale: 0.9 }}
           transition={{ duration: 0.3, ease: "easeInOut" }}
           onMouseEnter={preloadSettings} // 鼠标悬停时预加载设置组件
+          onFocus={preloadSettings}
         >
           <div className="relative group">
             <button
@@ -1109,11 +1084,13 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           </div>
         </motion.div>
 
-        {/* 公告中心入口 - 左下角 */}
-        <AnnouncementCenter
-          isVisible={!isSearchFocused}
-          onOpenChange={setIsAnnouncementOpen}
-        />
+        {/* 公告中心入口 - 左下角（异步按需加载） */}
+        <Suspense fallback={null}>
+          <AnnouncementCenter
+            isVisible={!isSearchFocused}
+            onOpenChange={setIsAnnouncementOpen}
+          />
+        </Suspense>
 
         {/* 诗句显示 - 页面下方 */}
         <PoemDisplay />
@@ -1126,28 +1103,30 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
 
         {/* 新增卡片模态框 */}
         {showAddCardModal && (
-          <CardEditModal
-            mode="create"
-            id=""
-            name=""
-            url=""
-            favicon=""
-            tags={[]}
-            note=""
-            onClose={() => setShowAddCardModal(false)}
-            onSave={(data) => {
-              // 创建新卡片
-              const newCard = {
-                ...data,
-                id: `card-${Date.now()}`,
-                visitCount: 0,
-                lastVisit: new Date().toISOString().split('T')[0],
-              };
-              setWebsites([...websites, newCard]);
-              setShowAddCardModal(false);
-              triggerSync();
-            }}
-          />
+          <Suspense fallback={null}>
+            <CardEditModal
+              mode="create"
+              id=""
+              name=""
+              url=""
+              favicon=""
+              tags={[]}
+              note=""
+              onClose={() => setShowAddCardModal(false)}
+              onSave={(data) => {
+                // 创建新卡片
+                const newCard = {
+                  ...data,
+                  id: `card-${Date.now()}`,
+                  visitCount: 0,
+                  lastVisit: new Date().toISOString().split('T')[0],
+                };
+                setWebsites((prev) => [...prev, newCard]);
+                setShowAddCardModal(false);
+                triggerSync();
+              }}
+            />
+          </Suspense>
         )}
       </div>
     </>

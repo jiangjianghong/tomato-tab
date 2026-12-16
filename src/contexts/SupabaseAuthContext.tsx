@@ -589,66 +589,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     checkEmailConfirmation();
   }, []);
 
-  // Supabase连接状态监听（事件驱动：启动时检测一次，之后仅在断连时低频重试，
-  // 网络恢复/页面重新可见时再探测，避免常驻标签页 24 小时不间断轮询）
+  // 根据浏览器网络状态被动同步 Supabase 连接可用性，避免每次打开新标签页都额外发探测查询
   useEffect(() => {
-    let disposed = false;
-    let retryInterval: ReturnType<typeof setInterval> | null = null;
-
-    const stopRetry = () => {
-      if (retryInterval) {
-        clearInterval(retryInterval);
-        retryInterval = null;
-      }
-    };
-
-    const checkConnection = async () => {
-      if (disposed || document.hidden) return;
-      try {
-        const { error } = await supabase.from('user_profiles').select('id').limit(1);
-        if (disposed) return;
-        const connected = !error;
-        setIsSupabaseConnected(connected);
-
-        if (error && error.message?.includes('网络')) {
-          setError('Supabase服务暂时不可用，部分功能可能受限');
-        } else if (connected) {
-          setError((prev) => (prev?.includes('Supabase') ? null : prev));
-        }
-
-        if (connected) {
-          stopRetry();
-        } else if (!retryInterval) {
-          retryInterval = setInterval(checkConnection, 30000);
-        }
-      } catch {
-        if (disposed) return;
-        setIsSupabaseConnected(false);
-        setError('Supabase服务暂时不可用，部分功能可能受限');
-        if (!retryInterval) {
-          retryInterval = setInterval(checkConnection, 30000);
-        }
-      }
-    };
-
-    const handleOnline = () => checkConnection();
-    const handleVisibility = () => {
-      // 页面重新可见且处于断连重试状态时立即探测一次
-      if (!document.hidden && retryInterval) {
-        checkConnection();
-      }
-    };
-
-    checkConnection();
-    window.addEventListener('online', handleOnline);
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    return () => {
-      disposed = true;
-      stopRetry();
-      window.removeEventListener('online', handleOnline);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
+    setIsSupabaseConnected(isOnline());
   }, []);
 
   // 网络状态监听

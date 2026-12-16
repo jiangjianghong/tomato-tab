@@ -1,19 +1,99 @@
-import { useState, useRef, useEffect, useCallback, memo, useMemo } from 'react';
+import { useState, useRef, useEffect, useCallback, memo, useMemo, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTransparency } from '@/contexts/TransparencyContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
-import * as validator from 'validator';
-import { TodoModal } from './TodoModal';
-import { processFaviconUrl } from '@/lib/faviconUtils';
+import { processFaviconUrl, isAutoFaviconUrl } from '@/lib/faviconUtils';
+import { faviconCache } from '@/lib/faviconCache';
 import { loadPinyin, getPinyinModule } from '@/lib/pinyinLoader';
 import { userStatsManager } from '@/hooks/useUserStats';
-import { createTomatoRain } from './effects/TomatoRain';
 import { useSearchEngine } from '@/contexts/SearchEngineContext';
 import { SearchEngineIcon } from '@/components/SearchEngineIcon';
 import { buildSearchUrl } from '@/types/searchEngine';
 import { WorkspaceFavicon, extractHostname } from '@/components/Workspace/WorkspaceFavicon';
 import { highlightMatch, getCategoryDisplayName } from '@/components/Workspace/WorkspaceIcons';
+
+const TodoModal = lazy(() =>
+  import('./TodoModal').then((m) => ({ default: m.TodoModal }))
+);
+
+const triggerTomatoRain = () => {
+  import('./effects/TomatoRain')
+    .then((m) => m.createTomatoRain())
+    .catch(() => {});
+};
+
+// 搜索建议站点图标：优先复用本地 IndexedDB / 内存 Blob 缓存，离线不破图
+const SuggestionWebsiteFavicon = memo(function SuggestionWebsiteFavicon({
+  url,
+  favicon,
+  name,
+}: {
+  url: string;
+  favicon: string;
+  name: string;
+}) {
+  const isCustom = !isAutoFaviconUrl(favicon);
+  const [src, setSrc] = useState<string>(() => {
+    if (isCustom) {
+      return processFaviconUrl(favicon, url, favicon);
+    }
+    const cached = faviconCache.getCachedFavicon(url, false);
+    if (cached && cached.startsWith('blob:')) {
+      return cached;
+    }
+    return '';
+  });
+
+  useEffect(() => {
+    if (isCustom) {
+      setSrc(processFaviconUrl(favicon, url, favicon));
+      return;
+    }
+    const memCached = faviconCache.getCachedFavicon(url, false);
+    if (memCached && memCached.startsWith('blob:')) {
+      setSrc(memCached);
+      return;
+    }
+    let cancelled = false;
+    faviconCache
+      .getFavicon(url, favicon, false)
+      .then((resolved) => {
+        if (!cancelled) {
+          setSrc(resolved || '/icon/favicon.png');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSrc('/icon/favicon.png');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [url, favicon, isCustom]);
+
+  if (!src) {
+    return <div className="w-5 h-5 rounded bg-slate-400/20" aria-hidden="true" />;
+  }
+
+  return (
+    <img
+      src={src}
+      alt={name}
+      className="w-5 h-5 object-contain"
+      loading="lazy"
+      draggable="false"
+      onError={(e) => {
+        const img = e.currentTarget as HTMLImageElement;
+        if (!img.dataset.fallbackApplied) {
+          img.dataset.fallbackApplied = '1';
+          img.src = '/icon/favicon.png';
+        }
+      }}
+    />
+  );
+});
 
 function getWorkspaceCategoryPillClass(category: string, darkMode: boolean): string {
   if (category === '工作链接') {
@@ -253,33 +333,21 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     }
   }, [searchQuery]);
 
-  // 拼音模块动态加载状态（页面空闲时预取，不阻塞首屏）
+  // 拼音模块按需懒加载：首次聚焦搜索框或开始输入时再加载，避免首屏空闲即下载 ~300KB 字典
   const [pinyinReady, setPinyinReady] = useState(() => getPinyinModule() !== null);
+  const pinyinLoadingRef = useRef(false);
+  const suggestionCacheRef = useRef<Map<string, any[]>>(new Map());
 
-  useEffect(() => {
-    if (pinyinReady) return;
-    let cancelled = false;
-
-    const load = () => {
-      loadPinyin().then(() => {
-        if (!cancelled) setPinyinReady(true);
-      }).catch(() => {
-        // 加载失败时保持普通字符串匹配兜底
+  const ensurePinyinLoaded = useCallback(() => {
+    if (pinyinReady || pinyinLoadingRef.current) return;
+    pinyinLoadingRef.current = true;
+    loadPinyin()
+      .then(() => {
+        setPinyinReady(true);
+      })
+      .catch(() => {
+        pinyinLoadingRef.current = false;
       });
-    };
-
-    if ('requestIdleCallback' in window) {
-      const id = (window as any).requestIdleCallback(load, { timeout: 2000 });
-      return () => {
-        cancelled = true;
-        (window as any).cancelIdleCallback?.(id);
-      };
-    }
-    const timer = setTimeout(load, 1000);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
   }, [pinyinReady]);
 
   // 拼音就绪后在空闲时预热网站索引，消除首次输入时的计算尖峰
@@ -298,7 +366,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       const id = (window as any).requestIdleCallback(warmUp, { timeout: 5000 });
       return () => (window as any).cancelIdleCallback?.(id);
     }
-    const timer = setTimeout(warmUp, 2000);
+    const timer = setTimeout(warmUp, 300);
     return () => clearTimeout(timer);
   }, [pinyinReady, websites]);
   const [hoveredEmojiIdx, setHoveredEmojiIdx] = useState<number | null>(null);
@@ -449,32 +517,24 @@ function SearchBarComponent(props: SearchBarProps = {}) {
   // 全局监听空格键，未聚焦输入框时聚焦搜索框
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      // 检查是否有阻止全局快捷键的模态框打开
-      // 工作空间模态框不应该阻止空格键，因为它有自己的搜索框
-      const shouldBlockGlobalShortcuts = isSettingsOpen || showTodoModal;
+      const isTabSwitch = e.key === 'Tab' && !e.shiftKey;
+      const isSpaceToggle = e.code === 'Space' || e.key === ' ' || e.keyCode === 32;
+      if (!isTabSwitch && !isSpaceToggle) {
+        return;
+      }
 
-      // 更精确地检查DOM中是否有其他需要阻止快捷键的模态框
-      // 检查是否存在模态框背景遮罩（通常使用fixed定位和高z-index）
-      const modalBackdrops = document.querySelectorAll('.fixed.inset-0');
-      const hasBlockingModalBackdrop = Array.from(modalBackdrops).some(el => {
-        const styles = window.getComputedStyle(el);
-        const zIndex = parseInt(styles.zIndex) || 0;
-        // 检查是否是需要阻止快捷键的模态框背景
-        // 排除工作空间和壁纸背景、pointer-events-none的装饰元素（如雪花效果）
-        return zIndex >= 40 &&
-          !el.classList.contains('wallpaper') &&
-          !el.classList.contains('pointer-events-none') && // 排除装饰性效果（如雪花）
-          !el.querySelector('img') && // 不包含图片（排除壁纸）
-          styles.display !== 'none' &&
-          !el.closest('[data-workspace-modal]'); // 排除工作空间模态框
-      });
-
-      if (shouldBlockGlobalShortcuts || hasBlockingModalBackdrop) {
+      // 仅在实际按下 Tab / Space 时再轻量检测阻塞性模态框，避免普通打字触发样式重算
+      const hasBlockingModalBackdrop = Boolean(
+        document.querySelector(
+          '.acrylic-backdrop:not([data-search-backdrop="true"]):not([data-workspace-backdrop="true"])'
+        )
+      );
+      if (isSettingsOpen || showTodoModal || hasBlockingModalBackdrop) {
         return; // 有阻止性模态框打开时，不处理快捷键
       }
 
       // 处理Tab键切换搜索引擎
-      if (e.key === 'Tab' && !e.shiftKey) {
+      if (isTabSwitch) {
         // 判断当前聚焦元素是否是输入框/textarea/可编辑内容
         const active = document.activeElement;
         const isInput =
@@ -503,7 +563,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       }
 
       // 处理空格键
-      if (e.code === 'Space' || e.key === ' ' || e.keyCode === 32) {
+      if (isSpaceToggle) {
         // 判断当前聚焦元素是否是输入框/textarea/可编辑内容
         const active = document.activeElement;
         const isInput =
@@ -530,6 +590,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
         // 如果当前不在输入框中，则聚焦搜索框
         if (!isInput && inputRef.current) {
           e.preventDefault(); // 阻止页面滚动
+          ensurePinyinLoaded();
           inputRef.current.focus();
           setIsFocused(true);
           setIsHovered(true); // 添加这行让搜索框变宽
@@ -540,7 +601,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     window.addEventListener('keydown', handleGlobalKeyDown, { capture: true });
     return () =>
       window.removeEventListener('keydown', handleGlobalKeyDown, { capture: true } as any);
-  }, [setIsSearchFocused, searchQuery, isFocused, createFireworkEffect, isSettingsOpen, isWorkspaceOpen, showTodoModal, cycleToNext]);
+  }, [setIsSearchFocused, searchQuery, isFocused, createFireworkEffect, isSettingsOpen, isWorkspaceOpen, showTodoModal, cycleToNext, ensurePinyinLoaded]);
 
   // 切换搜索引擎并触发动画
   const switchEngine = () => {
@@ -609,61 +670,57 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     }
   };
 
-  // 检测输入是否为URL
+  // 检测输入是否为URL（原生 URL 解析与域名校验，替代全量 validator 库）
   const isValidURL = (input: string): boolean => {
     const trimmedInput = input.trim();
+    if (!trimmedInput || /\s/.test(trimmedInput)) return false;
 
-    // 空输入直接返回false
-    if (!trimmedInput) return false;
+    const hasProtocol = /^https?:\/\//i.test(trimmedInput);
+    if (!hasProtocol && trimmedInput.includes('@')) {
+      return false;
+    }
 
     try {
-      // 处理各种URL格式
-      let urlToCheck = trimmedInput;
-
-      // 如果没有协议，尝试添加https://
-      if (!trimmedInput.match(/^https?:\/\//i)) {
-        urlToCheck = `https://${trimmedInput}`;
-      }
-
-      // 使用validator.js检验URL
-      if (
-        !validator.isURL(urlToCheck, {
-          protocols: ['http', 'https'],
-          require_protocol: true,
-          require_valid_protocol: true,
-          allow_underscores: true,
-          allow_trailing_dot: false,
-          allow_protocol_relative_urls: false,
-        })
-      ) {
-        return false;
-      }
-
-      // 进一步验证URL格式
+      const urlToCheck = hasProtocol ? trimmedInput : `https://${trimmedInput}`;
       const url = new URL(urlToCheck);
 
-      // 检查域名格式
-      const hostname = url.hostname.toLowerCase();
-
-      // 域名必须包含点号（除非是localhost）
-      if (hostname !== 'localhost' && hostname !== '127.0.0.1' && !hostname.includes('.')) {
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return false;
+      }
+      if (!hasProtocol && (url.username || url.password)) {
         return false;
       }
 
-      // 检查是否是有效的域名格式
-      if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
-        // 简单的域名验证：至少包含一个点，且TLD至少2个字符
-        const parts = hostname.split('.');
-        if (parts.length < 2) return false;
+      const hostname = url.hostname.toLowerCase();
+      if (!hostname) return false;
 
-        const tld = parts[parts.length - 1];
-        if (tld.length < 2) return false;
-
-        // 检查是否包含有效字符
-        if (!/^[a-z0-9.-]+$/i.test(hostname)) return false;
+      if (hostname === 'localhost' || hostname === '127.0.0.1') {
+        return true;
       }
 
-      return true;
+      if (!hostname.includes('.')) return false;
+
+      // IPv4 校验
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)) {
+        return hostname.split('.').every((oct) => Number(oct) <= 255);
+      }
+
+      const parts = hostname.split('.');
+      if (parts.length < 2) return false;
+
+      const tld = parts[parts.length - 1];
+      if (!/^([a-z]{2,}|xn--[a-z0-9]+)$/i.test(tld)) {
+        return false;
+      }
+
+      return parts.every(
+        (label) =>
+          label.length >= 1 &&
+          label.length <= 63 &&
+          /^[a-z0-9_-]+$/i.test(label) &&
+          !label.startsWith('-') &&
+          !label.endsWith('-')
+      );
     } catch {
       return false;
     }
@@ -771,93 +828,88 @@ function SearchBarComponent(props: SearchBarProps = {}) {
   }, [pinyinReady]); // eslint-disable-line react-hooks/exhaustive-deps -- pinyinReady 变化时刷新匹配能力
 
   const generateSuggestions = useCallback(async (query: string): Promise<any[]> => {
-    if (!query.trim()) return [];
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+
+    const cacheKey = trimmed.toLowerCase();
+    const cached = suggestionCacheRef.current.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const buildLocalFallback = () =>
+      generateSmartSuggestions(query).slice(0, 5).map((suggestion, index) => ({
+        id: `local-${index}`,
+        text: suggestion,
+        query: suggestion,
+      }));
+
+    // 离线时立刻返回本地智能建议，避免白等 2 秒超时
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return buildLocalFallback();
+    }
 
     try {
       // 尝试使用百度联想API，通过JSONP方式绕过CORS
       const script = document.createElement('script');
-      const callbackName = `baiduCallback_${Date.now()}`;
+      const callbackName = `baiduCallback_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
       return new Promise<any[]>((resolve) => {
-        // 设置全局回调函数
-        (window as any)[callbackName] = (data: any) => {
-          if (data && data.s && Array.isArray(data.s)) {
-            const suggestions = data.s.slice(0, 5).map((suggestion: string, index: number) => ({
-              id: `baidu-${index}`,
-              text: suggestion,
-              query: suggestion,
-            }));
-            resolve(suggestions);
-          } else {
-            // 如果百度API失败，使用本地建议
-            const localSuggestions = generateSmartSuggestions(query);
-            resolve(
-              localSuggestions.slice(0, 5).map((suggestion, index) => ({
-                id: `local-${index}`,
-                text: suggestion,
-                query: suggestion,
-              }))
-            );
-          }
-
-          // 清理
-          document.head.removeChild(script);
-          delete (window as any)[callbackName];
-        };
-
-        // 设置超时处理
-        setTimeout(() => {
-          if ((window as any)[callbackName]) {
-            // 超时后使用本地建议
-            const localSuggestions = generateSmartSuggestions(query);
-            resolve(
-              localSuggestions.slice(0, 5).map((suggestion, index) => ({
-                id: `local-${index}`,
-                text: suggestion,
-                query: suggestion,
-              }))
-            );
-
-            // 清理
-            if (document.head.contains(script)) {
-              document.head.removeChild(script);
-            }
-            delete (window as any)[callbackName];
-          }
-        }, 2000);
-
-        // 创建JSONP请求
-        script.src = `https://suggestion.baidu.com/su?wd=${encodeURIComponent(query)}&cb=${callbackName}`;
-        script.onerror = () => {
-          // 如果脚本加载失败，使用本地建议
-          const localSuggestions = generateSmartSuggestions(query);
-          resolve(
-            localSuggestions.slice(0, 5).map((suggestion, index) => ({
-              id: `local-${index}`,
-              text: suggestion,
-              query: suggestion,
-            }))
-          );
-
-          // 清理
+        let settled = false;
+        const cleanup = () => {
           if (document.head.contains(script)) {
             document.head.removeChild(script);
           }
           delete (window as any)[callbackName];
         };
 
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve(buildLocalFallback());
+        }, 2000);
+
+        // 设置全局回调函数
+        (window as any)[callbackName] = (data: any) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          cleanup();
+          if (data && data.s && Array.isArray(data.s)) {
+            const suggestions = data.s.slice(0, 5).map((suggestion: string, index: number) => ({
+              id: `baidu-${index}`,
+              text: suggestion,
+              query: suggestion,
+            }));
+            if (suggestionCacheRef.current.size >= 60) {
+              const firstKey = suggestionCacheRef.current.keys().next().value;
+              if (firstKey !== undefined) {
+                suggestionCacheRef.current.delete(firstKey);
+              }
+            }
+            suggestionCacheRef.current.set(cacheKey, suggestions);
+            resolve(suggestions);
+          } else {
+            resolve(buildLocalFallback());
+          }
+        };
+
+        // 创建JSONP请求
+        script.src = `https://suggestion.baidu.com/su?wd=${encodeURIComponent(query)}&cb=${callbackName}`;
+        script.onerror = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          cleanup();
+          resolve(buildLocalFallback());
+        };
+
         document.head.appendChild(script);
       });
     } catch (error) {
       console.warn('Failed to fetch Baidu suggestions:', error);
-
-      // 备用方案：使用本地智能建议
-      const suggestions = generateSmartSuggestions(query);
-      return Promise.resolve(suggestions.slice(0, 5).map((suggestion, index) => ({
-        id: `local-${index}`,
-        text: suggestion,
-        query: suggestion,
-      })));
+      return buildLocalFallback();
     }
   }, [generateSmartSuggestions]);
 
@@ -1124,7 +1176,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     const queryLower = searchQuery.toLowerCase().trim();
     if (['tomato', '番茄', '西红柿'].includes(queryLower)) {
       console.log('Triggering tomato rain easter egg!');
-      createTomatoRain();
+      triggerTomatoRain();
     }
 
     const debounceTimer = setTimeout(() => {
@@ -1624,7 +1676,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
         // 彩蛋：番茄雨 (回车触发)
         if (['tomato', '番茄', '西红柿'].includes(queryToSearch.toLowerCase().trim())) {
           console.log('Triggering tomato rain easter egg (Enter key)!');
-          createTomatoRain();
+          triggerTomatoRain();
           setSearchQuery('');
           setShowSuggestions(false);
           setWebsiteSuggestions([]);
@@ -1681,6 +1733,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       <AnimatePresence>
         {isFocused && (
           <motion.div
+            data-search-backdrop="true"
             className="fixed inset-0 acrylic-backdrop z-10"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -1798,9 +1851,13 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                     ref={inputRef}
                     type="text"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => {
+                      ensurePinyinLoaded();
+                      setSearchQuery(e.target.value);
+                    }}
                     onKeyDown={handleKeyDown}
                     onFocus={() => {
+                      ensurePinyinLoaded();
                       setIsFocused(true);
                       setIsSearchFocused(true);
                       // 聚焦时如果有搜索内容，重新生成并显示建议
@@ -2087,19 +2144,10 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                       <div
                                         className={`${isMobile ? 'w-7 h-7' : 'w-8 h-8'} rounded-lg overflow-hidden ${darkMode ? 'bg-white/[0.08] border-white/[0.12]' : 'bg-white/85 border-slate-900/[0.08]'} border flex-shrink-0 flex items-center justify-center`}
                                       >
-                                        <img
-                                          src={processFaviconUrl(website.favicon, website.url, website.favicon)}
-                                          alt={website.name}
-                                          className="w-5 h-5 object-contain"
-                                          loading="lazy"
-                                          draggable="false"
-                                          onError={(e) => {
-                                            const img = e.currentTarget as HTMLImageElement;
-                                            if (!img.dataset.fallbackApplied) {
-                                              img.dataset.fallbackApplied = '1';
-                                              img.src = '/icon/favicon.png';
-                                            }
-                                          }}
+                                        <SuggestionWebsiteFavicon
+                                          url={website.url}
+                                          favicon={website.favicon}
+                                          name={website.name}
                                         />
                                       </div>
 
@@ -2724,10 +2772,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
       {/* TODO模态框 */}
       {showTodoModal && (
-        <TodoModal
-          isOpen={showTodoModal}
-          onClose={() => setShowTodoModal(false)}
-        />
+        <Suspense fallback={null}>
+          <TodoModal
+            isOpen={showTodoModal}
+            onClose={() => setShowTodoModal(false)}
+          />
+        </Suspense>
       )}
 
       {/* TODO反馈提示 */}

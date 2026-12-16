@@ -74,15 +74,71 @@ export interface SyncStatusCallback {
   onSyncError?: (error: string) => void;
 }
 
+export type UserRole = 'user' | 'admin' | 'super_admin';
+
 // 用户资料接口
 export interface UserProfile {
   id: string;
   email: string;
   displayName: string;
   avatarUrl?: string;
+  role?: UserRole;
   createdAt: string;
   updatedAt: string;
 }
+
+const SYNC_META_KEY_PREFIX = 'cloud_sync_meta:';
+const ACTIVE_PING_KEY_PREFIX = 'last_active_ping:';
+const ACTIVE_PING_TTL_MS = 5 * 60 * 1000;
+const SYNC_CHANNEL_NAME = 'tomato-tab-sync';
+
+export interface CloudSyncMeta {
+  websitesLastSync?: string;
+  settingsLastSync?: string;
+}
+
+export interface RemoteSyncMetaResult {
+  found: boolean;
+  lastSync: string | null;
+}
+
+export const timestampsMatch = (a?: string | null, b?: string | null): boolean => {
+  if (!a || !b) return false;
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  return Number.isFinite(ta) && Number.isFinite(tb) && ta === tb;
+};
+
+export const getLocalSyncMeta = (userId: string): CloudSyncMeta => {
+  try {
+    const raw = localStorage.getItem(`${SYNC_META_KEY_PREFIX}${userId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+export const updateLocalSyncMeta = (userId: string, partial: Partial<CloudSyncMeta>): void => {
+  try {
+    const next = { ...getLocalSyncMeta(userId), ...partial };
+    localStorage.setItem(`${SYNC_META_KEY_PREFIX}${userId}`, JSON.stringify(next));
+  } catch {
+    // 忽略本地存储写入异常
+  }
+};
+
+const broadcastWebsitesSynced = (userId: string, websites: WebsiteData[], lastSync: string) => {
+  try {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    channel.postMessage({ type: 'websites-synced', userId, websites, lastSync });
+    channel.close();
+  } catch {
+    // 忽略跨标签广播异常
+  }
+};
 
 // 网络重试工具函数
 const retryAsync = async <T>(
@@ -124,7 +180,9 @@ export const saveUserSettings = async (
     // 使用统一的数据验证和清理工具
     const validatedSettings = sanitizeUserSettings(settings);
 
+    let syncTimestamp = '';
     await retryAsync(async () => {
+      syncTimestamp = new Date().toISOString();
       // 尝试同步所有字段，如果新字段不可用则回退到基本字段
       const fullData = {
         id: user.id,
@@ -161,7 +219,7 @@ export const saveUserSettings = async (
         dark_mode_preference: validatedSettings.darkModePreference ?? 'system',
         dark_mode_schedule_start: validatedSettings.darkModeScheduleStart ?? '22:00',
         dark_mode_schedule_end: validatedSettings.darkModeScheduleEnd ?? '06:00',
-        last_sync: new Date().toISOString(),
+        last_sync: syncTimestamp,
       };
 
       const { error } = await supabase.from(TABLES.USER_SETTINGS).upsert(fullData);
@@ -182,7 +240,7 @@ export const saveUserSettings = async (
             parallax_enabled: settings.parallaxEnabled,
             wallpaper_resolution: settings.wallpaperResolution,
             theme: settings.theme,
-            last_sync: new Date().toISOString(),
+            last_sync: syncTimestamp,
           };
 
           const { error: basicError } = await supabase.from(TABLES.USER_SETTINGS).upsert(basicData);
@@ -198,6 +256,9 @@ export const saveUserSettings = async (
       }
     });
 
+    if (syncTimestamp) {
+      updateLocalSyncMeta(user.id, { settingsLastSync: syncTimestamp });
+    }
     logger.sync.info('用户设置已同步到云端');
     callbacks?.onSyncSuccess?.('设置已同步到云端');
     return true;
@@ -226,6 +287,9 @@ export const getUserSettings = async (user: User): Promise<UserSettings | null> 
     }
 
     if (data) {
+      if (data.last_sync) {
+        updateLocalSyncMeta(user.id, { settingsLastSync: data.last_sync });
+      }
       logger.sync.info('从云端获取用户设置成功');
       return {
         cardOpacity: data.card_opacity,
@@ -325,15 +389,22 @@ export const saveUserWebsites = async (
       });
     }
 
+    let syncTimestamp = '';
     await retryAsync(async () => {
+      syncTimestamp = new Date().toISOString();
       const { error } = await supabase.from(TABLES.USER_WEBSITES).upsert({
         id: user.id,
         websites: sanitizedWebsites,
-        last_sync: new Date().toISOString(),
+        last_sync: syncTimestamp,
       });
 
       if (error) throw error;
     });
+
+    if (syncTimestamp) {
+      updateLocalSyncMeta(user.id, { websitesLastSync: syncTimestamp });
+      broadcastWebsitesSynced(user.id, sanitizedWebsites, syncTimestamp);
+    }
 
     logger.sync.info('网站数据已同步到云端', {
       original: websites.length,
@@ -374,6 +445,9 @@ export const getUserWebsites = async (user: User): Promise<WebsiteData[] | null>
     if (data && data.websites) {
       // 验证数据格式，确保类型安全
       if (Array.isArray(data.websites)) {
+        if (data.last_sync) {
+          updateLocalSyncMeta(user.id, { websitesLastSync: data.last_sync });
+        }
         logger.sync.info('从云端获取网站数据成功', { count: data.websites.length });
         return data.websites as WebsiteData[];
       } else {
@@ -672,6 +746,7 @@ export const getUserProfile = async (user: User): Promise<UserProfile | null> =>
         email: data.email,
         displayName: data.display_name,
         avatarUrl: data.avatar_url,
+        role: (data.role as UserRole) || 'user',
         createdAt: data.created_at,
         updatedAt: data.updated_at,
       };
@@ -840,10 +915,73 @@ export const mergeUserStats = (local: UserStatsData, cloud: UserStatsData): User
   };
 };
 
+const getSyncMetaByTable = async (
+  table: string,
+  user: User
+): Promise<RemoteSyncMetaResult | null> => {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return null;
+  }
+
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('元数据检查超时')), 4000);
+    });
+
+    const queryPromise = supabase
+      .from(table)
+      .select('last_sync')
+      .eq('id', user.id)
+      .single();
+
+    const { data, error } = await Promise.race([queryPromise, timeoutPromise]);
+
+    if (error) {
+      if (error.code === 'PGRST116') {
+        return { found: false, lastSync: null };
+      }
+      return null;
+    }
+
+    return {
+      found: true,
+      lastSync: (data?.last_sync as string | null) ?? null,
+    };
+  } catch {
+    return null;
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
+};
+
+export const getUserWebsitesSyncMeta = (user: User): Promise<RemoteSyncMetaResult | null> =>
+  getSyncMetaByTable(TABLES.USER_WEBSITES, user);
+
+export const getUserSettingsSyncMeta = (user: User): Promise<RemoteSyncMetaResult | null> =>
+  getSyncMetaByTable(TABLES.USER_SETTINGS, user);
+
 // 更新用户活跃时间（轻量级，仅更新 last_active_at 字段）
-// 用于应用启动时静默更新，让后台能正确显示在线状态
+// 用于应用启动时静默更新，让后台能正确显示在线状态（5 分钟内跨标签节流）
 export const updateUserActiveTime = async (user: User): Promise<boolean> => {
   try {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return false;
+    }
+
+    const pingKey = `${ACTIVE_PING_KEY_PREFIX}${user.id}`;
+    try {
+      const lastPingRaw = localStorage.getItem(pingKey);
+      if (lastPingRaw) {
+        const elapsed = Date.now() - Number(lastPingRaw);
+        if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < ACTIVE_PING_TTL_MS) {
+          return true;
+        }
+      }
+    } catch {
+      // 忽略 localStorage 读取异常
+    }
+
     const { error } = await supabase
       .from(TABLES.USER_STATS)
       .upsert(
@@ -859,6 +997,11 @@ export const updateUserActiveTime = async (user: User): Promise<boolean> => {
       return false;
     }
 
+    try {
+      localStorage.setItem(pingKey, Date.now().toString());
+    } catch {
+      // 忽略 localStorage 写入异常
+    }
     logger.sync.debug('用户活跃时间已更新');
     return true;
   } catch (error) {

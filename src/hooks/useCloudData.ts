@@ -3,25 +3,46 @@ import { useAuth } from '@/contexts/SupabaseAuthContext';
 import {
   getUserWebsites,
   getUserSettings,
+  getUserWebsitesSyncMeta,
+  getUserSettingsSyncMeta,
+  getLocalSyncMeta,
+  updateLocalSyncMeta,
+  timestampsMatch,
   mergeWebsiteData,
   WebsiteData,
   UserSettings,
   supabase,
 } from '@/lib/supabaseSync';
 import { logger } from '@/lib/logger';
+import type { User } from '@supabase/supabase-js';
 
 interface CloudDataState {
   cloudWebsites: WebsiteData[] | null;
   cloudSettings: UserSettings | null;
   loading: boolean;
+  cloudChecked: boolean;
   error: string | null;
 }
 
 interface UseCloudDataResult extends CloudDataState {
-  loadCloudData: () => Promise<void>;
+  loadCloudData: (forceFull?: boolean) => Promise<void>;
   mergeWithLocalData: (localWebsites: WebsiteData[]) => WebsiteData[];
   hasCloudData: boolean;
 }
+
+const SYNC_CHANNEL_NAME = 'tomato-tab-sync';
+const VISIBILITY_CHECK_MIN_INTERVAL_MS = 15_000;
+
+const hasLocalWebsitesCache = (): boolean => {
+  try {
+    const raw = localStorage.getItem('websites');
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0;
+  } catch {
+    return false;
+  }
+};
 
 export function useCloudData(enabled: boolean = true): UseCloudDataResult {
   const { currentUser } = useAuth();
@@ -29,6 +50,7 @@ export function useCloudData(enabled: boolean = true): UseCloudDataResult {
     cloudWebsites: null,
     cloudSettings: null,
     loading: false,
+    cloudChecked: false,
     error: null,
   });
 
@@ -36,60 +58,93 @@ export function useCloudData(enabled: boolean = true): UseCloudDataResult {
   const loadingRef = useRef(false);
   const lastUserIdRef = useRef<string | null>(null);
   const hasInitialLoadRef = useRef(false);
+  const lastMetaCheckAtRef = useRef<number>(0);
 
-  const loadCloudData = useCallback(async () => {
-    // 防止重复加载
+  const fetchCloudForUser = useCallback(async (user: User, forceFull: boolean = false) => {
     if (loadingRef.current) {
       logger.debug('⏸️ 已有加载任务进行中，跳过重复加载');
       return;
     }
 
-    logger.debug('🔍 loadCloudData 被调用:', {
-      hasUser: !!currentUser,
-      userId: currentUser?.id,
-      emailConfirmed: !!currentUser?.email_confirmed_at,
-    });
-
-    if (!currentUser) {
-      logger.debug('无法加载云端数据 - 用户未登录');
-      setState((prev) => ({
-        ...prev,
-        error: '需要登录才能加载云端数据',
-        loading: false,
-      }));
-      return;
-    }
-
-    if (!currentUser.email_confirmed_at) {
-      logger.debug('无法加载云端数据 - 邮箱未验证');
+    if (!user.email_confirmed_at) {
       setState((prev) => ({
         ...prev,
         error: '需要验证邮箱才能加载云端数据',
         loading: false,
+        cloudChecked: true,
       }));
       return;
     }
 
-    logger.debug('🚀 开始加载云端数据...');
+    // 离线模式零等待，直接保留本地数据
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setState((prev) => ({
+        ...prev,
+        loading: false,
+        cloudChecked: true,
+        error: null,
+      }));
+      hasInitialLoadRef.current = true;
+      return;
+    }
+
+    logger.debug('🚀 开始检查/加载云端数据...', { forceFull });
     loadingRef.current = true;
+    lastMetaCheckAtRef.current = Date.now();
     setState((prev) => ({ ...prev, loading: true, error: null }));
 
     try {
-      // 使用 Promise.allSettled 避免一个失败影响另一个
+      const localMeta = getLocalSyncMeta(user.id);
+      const localHasWebsites = hasLocalWebsitesCache();
+      let needWebsitesFetch = true;
+      let needSettingsFetch = true;
+
+      // 优先走极轻量 last_sync 元数据校验，未变化时跳过完整 JSON 下载
+      if (!forceFull && (localMeta.websitesLastSync || localMeta.settingsLastSync)) {
+        const [websitesMetaRes, settingsMetaRes] = await Promise.allSettled([
+          localHasWebsites && localMeta.websitesLastSync
+            ? getUserWebsitesSyncMeta(user)
+            : Promise.resolve(null),
+          localMeta.settingsLastSync
+            ? getUserSettingsSyncMeta(user)
+            : Promise.resolve(null),
+        ]);
+
+        if (websitesMetaRes.status === 'fulfilled' && websitesMetaRes.value !== null) {
+          const meta = websitesMetaRes.value;
+          if (!meta.found || timestampsMatch(meta.lastSync, localMeta.websitesLastSync)) {
+            needWebsitesFetch = false;
+          }
+        }
+
+        if (settingsMetaRes.status === 'fulfilled' && settingsMetaRes.value !== null) {
+          const meta = settingsMetaRes.value;
+          if (!meta.found || timestampsMatch(meta.lastSync, localMeta.settingsLastSync)) {
+            needSettingsFetch = false;
+          }
+        }
+      }
+
+      if (!needWebsitesFetch && !needSettingsFetch) {
+        logger.debug('✅ 云端 last_sync 未变化，跳过全量下载');
+        setState((prev) => ({
+          ...prev,
+          loading: false,
+          cloudChecked: true,
+          error: null,
+        }));
+        hasInitialLoadRef.current = true;
+        return;
+      }
+
       const [websitesResult, settingsResult] = await Promise.allSettled([
-        getUserWebsites(currentUser),
-        getUserSettings(currentUser),
+        needWebsitesFetch ? getUserWebsites(user) : Promise.resolve(null),
+        needSettingsFetch ? getUserSettings(user) : Promise.resolve(null),
       ]);
 
       const websites = websitesResult.status === 'fulfilled' ? websitesResult.value : null;
       const settings = settingsResult.status === 'fulfilled' ? settingsResult.value : null;
 
-      logger.debug('云端数据获取结果:', {
-        websitesCount: websites?.length || 0,
-        hasSettings: !!settings,
-      });
-
-      // 如果网站数据获取失败，记录详细错误
       if (websitesResult.status === 'rejected') {
         logger.error('网站数据获取失败:', websitesResult.reason);
       }
@@ -97,38 +152,48 @@ export function useCloudData(enabled: boolean = true): UseCloudDataResult {
         logger.error('设置数据获取失败:', settingsResult.reason);
       }
 
-      setState({
-        cloudWebsites: websites,
-        cloudSettings: settings,
+      setState((prev) => ({
+        cloudWebsites: needWebsitesFetch ? websites : prev.cloudWebsites,
+        cloudSettings: needSettingsFetch ? settings : prev.cloudSettings,
         loading: false,
+        cloudChecked: true,
         error: null,
-      });
+      }));
 
       hasInitialLoadRef.current = true;
 
       logger.debug('云端数据加载完成:', {
+        websitesFetched: needWebsitesFetch,
         websites: websites?.length || 0,
+        settingsFetched: needSettingsFetch,
         hasSettings: !!settings,
       });
-
-      // 如果有失败的操作，记录但不阻塞界面
-      if (websitesResult.status === 'rejected') {
-        logger.warn('云端网站数据加载失败，使用本地数据:', websitesResult.reason);
-      }
-      if (settingsResult.status === 'rejected') {
-        logger.warn('云端设置加载失败，使用本地设置:', settingsResult.reason);
-      }
     } catch (error) {
       logger.error('加载云端数据异常:', error);
       setState((prev) => ({
         ...prev,
         loading: false,
+        cloudChecked: true,
         error: '加载云端数据失败: ' + (error as Error).message,
       }));
     } finally {
       loadingRef.current = false;
     }
-  }, [currentUser]);
+  }, []);
+
+  const loadCloudData = useCallback(async (forceFull: boolean = false) => {
+    if (!currentUser) {
+      logger.debug('无法加载云端数据 - 用户未登录');
+      setState((prev) => ({
+        ...prev,
+        error: '需要登录才能加载云端数据',
+        loading: false,
+        cloudChecked: true,
+      }));
+      return;
+    }
+    await fetchCloudForUser(currentUser, forceFull);
+  }, [currentUser, fetchCloudForUser]);
 
   const mergeWithLocalData = useCallback(
     (localWebsites: WebsiteData[]): WebsiteData[] => {
@@ -161,20 +226,16 @@ export function useCloudData(enabled: boolean = true): UseCloudDataResult {
     if (enabled && currentUser && isEmailConfirmed) {
       // 只有在用户真正变化或者从未加载过数据时才触发加载
       if (userChanged || (!hasInitialLoadRef.current && !loadingRef.current)) {
-        logger.debug('👤 检测到用户登录状态变化，开始加载云端数据...');
-        // 重置状态
+        logger.debug('👤 检测到用户登录状态变化，开始检查/加载云端数据...');
         setState({
           cloudWebsites: null,
           cloudSettings: null,
-          loading: false,
+          loading: true,
+          cloudChecked: false,
           error: null,
         });
         hasInitialLoadRef.current = false;
-
-        // 添加小延迟确保认证状态稳定
-        setTimeout(() => {
-          loadCloudData();
-        }, 100);
+        void fetchCloudForUser(currentUser, false);
       } else {
         logger.debug('⏸️ 跳过重复的数据加载请求');
       }
@@ -185,6 +246,7 @@ export function useCloudData(enabled: boolean = true): UseCloudDataResult {
         cloudWebsites: null,
         cloudSettings: null,
         loading: false,
+        cloudChecked: true,
         error: null,
       });
       lastUserIdRef.current = null;
@@ -196,175 +258,164 @@ export function useCloudData(enabled: boolean = true): UseCloudDataResult {
         emailConfirmed: isEmailConfirmed,
         emailConfirmedAt: currentUser?.email_confirmed_at,
       });
-      // 确保在条件不满足时也设置 loading 为 false
       setState((prev) => ({
         ...prev,
         loading: false,
+        cloudChecked: true,
       }));
     }
-  }, [currentUser?.id, currentUser?.email_confirmed_at, enabled]); // 移除 loadCloudData 依赖避免循环
+  }, [currentUser, currentUser?.id, currentUser?.email_confirmed_at, enabled, fetchCloudForUser]);
 
   // 监听用户登录事件，立即触发数据加载（始终监听，不依赖enabled）
   useEffect(() => {
     const handleUserSignedIn = (event: CustomEvent) => {
-      const user = event.detail?.user;
-      logger.debug('📨 收到用户登录事件:', {
-        hasUser: !!user,
-        emailConfirmed: !!user?.email_confirmed_at,
-        userEmail: user?.email,
-      });
-
+      const user = event.detail?.user as User | undefined;
       if (user && user.email_confirmed_at) {
-        logger.debug('🚀 收到用户登录事件，立即加载云端数据');
-
-        // 使用事件中的用户信息创建专门的加载函数，避免闭包问题
-        const loadWithEventUser = async () => {
-          if (loadingRef.current) {
-            logger.debug('⏸️ 已有加载任务进行中，跳过重复加载');
-            return;
-          }
-
-          logger.debug('🔍 loadCloudData 被调用 (来自事件):', {
-            hasUser: !!user,
-            userId: user?.id,
-            emailConfirmed: !!user?.email_confirmed_at,
-            userEmail: user?.email,
-            emailConfirmedAt: user?.email_confirmed_at,
-          });
-
-          logger.debug('🚀 开始加载云端数据...');
-          loadingRef.current = true;
-          setState((prev) => ({ ...prev, loading: true, error: null }));
-
-          try {
-            logger.debug('📡 正在从Supabase获取数据...', {
-              userId: user.id,
-              userEmail: user.email,
-              emailConfirmed: user.email_confirmed_at,
-              createdAt: user.created_at,
-            });
-
-            const [websitesResult, settingsResult] = await Promise.allSettled([
-              getUserWebsites(user),
-              getUserSettings(user),
-            ]);
-
-            const websites = websitesResult.status === 'fulfilled' ? websitesResult.value : null;
-            const settings = settingsResult.status === 'fulfilled' ? settingsResult.value : null;
-
-            logger.debug('📊 云端数据获取结果:', {
-              websitesStatus: websitesResult.status,
-              websitesCount: websites?.length || 0,
-              websitesData: websites,
-              settingsStatus: settingsResult.status,
-              hasSettings: !!settings,
-              settingsData: settings,
-            });
-
-            setState({
-              cloudWebsites: websites,
-              cloudSettings: settings,
-              loading: false,
-              error: null,
-            });
-
-            hasInitialLoadRef.current = true;
-
-            logger.debug('✅ 云端数据加载完成:', {
-              websites: websites?.length || 0,
-              hasSettings: !!settings,
-            });
-          } catch (error) {
-            logger.error('❌ 加载云端数据异常:', error);
-            setState((prev) => ({
-              ...prev,
-              loading: false,
-              error: '加载云端数据失败: ' + (error as Error).message,
-            }));
-          } finally {
-            loadingRef.current = false;
-          }
-        };
-
-        loadWithEventUser();
+        logger.debug('🚀 收到用户登录事件，立即检查/加载云端数据');
+        void fetchCloudForUser(user, false);
       } else {
         logger.debug('⏸️ 用户登录事件条件不满足，跳过数据加载');
       }
     };
 
-    logger.debug('🎧 注册用户登录事件监听器');
     window.addEventListener('userSignedIn', handleUserSignedIn as EventListener);
     return () => {
-      logger.debug('🔇 移除用户登录事件监听器');
       window.removeEventListener('userSignedIn', handleUserSignedIn as EventListener);
     };
-  }, []); // 移除所有依赖，避免闭包问题
+  }, [fetchCloudForUser]);
 
-  // 监听 Supabase Realtime 实时更新
+  // 同源多标签页 BroadcastChannel 秒级同步（零网络请求）
   useEffect(() => {
-    // 只有在启用且已登录时才监听
+    if (!enabled || !currentUser?.id || !currentUser.email_confirmed_at) return;
+    if (typeof BroadcastChannel === 'undefined') return;
+
+    const bc = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    const handleMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (!msg || msg.type !== 'websites-synced' || msg.userId !== currentUser.id) return;
+      if (!Array.isArray(msg.websites)) return;
+
+      const localMeta = getLocalSyncMeta(currentUser.id);
+      if (msg.lastSync && timestampsMatch(msg.lastSync, localMeta.websitesLastSync)) {
+        return;
+      }
+
+      if (msg.lastSync) {
+        updateLocalSyncMeta(currentUser.id, { websitesLastSync: msg.lastSync });
+      }
+      const nextWebsites = msg.websites as WebsiteData[];
+      setState((prev) => ({ ...prev, cloudWebsites: nextWebsites }));
+      window.dispatchEvent(
+        new CustomEvent('cloudDataUpdated', {
+          detail: { websites: nextWebsites, source: 'broadcast' },
+        })
+      );
+    };
+
+    bc.addEventListener('message', handleMessage);
+    return () => {
+      bc.removeEventListener('message', handleMessage);
+      bc.close();
+    };
+  }, [enabled, currentUser?.id, currentUser?.email_confirmed_at]);
+
+  // 按需管理 Supabase Realtime 订阅（仅前台可见且在线时连接，切后台断开，切回前台节流补检）
+  useEffect(() => {
     if (!enabled || !currentUser || !currentUser.email_confirmed_at) {
       return;
     }
 
-    logger.debug('🔌 初始化 Realtime 订阅...');
+    let channel: ReturnType<typeof supabase.channel> | null = null;
 
-    // 订阅 user_websites 表的变更
-    const channelCallback = (payload: any) => {
-      logger.debug('⚡ 收到 Realtime 更新:', payload);
-
-      if (payload.eventType === 'UPDATE' && payload.new && payload.new.websites) {
-        if (payload.new.id === currentUser.id) {
-          logger.sync.debug('🔄 收到新的网站数据 (Realtime)，准备合并...', {
-            newCount: payload.new.websites?.length
-          });
-
-          // 验证并清理数据，防止非法数据导致应用崩溃
-          const rawWebsites = payload.new.websites;
-          if (!Array.isArray(rawWebsites)) {
-            logger.sync.warn('Realtime 收到无效的 websites 数据格式', rawWebsites);
-            return;
-          }
-
-          // 这里我们简单转换，让 mergeWebsiteData 处理更细致的校验
-          const newCloudWebsites = rawWebsites as WebsiteData[];
-
-          setState((prev) => ({
-            ...prev,
-            cloudWebsites: newCloudWebsites,
-          }));
-
-          // 发送自定义事件通知上层组件
-          window.dispatchEvent(
-            new CustomEvent('cloudDataUpdated', {
-              detail: { websites: newCloudWebsites, source: 'realtime' }
-            })
-          );
-        }
+    const unsubscribeRealtime = () => {
+      if (channel) {
+        logger.debug('🔌 断开 Realtime 订阅');
+        supabase.removeChannel(channel);
+        channel = null;
       }
     };
 
-    const channel = supabase
-      .channel('public:user_websites')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_websites',
-          filter: `id=eq.${currentUser.id}`,
-        },
-        channelCallback
-      )
-      .subscribe((status) => {
-        logger.debug('📡 Realtime 订阅状态:', status);
-      });
+    const subscribeRealtime = () => {
+      if (channel) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      logger.debug('🔌 建立 Realtime 订阅...');
+      const channelCallback = (payload: any) => {
+        if (payload.eventType === 'UPDATE' && payload.new && payload.new.websites) {
+          if (payload.new.id === currentUser.id) {
+            const remoteSync = payload.new.last_sync as string | undefined;
+            const localMeta = getLocalSyncMeta(currentUser.id);
+            if (remoteSync && timestampsMatch(remoteSync, localMeta.websitesLastSync)) {
+              logger.sync.debug('⏭️ 忽略本地刚提交的 Realtime 回声');
+              return;
+            }
+
+            const rawWebsites = payload.new.websites;
+            if (!Array.isArray(rawWebsites)) {
+              logger.sync.warn('Realtime 收到无效的 websites 数据格式', rawWebsites);
+              return;
+            }
+
+            if (remoteSync) {
+              updateLocalSyncMeta(currentUser.id, { websitesLastSync: remoteSync });
+            }
+
+            const newCloudWebsites = rawWebsites as WebsiteData[];
+            setState((prev) => ({
+              ...prev,
+              cloudWebsites: newCloudWebsites,
+            }));
+
+            window.dispatchEvent(
+              new CustomEvent('cloudDataUpdated', {
+                detail: { websites: newCloudWebsites, source: 'realtime' },
+              })
+            );
+          }
+        }
+      };
+
+      channel = supabase
+        .channel(`public:user_websites:${currentUser.id}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'user_websites',
+            filter: `id=eq.${currentUser.id}`,
+          },
+          channelCallback
+        )
+        .subscribe((status) => {
+          logger.debug('📡 Realtime 订阅状态:', status);
+        });
+    };
+
+    const handleVisibilityOrOnline = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        subscribeRealtime();
+        if (Date.now() - lastMetaCheckAtRef.current >= VISIBILITY_CHECK_MIN_INTERVAL_MS) {
+          void fetchCloudForUser(currentUser, false);
+        }
+      } else {
+        unsubscribeRealtime();
+      }
+    };
+
+    subscribeRealtime();
+    document.addEventListener('visibilitychange', handleVisibilityOrOnline);
+    window.addEventListener('online', handleVisibilityOrOnline);
+    window.addEventListener('offline', unsubscribeRealtime);
 
     return () => {
-      logger.debug('🔌 取消 Realtime 订阅');
-      supabase.removeChannel(channel);
+      document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
+      window.removeEventListener('online', handleVisibilityOrOnline);
+      window.removeEventListener('offline', unsubscribeRealtime);
+      unsubscribeRealtime();
     };
-  }, [currentUser?.id, enabled]);
+  }, [currentUser, currentUser?.id, currentUser?.email_confirmed_at, enabled, fetchCloudForUser]);
 
   return {
     ...state,

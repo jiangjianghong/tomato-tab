@@ -14,8 +14,44 @@ interface UserProfileContextType {
 
 const UserProfileContext = createContext<UserProfileContextType | undefined>(undefined);
 
-// 缓存键名
+// 缓存键名与 TTL（5 分钟内复用本地档案，到期后空闲静默刷新）
 const USER_PROFILE_CACHE_KEY = 'user_profile_cache';
+const USER_PROFILE_CACHE_META_KEY = 'user_profile_cache_meta';
+const USER_PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
+
+interface ProfileCacheMeta {
+  userId: string;
+  cachedAt: number;
+}
+
+const readProfileCacheMeta = (): ProfileCacheMeta | null => {
+  try {
+    const raw = localStorage.getItem(USER_PROFILE_CACHE_META_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.userId === 'string' && typeof parsed.cachedAt === 'number') {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+const writeProfileCacheMeta = (userId: string | null) => {
+  try {
+    if (!userId) {
+      localStorage.removeItem(USER_PROFILE_CACHE_META_KEY);
+    } else {
+      localStorage.setItem(
+        USER_PROFILE_CACHE_META_KEY,
+        JSON.stringify({ userId, cachedAt: Date.now() })
+      );
+    }
+  } catch {
+    // 忽略 localStorage 异常
+  }
+};
 
 export function useUserProfile() {
   const context = useContext(UserProfileContext);
@@ -50,8 +86,10 @@ export function UserProfileProvider({ children }: UserProfileProviderProps) {
     setUserProfile(profile);
     if (profile) {
       setItem(USER_PROFILE_CACHE_KEY, profile);
+      writeProfileCacheMeta(profile.id);
     } else {
       removeItem(USER_PROFILE_CACHE_KEY);
+      writeProfileCacheMeta(null);
     }
   }, [setItem, removeItem]);
 
@@ -119,49 +157,109 @@ export function UserProfileProvider({ children }: UserProfileProviderProps) {
     }
   }, [currentUser, userProfile, updateUserProfileState]);
 
-  // 当用户登录状态变化时，加载用户资料
+  // 当用户登录状态变化时，加载用户资料（5 分钟缓存免请求，过期后空闲静默刷新）
   useEffect(() => {
-    const loadUserProfile = async () => {
-      // 只有当 currentUser 存在且邮箱已验证时才加载资料
-      if (currentUser && currentUser.email_confirmed_at) {
-        // 即便有缓存，也静默刷新数据
-        if (!userProfile) {
-          setLoading(true);
-        }
+    let cancelled = false;
+    let idleTaskId: number | null = null;
+    let isIdleCallback = false;
 
-        try {
-          const profile = await getUserProfile(currentUser);
-          if (profile) {
-            updateUserProfileState(profile);
-          } else {
-            // 云端没有数据，可能是新注册用户
-            // 只有当本地也没有 userProfile 时才创建默认资料
-            if (!userProfile) {
-              const defaultName = currentUser.email?.split('@')[0] || '用户';
-              await saveUserProfile(currentUser, defaultName);
-              const newProfile = await getUserProfile(currentUser);
-              if (newProfile) {
-                updateUserProfileState(newProfile);
-              }
-            }
-          }
-        } catch (error) {
-          console.error('加载用户资料失败:', error);
-        } finally {
-          setLoading(false);
-        }
+    const cancelScheduledRefresh = () => {
+      if (idleTaskId === null) return;
+      if (isIdleCallback && typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
+        (window as Window & { cancelIdleCallback: (id: number) => void }).cancelIdleCallback(idleTaskId);
       } else {
-        // 仅当确定用户已登出（authLoading 为 false 且 currentUser 为 null）时才清除缓存
-        // 这样可以防止在 initial session loading 期间清除缓存
-        if (!authLoading && !currentUser) {
-          updateUserProfileState(null);
+        clearTimeout(idleTaskId);
+      }
+      idleTaskId = null;
+    };
+
+    const fetchAndSyncProfile = async (hasMatchingCache: boolean) => {
+      if (!currentUser || !currentUser.email_confirmed_at) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      if (!hasMatchingCache) {
+        setLoading(true);
+      }
+
+      try {
+        const profile = await getUserProfile(currentUser);
+        if (cancelled) return;
+
+        if (profile) {
+          updateUserProfileState(profile);
+        } else if (!hasMatchingCache) {
+          // 云端没有数据且本地也没有匹配的缓存，为新注册用户创建默认资料
+          const defaultName = currentUser.email?.split('@')[0] || '用户';
+          await saveUserProfile(currentUser, defaultName);
+          if (cancelled) return;
+          const newProfile = await getUserProfile(currentUser);
+          if (!cancelled && newProfile) {
+            updateUserProfileState(newProfile);
+          }
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error('加载用户资料失败:', error);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
         }
       }
     };
 
-    loadUserProfile();
+    if (currentUser && currentUser.email_confirmed_at) {
+      const cachedProfile = userProfile || getItem<UserProfile>(USER_PROFILE_CACHE_KEY);
+      const hasMatchingCache = !!cachedProfile && cachedProfile.id === currentUser.id;
+
+      if (hasMatchingCache && !userProfile) {
+        setUserProfile(cachedProfile);
+      } else if (!hasMatchingCache && userProfile) {
+        setUserProfile(null);
+      }
+
+      if (hasMatchingCache) {
+        const meta = readProfileCacheMeta();
+        const isFresh =
+          meta !== null &&
+          meta.userId === currentUser.id &&
+          Date.now() - meta.cachedAt < USER_PROFILE_CACHE_TTL_MS;
+
+        if (isFresh || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+          setLoading(false);
+        } else {
+          const idleWindow = window as Window & {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+          };
+          if (typeof idleWindow.requestIdleCallback === 'function') {
+            isIdleCallback = true;
+            idleTaskId = idleWindow.requestIdleCallback(
+              () => {
+                if (!cancelled) void fetchAndSyncProfile(true);
+              },
+              { timeout: 3000 }
+            );
+          } else {
+            idleTaskId = idleWindow.setTimeout(() => {
+              if (!cancelled) void fetchAndSyncProfile(true);
+            }, 1500);
+          }
+        }
+      } else {
+        void fetchAndSyncProfile(false);
+      }
+    } else if (!authLoading && !currentUser) {
+      // 仅当确定用户已登出（authLoading 为 false 且 currentUser 为 null）时才清除缓存
+      // 这样可以防止在 initial session loading 期间清除缓存
+      updateUserProfileState(null);
+    }
+
+    return () => {
+      cancelled = true;
+      cancelScheduledRefresh();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser, authLoading]);
+  }, [currentUser?.id, currentUser?.email_confirmed_at, authLoading]);
 
   const value: UserProfileContextType = useMemo(() => ({
     userProfile,

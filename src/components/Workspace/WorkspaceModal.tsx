@@ -81,6 +81,7 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
       {isOpen && (
         <motion.div
           key="ws-backdrop"
+          data-workspace-backdrop="true"
           className="fixed inset-0 acrylic-backdrop z-[10000]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

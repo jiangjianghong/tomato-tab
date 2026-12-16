@@ -1,8 +1,38 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+
+const ANNOUNCEMENTS_CACHE_KEY = 'announcements_cache_v1';
+const ANNOUNCEMENTS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 分钟短 TTL，兼顾实时性与减少重复请求
+
+interface AnnouncementCachePayload {
+    announcements: Announcement[];
+    replyCounts: Record<string, number>;
+    fetchedAt: number;
+    countsFetchedAt?: number;
+}
+
+function readAnnouncementCache(): AnnouncementCachePayload | null {
+    try {
+        const raw = localStorage.getItem(ANNOUNCEMENTS_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as AnnouncementCachePayload;
+        if (!parsed || !Array.isArray(parsed.announcements)) return null;
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
+function writeAnnouncementCache(payload: AnnouncementCachePayload): void {
+    try {
+        localStorage.setItem(ANNOUNCEMENTS_CACHE_KEY, JSON.stringify(payload));
+    } catch {
+        // 忽略存储配额异常
+    }
+}
 
 interface Announcement {
     id: string;
@@ -60,26 +90,102 @@ interface AnnouncementCenterProps {
 export default function AnnouncementCenter({ isVisible = true, onOpenChange }: AnnouncementCenterProps) {
     const { currentUser } = useAuth();
     const { isMobile } = useResponsiveLayout();
-    const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+    const initialCacheRef = useRef<AnnouncementCachePayload | null>(readAnnouncementCache());
+    const [announcements, setAnnouncements] = useState<Announcement[]>(
+        () => initialCacheRef.current?.announcements || []
+    );
     const [isOpen, setIsOpen] = useState(false);
-    const [loading, setLoading] = useState(true);
-    const [hasUnread, setHasUnread] = useState(false);
+    const [loading, setLoading] = useState(() => !initialCacheRef.current);
+    const [hasUnread, setHasUnread] = useState(() => {
+        const cachedList = initialCacheRef.current?.announcements;
+        if (!cachedList || cachedList.length === 0) return false;
+        const lastReadTime = localStorage.getItem('last_read_announcements');
+        if (!lastReadTime) return true;
+        return cachedList.some((a) => new Date(a.created_at) > new Date(lastReadTime));
+    });
 
     // 回复相关状态
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [replies, setReplies] = useState<Record<string, AnnouncementReply[]>>({});
-    const [replyCounts, setReplyCounts] = useState<Record<string, number>>({});
+    const [replyCounts, setReplyCounts] = useState<Record<string, number>>(
+        () => initialCacheRef.current?.replyCounts || {}
+    );
     const [replyContent, setReplyContent] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [loadingReplies, setLoadingReplies] = useState<string | null>(null);
+    const countsLoadedRef = useRef<boolean>(false);
 
-    useEffect(() => {
-        loadAnnouncements();
+    const updateUnreadFlag = useCallback((list: Announcement[]) => {
+        const lastReadTime = localStorage.getItem('last_read_announcements');
+        if (list.length > 0) {
+            if (!lastReadTime) {
+                setHasUnread(true);
+            } else {
+                setHasUnread(list.some((a) => new Date(a.created_at) > new Date(lastReadTime)));
+            }
+        } else {
+            setHasUnread(false);
+        }
     }, []);
 
-    const loadAnnouncements = async () => {
+    // 仅在打开公告面板时并发拉取回复数量（消除首页 N+1 串行请求）
+    const loadReplyCounts = useCallback(async (list: Announcement[], force = false) => {
+        if (list.length === 0) return;
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+        const cache = readAnnouncementCache();
+        if (
+            !force &&
+            countsLoadedRef.current &&
+            cache?.countsFetchedAt &&
+            Date.now() - cache.countsFetchedAt < ANNOUNCEMENTS_CACHE_TTL_MS
+        ) {
+            return;
+        }
+
         try {
-            // 获取有效公告
+            const entries = await Promise.all(
+                list.map(async (announcement) => {
+                    const { count } = await supabase
+                        .from('announcement_replies')
+                        .select('*', { count: 'exact', head: true })
+                        .eq('announcement_id', announcement.id);
+                    return [announcement.id, count || 0] as const;
+                })
+            );
+            const counts = Object.fromEntries(entries);
+            countsLoadedRef.current = true;
+            setReplyCounts(counts);
+
+            const latestCache = readAnnouncementCache();
+            writeAnnouncementCache({
+                announcements: latestCache?.announcements || list,
+                replyCounts: counts,
+                fetchedAt: latestCache?.fetchedAt || Date.now(),
+                countsFetchedAt: Date.now(),
+            });
+        } catch (err) {
+            console.error('Failed to load reply counts:', err);
+        }
+    }, []);
+
+    const loadAnnouncements = useCallback(async () => {
+        const cached = readAnnouncementCache();
+        const now = Date.now();
+        if (cached && now - cached.fetchedAt < ANNOUNCEMENTS_CACHE_TTL_MS) {
+            setAnnouncements(cached.announcements);
+            setReplyCounts(cached.replyCounts || {});
+            updateUnreadFlag(cached.announcements);
+            setLoading(false);
+            return;
+        }
+
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            setLoading(false);
+            return;
+        }
+
+        try {
+            // 获取有效公告（仅 1 次轻量请求，不在首页串行请求每条回复数）
             const { data, error } = await supabase
                 .from('announcements')
                 .select('id, title, content, type, created_at')
@@ -90,37 +196,42 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
 
             if (error) throw error;
 
-            setAnnouncements(data || []);
+            const list = data || [];
+            setAnnouncements(list);
+            updateUnreadFlag(list);
 
-            // 加载每个公告的回复数量
-            if (data && data.length > 0) {
-                const counts: Record<string, number> = {};
-                for (const announcement of data) {
-                    const { count } = await supabase
-                        .from('announcement_replies')
-                        .select('*', { count: 'exact', head: true })
-                        .eq('announcement_id', announcement.id);
-                    counts[announcement.id] = count || 0;
-                }
-                setReplyCounts(counts);
-            }
-
-            // 检查是否有未读公告
-            const lastReadTime = localStorage.getItem('last_read_announcements');
-            if (data && data.length > 0) {
-                if (!lastReadTime) {
-                    setHasUnread(true);
-                } else {
-                    const hasNew = data.some(a => new Date(a.created_at) > new Date(lastReadTime));
-                    setHasUnread(hasNew);
-                }
-            }
+            const prevCounts = cached?.replyCounts || {};
+            writeAnnouncementCache({
+                announcements: list,
+                replyCounts: prevCounts,
+                fetchedAt: Date.now(),
+                countsFetchedAt: cached?.countsFetchedAt,
+            });
         } catch (err) {
             console.error('Failed to load announcements:', err);
         } finally {
             setLoading(false);
         }
-    };
+    }, [updateUnreadFlag]);
+
+    useEffect(() => {
+        const cached = initialCacheRef.current;
+        if (cached && Date.now() - cached.fetchedAt < ANNOUNCEMENTS_CACHE_TTL_MS) {
+            return;
+        }
+
+        // 异步空闲时刷新，避免抢占首屏关键资源
+        if ('requestIdleCallback' in window) {
+            const id = (window as any).requestIdleCallback(() => {
+                loadAnnouncements();
+            }, { timeout: 2500 });
+            return () => (window as any).cancelIdleCallback?.(id);
+        }
+        const timer = setTimeout(() => {
+            loadAnnouncements();
+        }, 800);
+        return () => clearTimeout(timer);
+    }, [loadAnnouncements]);
 
     const loadReplies = async (announcementId: string) => {
         if (replies[announcementId]) return; // 已加载过
@@ -255,6 +366,8 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
         setHasUnread(false);
         // 记录阅读时间
         localStorage.setItem('last_read_announcements', new Date().toISOString());
+        // 打开公告弹窗时再并发拉取各公告最新回复数
+        loadReplyCounts(announcements);
     };
 
     const handleClose = () => {

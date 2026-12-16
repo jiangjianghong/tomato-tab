@@ -22,14 +22,13 @@
 /* 动画定义 */
 @keyframes shake {
   50% {
-    top: 6px;
+    transform: translate3d(0, 6px, 0);
   }
 }
 
 @keyframes shadow {
   50% {
-    width: 110px;
-    margin-left: -40px;
+    transform: scaleX(0.846);
   }
 }
 
@@ -41,13 +40,13 @@
 
 @keyframes track {
   to {
-    margin-left: 20px;
+    transform: translate3d(50px, 0, 0);
   }
 }
 
 @keyframes eye {
   50% {
-    top: 2px;
+    transform: translate3d(0, -2px, 0);
   }
 }
 
@@ -80,39 +79,44 @@
 }
 
 @keyframes paw_l {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateZ(10deg);
+  }
+
   50% {
-    left: 130px;
-    top: 176px;
+    transform: translate3d(42px, 0, 0) rotateZ(10deg);
   }
 
   70% {
-    top: 160px;
+    transform: translate3d(25.2px, -16px, 0) rotateZ(10deg);
   }
 }
 
 @keyframes paw_r {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateZ(10deg);
+  }
+
   25% {
-    top: 160px;
+    transform: translate3d(-21px, -16px, 0) rotateZ(10deg);
   }
 
   50% {
-    left: 88px;
-    top: 176px;
+    transform: translate3d(-42px, 0, 0) rotateZ(10deg);
   }
 }
 
-/* 添加小猫移动动画 */
+/* 添加小猫移动动画（GPU 合成层 transform） */
 @keyframes move-cat {
   0% {
-    right: -200px;
+    transform: translate3d(0, 0, 0) scale(0.4);
   }
 
-  25% {
-    right: 100vw;
-  }
-
+  25%,
   100% {
-    right: 100vw;
+    transform: translate3d(calc(-100vw - 200px), 0, 0) scale(0.4);
   }
 }
 
@@ -124,8 +128,9 @@
   height: 260px;
   color: var(--cat-color);
   animation: move-cat 30s linear infinite;
-  transform: scale(0.4);
+  transform: translate3d(0, 0, 0) scale(0.4);
   transform-origin: bottom center;
+  will-change: transform;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -376,6 +381,12 @@
   background: var(--cat-black);
   border-radius: 50%;
   animation: eye var(--cat-time) infinite linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cat-container {
+    display: none;
+  }
 }
 
 .cat .main .face .brow_cont {

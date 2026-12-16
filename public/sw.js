@@ -1,10 +1,11 @@
 // 离线优先的Service Worker
 // ⚠️ 更新版本时，请同步更新 src/lib/swConfig.ts 中的 SW_VERSION
-const SW_VERSION = 'v20261215a';
+const SW_VERSION = 'v757e708';
 const CACHE_NAME = `tomato-tab-${SW_VERSION}-offline`;
 const STATIC_CACHE_NAME = `static-${SW_VERSION}`;
 const DYNAMIC_CACHE_NAME = `dynamic-${SW_VERSION}`;
-const WALLPAPER_CACHE_NAME = `wallpaper-${SW_VERSION}`;
+// 壁纸缓存与 SW 版本解耦，避免每次版本发布误删已缓存壁纸
+const WALLPAPER_CACHE_NAME = 'tomato-tab-wallpaper-v1';
 
 // 使用自定义域名，始终返回空字符串作为 base path
 const getBasePath = () => {
@@ -25,10 +26,27 @@ const STATIC_CACHE_URLS = [
 // 可选缓存URL（这些文件可能不存在或位于第三方 CDN）
 const OPTIONAL_CACHE_URLS = [
   `${basePath}/404.html`,
+  `${basePath}/manifest.json`,
   `${basePath}/icon/favicon.png`,
+  `${basePath}/icon/icon-192.png`,
+  `${basePath}/icon/baidu.svg`,
+  `${basePath}/icon/DuckDuckGo.svg`,
+  `${basePath}/icon/chatgpt.svg`,
+  `${basePath}/icon/claude.svg`,
+  `${basePath}/icon/deepseek.svg`,
+  `${basePath}/icon/gemini.svg`,
+  `${basePath}/icon/grok.svg`,
+  `${basePath}/icon/kimi.svg`,
+  `${basePath}/icon/mimo.svg`,
+  `${basePath}/icon/qwen.svg`,
+  `${basePath}/icon/zhipu.svg`,
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css',
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/webfonts/fa-solid-900.woff2'
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/webfonts/fa-solid-900.woff2',
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/webfonts/fa-brands-400.woff2',
+  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/webfonts/fa-regular-400.woff2'
 ];
+
+const FONT_AWESOME_CDN_PATTERN = /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome\/6\.7\.2\//;
 
 // 高优先级缓存的资源类型
 const HIGH_PRIORITY_CACHE = [
@@ -90,14 +108,15 @@ self.addEventListener('install', (event) => {
           throw error;
         }
 
-        // 再尝试缓存可选资源（允许失败）
+        // 再尝试缓存可选资源（允许失败，外网 CDN 使用 CORS 模式以匹配 crossorigin 请求）
         const optionalResults = await Promise.allSettled(
-          OPTIONAL_CACHE_URLS.map(url =>
-            cache.add(url).catch(error => {
+          OPTIONAL_CACHE_URLS.map(url => {
+            const req = url.startsWith('http') ? new Request(url, { mode: 'cors' }) : url;
+            return cache.add(req).catch(error => {
               console.warn(`可选资源缓存失败: ${url}`, error);
               return null;
-            })
-          )
+            });
+          })
         );
 
         const successCount = optionalResults.filter(r => r.status === 'fulfilled').length;
@@ -153,46 +172,76 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Font Awesome 固定版本 CDN 资源优先走本地缓存，保证离线图表与图标正常显示
+  if (FONT_AWESOME_CDN_PATTERN.test(url)) {
+    event.respondWith(
+      caches.match(event.request).then((cachedResponse) => {
+        if (cachedResponse && (cachedResponse.status === 200 || cachedResponse.type === 'opaque')) {
+          return cachedResponse;
+        }
+        return fetch(event.request).then((response) => {
+          if (response && (response.status === 200 || response.type === 'opaque')) {
+            const clone = response.clone();
+            caches.open(STATIC_CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        });
+      }).catch(() => new Response('', { status: 503, statusText: 'Service Unavailable' }))
+    );
+    return;
+  }
+
   // 只处理同源请求（非壁纸）
   if (!url.startsWith(self.location.origin)) {
     return;
   }
 
-  // 对于HTML文件，使用 Network-First（3秒超时）确保发新版后不会命中过期 HTML 导致资源 404
+  // 对于HTML文件，采用 Stale-While-Revalidate：后续打开零等待直出缓存，同时后台静默刷新 HTML
   if (event.request.destination === 'document') {
-    event.respondWith(
-      fetchWithTimeout(event.request, 3000)
+    event.respondWith((async () => {
+      const staticCache = await caches.open(STATIC_CACHE_NAME);
+      let cachedResponse = await staticCache.match(event.request);
+      if (!cachedResponse) {
+        cachedResponse = await caches.match(event.request);
+      }
+      if (!cachedResponse && event.request.mode === 'navigate') {
+        cachedResponse = await staticCache.match(`${basePath}/index.html`) ||
+          await caches.match(`${basePath}/index.html`);
+      }
+
+      const revalidatePromise = fetchWithTimeout(event.request, 4000)
         .then((response) => {
           if (response && response.status === 200) {
-            const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseClone);
-            });
-            return response;
+            const clone = response.clone();
+            staticCache.put(event.request, clone);
           }
-          throw new Error(`HTTP ${response ? response.status : 'unknown'}`);
+          return response;
         })
-        .catch(async () => {
-          const cachedResponse = await caches.match(event.request);
-          if (cachedResponse) {
-            return cachedResponse;
-          }
-          if (event.request.mode === 'navigate') {
-            const indexCache = await caches.match(`${basePath}/index.html`);
-            if (indexCache) return indexCache;
-          }
-          const notFoundCache = await caches.match(`${basePath}/404.html`);
-          return notFoundCache || new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
-        })
-    );
+        .catch(() => null);
+
+      if (cachedResponse) {
+        event.waitUntil(revalidatePromise);
+        return cachedResponse;
+      }
+
+      const networkResponse = await revalidatePromise;
+      if (networkResponse && networkResponse.status === 200) {
+        return networkResponse;
+      }
+
+      const notFoundCache = await caches.match(`${basePath}/404.html`);
+      return notFoundCache || new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
+    })());
     return;
   }
 
-  // 对于静态资源（JS/CSS/图片），使用缓存优先策略
+  // 对于静态资源（JS/CSS/图片/字体/manifest），使用缓存优先策略
   // 带哈希的文件（如 xxx-[hash].js）本身就是版本控制，缓存找不到时自动走网络
   if (event.request.destination === 'script' ||
     event.request.destination === 'style' ||
-    event.request.destination === 'image') {
+    event.request.destination === 'image' ||
+    event.request.destination === 'font' ||
+    url.endsWith('/manifest.json')) {
     event.respondWith(
       caches.match(event.request)
         .then((cachedResponse) => {

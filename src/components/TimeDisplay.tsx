@@ -1,8 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { motion } from 'framer-motion';
 import { useTransparency } from '@/contexts/TransparencyContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import { TodoModal } from './TodoModal';
+
+const TodoModal = lazy(() =>
+  import('./TodoModal').then((m) => ({ default: m.TodoModal }))
+);
 
 export function TimeDisplay() {
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -232,11 +235,14 @@ export function TimeDisplay() {
       </motion.div >
 
       {/* Todo弹窗 */}
-      < TodoModal
-        isOpen={showTodoModal}
-        onClose={() => setShowTodoModal(false)
-        }
-      />
+      {showTodoModal && (
+        <Suspense fallback={null}>
+          <TodoModal
+            isOpen={showTodoModal}
+            onClose={() => setShowTodoModal(false)}
+          />
+        </Suspense>
+      )}
     </div >
   );
 }

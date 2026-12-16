@@ -62,11 +62,30 @@ export function formatRelativeTime(isoString: string | null): string {
 }
 
 /**
- * 检查用户是否被禁用
+ * 检查用户是否被禁用（带会话级 5 分钟短缓存，避免每次打开新标签页重复请求）
  * @param userId 用户 ID
  * @returns 是否被禁用
  */
+const BAN_CACHE_TTL_MS = 5 * 60 * 1000;
+
 export async function checkUserBanned(userId: string): Promise<boolean> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return false;
+    }
+
+    const cacheKey = `user_ban_check:${userId}`;
+    try {
+        const cachedRaw = sessionStorage.getItem(cacheKey);
+        if (cachedRaw) {
+            const parsed = JSON.parse(cachedRaw) as { banned: boolean; checkedAt: number };
+            if (Date.now() - parsed.checkedAt < BAN_CACHE_TTL_MS) {
+                return parsed.banned;
+            }
+        }
+    } catch {
+        // ignore storage errors
+    }
+
     try {
         const { data, error } = await supabase
             .from('user_bans')
@@ -80,7 +99,13 @@ export async function checkUserBanned(userId: string): Promise<boolean> {
             return false;
         }
 
-        return data !== null;
+        const banned = data !== null;
+        try {
+            sessionStorage.setItem(cacheKey, JSON.stringify({ banned, checkedAt: Date.now() }));
+        } catch {
+            // ignore storage errors
+        }
+        return banned;
     } catch (err) {
         console.warn('Failed to check user ban status:', err);
         return false;

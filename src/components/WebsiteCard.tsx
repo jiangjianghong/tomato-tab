@@ -1,13 +1,17 @@
 import { motion } from 'framer-motion';
-import { useState, useRef, useEffect, memo, useCallback } from 'react';
+import { useState, useRef, useEffect, memo, useCallback, lazy, Suspense } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 import Tilt from 'react-parallax-tilt';
-import CardEditModal from './CardEditModal';
-import { ContextMenu, ContextMenuItem } from './ContextMenu';
+import type { ContextMenuItem } from './ContextMenu';
 import { useTransparency } from '@/contexts/TransparencyContext';
 import { useLazyFavicon } from '@/hooks/useLazyFavicon';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { userStatsManager } from '@/hooks/useUserStats';
+
+const CardEditModal = lazy(() => import('./CardEditModal'));
+const ContextMenu = lazy(() =>
+  import('./ContextMenu').then((m) => ({ default: m.ContextMenu }))
+);
 
 interface WebsiteCardData {
   id: string;
@@ -430,34 +434,37 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
       </Tilt >
 
       {showEditModal && (
-        <CardEditModal
-          mode="edit"
-          id={id}
-          name={name}
-          url={url}
-          favicon={favicon}
-          tags={tags}
-          note={note}
-          onClose={() => setShowEditModal(false)}
-          onSave={(data) => {
-            onSave(data);
-            setShowEditModal(false);
-            // 保存后触发同步
-            onCardSave?.();
-          }}
-          onDelete={onDelete}
-        />
-      )
-      }
+        <Suspense fallback={null}>
+          <CardEditModal
+            mode="edit"
+            id={id}
+            name={name}
+            url={url}
+            favicon={favicon}
+            tags={tags}
+            note={note}
+            onClose={() => setShowEditModal(false)}
+            onSave={(data) => {
+              onSave(data);
+              setShowEditModal(false);
+              // 保存后触发同步
+              onCardSave?.();
+            }}
+            onDelete={onDelete}
+          />
+        </Suspense>
+      )}
 
       {/* 右键菜单 */}
       {contextMenu && (
-        <ContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          items={contextMenuItems}
-          onClose={handleCloseContextMenu}
-        />
+        <Suspense fallback={null}>
+          <ContextMenu
+            x={contextMenu.x}
+            y={contextMenu.y}
+            items={contextMenuItems}
+            onClose={handleCloseContextMenu}
+          />
+        </Suspense>
       )}
     </>
   );

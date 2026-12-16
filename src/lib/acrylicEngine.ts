@@ -6,22 +6,17 @@
  */
 
 let initialized = false;
+const grainBlobUrls: string[] = [];
 
-function generateTransparentGrain(
+function renderGrainToCanvas(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  img: ImageData,
   maxAlpha: number,
   brightMin: number,
   brightMax: number,
   seedInit: number
-): string {
-  if (typeof document === 'undefined') return 'none';
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return 'none';
-
-  const img = ctx.createImageData(size, size);
+): Promise<string> {
   const data = img.data;
   let seed = seedInit >>> 0;
 
@@ -42,7 +37,61 @@ function generateTransparentGrain(
   }
 
   ctx.putImageData(img, 0, 0);
-  return `url("${canvas.toDataURL('image/png')}")`;
+
+  return new Promise((resolve) => {
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          const url = URL.createObjectURL(blob);
+          grainBlobUrls.push(url);
+          resolve(`url("${url}")`);
+        } else {
+          resolve(`url("${canvas.toDataURL('image/png')}")`);
+        }
+      }, 'image/png');
+    } else {
+      resolve(`url("${canvas.toDataURL('image/png')}")`);
+    }
+  });
+}
+
+function scheduleGrainGeneration(): void {
+  if (typeof document === 'undefined') return;
+
+  const run = () => {
+    try {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const img = ctx.createImageData(size, size);
+      const rootStyle = document.documentElement.style;
+
+      // 先后复用同一 canvas 异步编码，避免首屏同步卡顿主线程
+      renderGrainToCanvas(canvas, ctx, img, 12, 210, 48, 133742).then((lightGrain) => {
+        rootStyle.setProperty('--acrylic-noise-light', lightGrain);
+        return renderGrainToCanvas(canvas, ctx, img, 10, 220, 32, 918273);
+      }).then((darkGrain) => {
+        rootStyle.setProperty('--acrylic-noise-dark', darkGrain);
+      }).catch(() => {
+        // 忽略无 Canvas 环境异常，CSS 自动保持优雅降级
+      });
+    } catch {
+      // 忽略无 Canvas 环境异常
+    }
+  };
+
+  // 延迟到首帧渲染后异步执行，不阻塞 React 首次挂载
+  if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
+    window.requestAnimationFrame(() => {
+      setTimeout(run, 0);
+    });
+  } else {
+    setTimeout(run, 0);
+  }
 }
 
 function initPointerSpecular(): void {
@@ -119,15 +168,13 @@ export function initWin11Acrylic(): void {
   if (typeof window === 'undefined' || initialized) return;
   initialized = true;
 
-  try {
-    const rootStyle = document.documentElement.style;
-    const lightGrain = generateTransparentGrain(12, 210, 48, 133742);
-    const darkGrain = generateTransparentGrain(10, 220, 32, 918273);
-    rootStyle.setProperty('--acrylic-noise-light', lightGrain);
-    rootStyle.setProperty('--acrylic-noise-dark', darkGrain);
-  } catch {
-    // 忽略无 Canvas 环境异常，CSS 自动保持优雅降级
-  }
+  window.addEventListener('beforeunload', () => {
+    for (const url of grainBlobUrls) {
+      URL.revokeObjectURL(url);
+    }
+    grainBlobUrls.length = 0;
+  });
 
+  scheduleGrainGeneration();
   initPointerSpecular();
 }

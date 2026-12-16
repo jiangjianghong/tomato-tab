@@ -139,17 +139,74 @@ export function clearCustomWallpaperColorCache(wallpaperId: string): void {
 }
 
 /**
+ * 从已加载的 HTMLImageElement 直接采样中心上方区域平均颜色（避免重复创建 Image 解码）
+ */
+function sampleImageElementColor(img: HTMLImageElement): ColorAnalysisResult | null {
+    try {
+        if (!img.naturalWidth || !img.naturalHeight) {
+            return null;
+        }
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+            console.warn('无法获取 Canvas 2D 上下文');
+            return null;
+        }
+
+        const sampleSize = 10;
+        canvas.width = sampleSize;
+        canvas.height = sampleSize;
+
+        const sourceX = img.naturalWidth * 0.2;
+        const sourceY = img.naturalHeight * 0.05;
+        const sourceWidth = img.naturalWidth * 0.6;
+        const sourceHeight = img.naturalHeight * 0.35;
+
+        ctx.drawImage(
+            img,
+            sourceX, sourceY, sourceWidth, sourceHeight,
+            0, 0, sampleSize, sampleSize
+        );
+
+        const imageData = ctx.getImageData(0, 0, sampleSize, sampleSize);
+        const pixels = imageData.data;
+
+        let totalR = 0, totalG = 0, totalB = 0;
+        const pixelCount = sampleSize * sampleSize;
+
+        for (let i = 0; i < pixels.length; i += 4) {
+            totalR += pixels[i];
+            totalG += pixels[i + 1];
+            totalB += pixels[i + 2];
+        }
+
+        const r = Math.round(totalR / pixelCount);
+        const g = Math.round(totalG / pixelCount);
+        const b = Math.round(totalB / pixelCount);
+        const brightness = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+        const isLight = brightness > 150;
+
+        return { r, g, b, brightness, isLight };
+    } catch (error) {
+        console.warn('分析图片颜色失败:', error);
+        return null;
+    }
+}
+
+/**
  * 分析图片中心上方区域的平均颜色
  * 重点分析时间和搜索栏所在位置（水平20%-80%，垂直5%-40%）
  * 使用10x10采样点取平均，性能好且精准
  * 支持缓存，避免重复计算
  * @param imageUrl 图片 URL（可以是 blob URL 或普通 URL）
  * @param cacheKey 可选的缓存键，不传则每次都重新计算
+ * @param preloadedImage 可选已加载完成的图片元素，命中时直接复用避免二次解码
  * @returns 颜色分析结果
  */
 export async function analyzeImageColor(
     imageUrl: string,
-    cacheKey?: string
+    cacheKey?: string,
+    preloadedImage?: HTMLImageElement
 ): Promise<ColorAnalysisResult | null> {
     // 如果有缓存键，先尝试从缓存获取
     if (cacheKey) {
@@ -160,97 +217,49 @@ export async function analyzeImageColor(
         }
     }
 
+    if (preloadedImage && preloadedImage.complete && preloadedImage.naturalWidth > 0) {
+        const result = sampleImageElementColor(preloadedImage);
+        if (result) {
+            if (cacheKey) {
+                cacheColorResult(cacheKey, result);
+            }
+            return result;
+        }
+    }
+
     return new Promise((resolve) => {
+        let settled = false;
         const img = new Image();
-        img.crossOrigin = 'anonymous'; // 允许跨域读取像素
+        if (!imageUrl.startsWith('blob:') && !imageUrl.startsWith('/')) {
+            img.crossOrigin = 'anonymous';
+        }
 
-        img.onload = () => {
-            try {
-                const canvas = document.createElement('canvas');
-                const ctx = canvas.getContext('2d');
-
-                if (!ctx) {
-                    console.warn('无法获取 Canvas 2D 上下文');
-                    resolve(null);
-                    return;
-                }
-
-                // 使用 10x10 采样点分析中心上方区域
-                const sampleSize = 10;
-                canvas.width = sampleSize;
-                canvas.height = sampleSize;
-
-                // 定义中心上方区域（时间和搜索栏所在位置）
-                // 水平：20% - 80%（中间60%）
-                // 垂直：5% - 40%（上方35%）
-                const sourceX = img.width * 0.2;
-                const sourceY = img.height * 0.05;
-                const sourceWidth = img.width * 0.6;
-                const sourceHeight = img.height * 0.35;
-
-                // 将中心区域绘制到小画布
-                ctx.drawImage(
-                    img,
-                    sourceX, sourceY, sourceWidth, sourceHeight,
-                    0, 0, sampleSize, sampleSize
-                );
-
-                // 获取所有采样点的像素数据
-                const imageData = ctx.getImageData(0, 0, sampleSize, sampleSize);
-                const pixels = imageData.data;
-
-                // 计算平均颜色
-                let totalR = 0, totalG = 0, totalB = 0;
-                const pixelCount = sampleSize * sampleSize;
-
-                for (let i = 0; i < pixels.length; i += 4) {
-                    totalR += pixels[i];
-                    totalG += pixels[i + 1];
-                    totalB += pixels[i + 2];
-                }
-
-                const r = Math.round(totalR / pixelCount);
-                const g = Math.round(totalG / pixelCount);
-                const b = Math.round(totalB / pixelCount);
-
-                // 计算亮度（使用感知亮度公式）
-                // 人眼对绿色更敏感，所以绿色权重更高
-                const brightness = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
-
-                // 判断是否为浅色：亮度 > 150 认为是浅色/偏亮
-                // 由于只分析中心区域，阈值可以适当提高
-                const isLight = brightness > 150;
-
-                const result: ColorAnalysisResult = {
-                    r,
-                    g,
-                    b,
-                    brightness,
-                    isLight,
-                };
-
-                // 缓存结果
-                if (cacheKey) {
-                    cacheColorResult(cacheKey, result);
-                    console.log('🎨 缓存中心区域颜色分析结果:', cacheKey, result);
-                }
-
-                resolve(result);
-            } catch (error) {
-                console.warn('分析图片颜色失败:', error);
+        const timer = setTimeout(() => {
+            if (!settled) {
+                settled = true;
                 resolve(null);
             }
+        }, 5000);
+
+        img.onload = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            const result = sampleImageElementColor(img);
+            if (result && cacheKey) {
+                cacheColorResult(cacheKey, result);
+                console.log('🎨 缓存中心区域颜色分析结果:', cacheKey, result);
+            }
+            resolve(result);
         };
 
         img.onerror = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
             console.warn('加载图片失败，无法分析颜色');
             resolve(null);
         };
-
-        // 设置超时
-        setTimeout(() => {
-            resolve(null);
-        }, 5000);
 
         img.src = imageUrl;
     });
@@ -261,14 +270,16 @@ export async function analyzeImageColor(
  * 支持缓存
  * @param imageUrl 壁纸 URL
  * @param wallpaperId 可选的壁纸 ID（用于自定义壁纸缓存）
+ * @param preloadedImage 可选已加载完成的图片元素
  * @returns 是否需要遮罩
  */
 export async function shouldApplyOverlay(
     imageUrl: string,
-    wallpaperId?: string
+    wallpaperId?: string,
+    preloadedImage?: HTMLImageElement
 ): Promise<boolean> {
     const cacheKey = generateCacheKey(wallpaperId);
-    const result = await analyzeImageColor(imageUrl, cacheKey);
+    const result = await analyzeImageColor(imageUrl, cacheKey, preloadedImage);
 
     if (!result) {
         // 分析失败时默认不应用遮罩

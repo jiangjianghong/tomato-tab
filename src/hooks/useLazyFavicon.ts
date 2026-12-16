@@ -24,7 +24,7 @@ export function useLazyFavicon(
   elementRef: RefObject<HTMLElement>,
   options: UseLazyFaviconOptions = {}
 ) {
-  const { rootMargin = '50px', threshold = 0.1 } = options;
+  const { rootMargin = '120px', threshold = 0.01 } = options;
   const isCustom = !isAutoFaviconUrl(faviconUrl);
 
   const [currentFaviconUrl, setCurrentFaviconUrl] = useState<string>(() => {
@@ -40,7 +40,9 @@ export function useLazyFavicon(
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(false);
-  const [isVisible, setIsVisible] = useState(false);
+  const [isVisible, setIsVisible] = useState(
+    () => typeof IntersectionObserver === 'undefined'
+  );
   const currentBlobUrlRef = useRef<string | null>(null);
   const hasStartedLoading = useRef(false);
   const prevPropsRef = useRef({ originalUrl, faviconUrl });
@@ -88,10 +90,11 @@ export function useLazyFavicon(
     }
   }, [originalUrl, faviconUrl, cleanupCurrentBlobUrl, resetFallbackCandidates]);
 
-  // 自动模式水合 & 获取：本地 IndexedDB 优先，未命中则走 Supabase Edge Function / 多源直连
+  // 自动模式水合 & 获取：进入可视区域后再按本地 IndexedDB -> 远端多源顺序加载
   useEffect(() => {
     if (isCustom) return;
     if (currentFaviconUrl) return;
+    if (!isVisible) return;
 
     let cancelled = false;
     resetFallbackCandidates();
@@ -111,6 +114,13 @@ export function useLazyFavicon(
         currentBlobUrlRef.current = localBlob;
         setCurrentFaviconUrl(localBlob);
         setError(false);
+        setIsLoading(false);
+        return;
+      }
+
+      // 离线模式下本地未命中直接走默认占位图标，避免阻塞并发起无效网络请求
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setCurrentFaviconUrl('/icon/favicon.png');
         setIsLoading(false);
         return;
       }
@@ -160,7 +170,7 @@ export function useLazyFavicon(
     return () => {
       cancelled = true;
     };
-  }, [isCustom, currentFaviconUrl, originalUrl, faviconUrl, cleanupCurrentBlobUrl, resetFallbackCandidates]);
+  }, [isCustom, currentFaviconUrl, isVisible, originalUrl, faviconUrl, cleanupCurrentBlobUrl, resetFallbackCandidates]);
 
   // 认领初始内存 Blob URL 的引用所有权，与卸载 release 严格 +1 / -1 配对
   useEffect(() => {
@@ -176,9 +186,15 @@ export function useLazyFavicon(
     }
   }, [isCustom, originalUrl, currentFaviconUrl]);
 
-  // IntersectionObserver 监听可见性（保留对外 isVisible 状态）
+  // IntersectionObserver 监听可见性：首次可见即触发并断开监听
   useEffect(() => {
-    if (!elementRef.current) return;
+    if (!elementRef.current || hasStartedLoading.current) return;
+
+    if (typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true);
+      hasStartedLoading.current = true;
+      return;
+    }
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -186,6 +202,7 @@ export function useLazyFavicon(
         if (entry.isIntersecting && !hasStartedLoading.current) {
           setIsVisible(true);
           hasStartedLoading.current = true;
+          observer.disconnect();
         }
       },
       { rootMargin, threshold }

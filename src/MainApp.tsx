@@ -1,12 +1,14 @@
 import { Routes, Route } from 'react-router-dom';
 import Home from '@/pages/Home';
-import AuthCallback from '@/pages/AuthCallback';
-import ResetPassword from '@/pages/ResetPassword';
-import NotFound from '@/pages/NotFound';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 
-// Admin 页面懒加载 - 包含 Recharts 图表库，延迟加载减少首屏 bundle
+// 非首屏路由与弹窗按需懒加载，减小首屏 bundle 体积
+const AuthCallback = lazy(() => import('@/pages/AuthCallback'));
+const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
+const NotFound = lazy(() => import('@/pages/NotFound'));
 const Admin = lazy(() => import('@/pages/Admin'));
+const CookieConsent = lazy(() => import('@/components/CookieConsent'));
+const PrivacySettings = lazy(() => import('@/components/PrivacySettings'));
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { TransparencyProvider } from '@/contexts/TransparencyContext';
@@ -16,14 +18,11 @@ import { SyncProvider } from '@/contexts/SyncContext';
 import { UserProfileProvider, useUserProfile } from '@/contexts/UserProfileContext';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { AdminProvider } from '@/contexts/AdminContext';
-import { WebsiteData, updateUserActiveTime } from '@/lib/supabaseSync';
+import { WebsiteData, mergeWebsiteData, updateUserActiveTime } from '@/lib/supabaseSync';
 import { checkUserBanned } from '@/lib/adminUtils';
-import { useState, useEffect, useRef } from 'react';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useResourcePreloader } from '@/hooks/useResourcePreloader';
 import { useCloudData } from '@/hooks/useCloudData';
-import CookieConsent from '@/components/CookieConsent';
-import PrivacySettings from '@/components/PrivacySettings';
 import { useStorage } from '@/lib/storageManager';
 import { useTransparency } from '@/contexts/TransparencyContext';
 
@@ -62,7 +61,7 @@ function AppContent() {
     cloudWebsites,
     cloudSettings,
     loading: cloudLoading,
-    mergeWithLocalData,
+    cloudChecked,
   } = useCloudData(true);
 
   // 本地数据状态
@@ -74,7 +73,14 @@ function AppContent() {
   const [dataInitialized, setDataInitialized] = useState(false);
   const [settingsApplied, setSettingsApplied] = useState(false);
   const [showPrivacySettings, setShowPrivacySettings] = useState(false);
-  const [lastMergedDataId, setLastMergedDataId] = useState<string>('');
+  const [needsCookieBanner] = useState(() => {
+    try {
+      return !localStorage.getItem('cookie-consent');
+    } catch {
+      return true;
+    }
+  });
+  const lastMergedCloudSigRef = useRef<string>('');
 
   // 用于防止重复检查禁用状态
   const banCheckRef = useRef(false);
@@ -83,7 +89,7 @@ function AppContent() {
   useEffect(() => {
     setDataInitialized(false);
     setSettingsApplied(false);
-    setLastMergedDataId('');
+    lastMergedCloudSigRef.current = '';
     banCheckRef.current = false;
   }, [currentUser?.id]);
 
@@ -125,85 +131,40 @@ function AppContent() {
     }
   }, [currentUser]);
 
-  // 数据合并逻辑：当云端数据加载完成时，合并本地和云端数据
+  // 数据合并逻辑：等待云端首轮校验完成后再合并本地与云端数据（修复首轮云端数据被跳过的竞态）
   useEffect(() => {
     if (!currentUser || !currentUser.email_confirmed_at) {
-      // 用户未登录或邮箱未验证，直接使用本地数据
       setDataInitialized(true);
-      setSettingsApplied(true); // 重置设置应用标记
+      setSettingsApplied(true);
       return;
     }
 
-    if (cloudLoading) {
-      // 云端数据还在加载中
+    if (cloudLoading || !cloudChecked) {
       return;
     }
 
-    // 云端数据加载完成，进行数据合并
-    const localWebsites = storage.getItem<WebsiteData[]>('websites') || [];
-
-    // 创建数据标识，避免重复合并
-    const currentDataId = JSON.stringify({
-      cloudCount: cloudWebsites?.length || 0,
-      localCount: localWebsites.length,
-      userId: currentUser?.id,
-      cloudData:
-        cloudWebsites
-          ?.map((w) => w.id)
-          .sort()
-          .join(',') || '',
-      localData: localWebsites
-        .map((w) => w.id)
-        .sort()
-        .join(','),
-    });
-
-    // 如果数据标识相同，跳过合并
-    if (currentDataId === lastMergedDataId) {
-      logger.debug('⏭️ 数据未变化，跳过重复合并');
-      setDataInitialized(true);
-      return;
-    }
-
-    // 检查是否已经初始化过数据（避免覆盖用户的本地修改）
-    if (dataInitialized && websites.length > 0) {
-      logger.debug('⚠️ 数据已初始化，使用当前状态中的数据，避免覆盖用户修改');
-      // 只更新标识，但不重新合并数据
-      setLastMergedDataId(currentDataId);
-      return;
-    }
-
-    // 1. 处理网站数据合并（只在首次初始化时执行）
+    // 1. 若云端下发了新的网站集合，采用函数式更新与当前最新本地状态合并（避免覆盖本地新增/修改）
     if (cloudWebsites && cloudWebsites.length > 0) {
-      // 有云端数据，进行智能合并
-      logger.debug('🔄 合并本地和云端网站数据', {
-        local: localWebsites.length,
-        cloud: cloudWebsites.length,
-      });
+      const incomingSig = `${currentUser.id}:${cloudWebsites
+        .map((w) => `${w.id}:${w.updatedAt || ''}:${w.name}:${w.url}:${w.visitCount || 0}`)
+        .sort()
+        .join('|')}`;
 
-      const mergedWebsites = mergeWithLocalData(localWebsites);
-      setWebsites(mergedWebsites);
-
-      // 立即保存合并后的数据到本地
-      storage.setItem('websites', mergedWebsites);
-    } else if (localWebsites.length > 0) {
-      // 没有云端数据但有本地数据，使用本地数据
-      logger.debug('📱 使用本地网站数据（云端无数据）', { count: localWebsites.length });
-      setWebsites(localWebsites);
-    } else {
-      // 既没有云端数据也没有本地数据，使用空数组
-      logger.debug('🆕 新用户，无网站数据');
-      setWebsites([]);
+      if (incomingSig !== lastMergedCloudSigRef.current) {
+        logger.debug('🔄 合并本地和云端网站数据', { cloud: cloudWebsites.length });
+        lastMergedCloudSigRef.current = incomingSig;
+        setWebsites((prev) => {
+          const merged = mergeWebsiteData(prev, cloudWebsites);
+          storage.setItem('websites', merged);
+          return merged;
+        });
+      }
     }
-
-    // 记录已合并的数据标识
-    setLastMergedDataId(currentDataId);
 
     // 2. 处理设置数据合并（只在首次加载时应用）
     if (cloudSettings && !settingsApplied) {
       logger.debug('🔄 应用云端设置数据', cloudSettings);
 
-      // 应用云端设置到本地状态
       setCardOpacity(cloudSettings.cardOpacity);
       setSearchBarOpacity(cloudSettings.searchBarOpacity);
       setParallaxEnabled(cloudSettings.parallaxEnabled);
@@ -212,18 +173,15 @@ function AppContent() {
       setSearchBarColor(cloudSettings.searchBarColor);
       setAutoSyncEnabled(cloudSettings.autoSyncEnabled);
       setAutoSyncInterval(cloudSettings.autoSyncInterval);
-      setAutoSortEnabled(cloudSettings.autoSortEnabled ?? false); // 提供默认值
+      setAutoSortEnabled(cloudSettings.autoSortEnabled ?? false);
 
-      // 同步主题设置
       if (cloudSettings.theme) {
         localStorage.setItem('theme', cloudSettings.theme);
-        // 触发主题变更事件
         document.documentElement.setAttribute('data-theme', cloudSettings.theme);
       }
 
       setSettingsApplied(true);
     } else if (!cloudSettings && !settingsApplied) {
-      logger.debug('📱 使用本地设置数据（云端无设置）');
       setSettingsApplied(true);
     }
 
@@ -233,10 +191,9 @@ function AppContent() {
     cloudWebsites,
     cloudSettings,
     cloudLoading,
+    cloudChecked,
     storage,
     settingsApplied,
-    lastMergedDataId,
-    mergeWithLocalData,
     setCardOpacity,
     setSearchBarOpacity,
     setParallaxEnabled,
@@ -280,8 +237,22 @@ function AppContent() {
             <Home websites={websites} setWebsites={setWebsites} dataInitialized={dataInitialized} />
           }
         />
-        <Route path="/auth/callback" element={<AuthCallback />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route
+          path="/auth/callback"
+          element={
+            <Suspense fallback={null}>
+              <AuthCallback />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/reset-password"
+          element={
+            <Suspense fallback={null}>
+              <ResetPassword />
+            </Suspense>
+          }
+        />
         <Route path="/admin" element={
           <Suspense fallback={
             <div className="min-h-[100svh] acrylic-mica-bg text-slate-900 dark:text-slate-100 flex items-center justify-center">
@@ -294,18 +265,29 @@ function AppContent() {
             <Admin />
           </Suspense>
         } />
-        <Route path="*" element={<NotFound />} />
+        <Route
+          path="*"
+          element={
+            <Suspense fallback={null}>
+              <NotFound />
+            </Suspense>
+          }
+        />
       </Routes>
 
-      <CookieConsent
-        onCustomize={() => setShowPrivacySettings(true)}
-      />
+      {needsCookieBanner && (
+        <Suspense fallback={null}>
+          <CookieConsent onCustomize={() => setShowPrivacySettings(true)} />
+        </Suspense>
+      )}
 
       {showPrivacySettings && (
-        <PrivacySettings
-          isOpen={showPrivacySettings}
-          onClose={() => setShowPrivacySettings(false)}
-        />
+        <Suspense fallback={null}>
+          <PrivacySettings
+            isOpen={showPrivacySettings}
+            onClose={() => setShowPrivacySettings(false)}
+          />
+        </Suspense>
       )}
     </>
   );

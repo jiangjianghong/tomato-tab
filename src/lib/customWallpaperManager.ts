@@ -375,6 +375,19 @@ class CustomWallpaperManager {
     }
   }
 
+  // 轻量读取指定壁纸元数据（仅查 localStorage，不读取 IndexedDB 缩略图、不分配 Blob URL）
+  getWallpaperMetadataById(id: string | null): WallpaperMetadata | null {
+    if (!id) return null;
+    try {
+      const listData = localStorage.getItem(this.WALLPAPER_LIST_KEY);
+      if (!listData) return null;
+      const list = JSON.parse(listData) as WallpaperMetadata[];
+      return list.find((item) => item.id === id) || null;
+    } catch {
+      return null;
+    }
+  }
+
   // 设置当前壁纸
   async setCurrentWallpaper(id: string): Promise<boolean> {
     try {

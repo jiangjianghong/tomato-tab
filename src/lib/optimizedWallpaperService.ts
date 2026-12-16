@@ -377,9 +377,10 @@ class OptimizedWallpaperService {
     return undefined;
   }
 
-  private async fetchImageBlobDirect(url: string): Promise<Blob> {
+  private async fetchImageBlobDirect(url: string, cacheMode: RequestCache = 'default'): Promise<Blob> {
     const response = await createWallpaperRequest(url, {
       mode: 'cors',
+      cache: cacheMode,
       headers: { Accept: 'image/*' },
       signal: createTimeoutSignal(12000),
     });
@@ -401,14 +402,16 @@ class OptimizedWallpaperService {
   private async downloadAndCache(
     url: string,
     resolution: string,
-    fallbackUrl?: string
+    fallbackUrl?: string,
+    cacheMode: RequestCache = 'default',
+    createBlobUrl: boolean = true
   ): Promise<{ blobUrl: string; originalUrl: string; isFallback?: boolean }> {
     let actualUrl = url;
     let blob: Blob;
 
     try {
       logger.wallpaper.info('开始从 CDN 下载壁纸', { url });
-      blob = await this.fetchImageBlobDirect(url);
+      blob = await this.fetchImageBlobDirect(url, cacheMode);
     } catch (primaryError) {
       if (fallbackUrl && fallbackUrl !== url) {
         logger.wallpaper.warn('主 CDN 下载失败，尝试备用域名', {
@@ -416,13 +419,13 @@ class OptimizedWallpaperService {
           error: primaryError instanceof Error ? primaryError.message : String(primaryError),
         });
         actualUrl = fallbackUrl;
-        blob = await this.fetchImageBlobDirect(fallbackUrl);
+        blob = await this.fetchImageBlobDirect(fallbackUrl, cacheMode);
       } else {
         throw primaryError;
       }
     }
 
-    const blobUrl = await memoryManager.createBlobUrl(blob, 'wallpaper');
+    const blobUrl = createBlobUrl ? await memoryManager.createBlobUrl(blob, 'wallpaper') : '';
 
     const cacheKey = this.getTodayCacheKey(resolution);
     indexedDBCache
@@ -446,6 +449,27 @@ class OptimizedWallpaperService {
     });
 
     return { blobUrl, originalUrl: actualUrl, isFallback: false };
+  }
+
+  private pendingColdStartCache = new Map<
+    string,
+    { directUrl: string; fallbackUrl?: string; timerId: number }
+  >();
+
+  // 冷启动首帧壁纸渲染完成后再写入 IndexedDB（优先命中 HTTP 缓存，避免与 <img> 并发双发下载）
+  confirmColdStartRendered(resolution: string): void {
+    const pending = this.pendingColdStartCache.get(resolution);
+    if (!pending) return;
+    clearTimeout(pending.timerId);
+    this.pendingColdStartCache.delete(resolution);
+
+    this.downloadAndCache(pending.directUrl, resolution, pending.fallbackUrl, 'force-cache', false)
+      .then(() => {
+        this.markUpdateSuccess(resolution);
+      })
+      .catch((error) => {
+        logger.wallpaper.warn('冷启动后台缓存壁纸失败', error);
+      });
   }
 
   // 主要方法：获取壁纸（并发去重）
@@ -540,7 +564,7 @@ class OptimizedWallpaperService {
         };
       }
 
-      // 2. 冷启动（无任何缓存）：拿今日元数据后立即直连 cn.bing.com CDN 渲染，同时后台写缓存
+      // 2. 冷启动（无任何缓存）：拿今日元数据后立即直连 cn.bing.com CDN 渲染，等渲染就绪再写缓存
       const meta = await this.fetchTodayMetadata();
       const directUrl = meta?.urls?.[resolution] || meta?.urls?.['1080p'];
 
@@ -548,14 +572,16 @@ class OptimizedWallpaperService {
         const fallbackUrl = meta?.fallbackUrls?.[resolution] || meta?.fallbackUrls?.['1080p'];
         logger.wallpaper.info('冷启动直连 Bing 国内 CDN 渲染壁纸', { resolution, directUrl });
 
-        // 后台下载 Blob 写入 IndexedDB 供后续秒开与离线使用
-        this.downloadAndCache(directUrl, resolution, fallbackUrl)
-          .then(() => {
-            this.markUpdateSuccess(resolution);
-          })
-          .catch((error) => {
-            logger.wallpaper.warn('冷启动后台缓存壁纸失败', error);
-          });
+        // 注册冷启动后台缓存任务：优先等视图 confirmColdStartRendered()（直接复用 HTTP 缓存），
+        // 若超过 4s 仍未收到确认（如非视图调用）再兜底执行
+        const existingPending = this.pendingColdStartCache.get(resolution);
+        if (existingPending) {
+          clearTimeout(existingPending.timerId);
+        }
+        const timerId = window.setTimeout(() => {
+          this.confirmColdStartRendered(resolution);
+        }, 4000);
+        this.pendingColdStartCache.set(resolution, { directUrl, fallbackUrl, timerId });
 
         return {
           url: directUrl,
