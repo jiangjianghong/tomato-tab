@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import { useSearchEngine } from '@/contexts/SearchEngineContext';
 import { SearchEngineIcon } from '@/components/SearchEngineIcon';
@@ -72,15 +73,18 @@ export function SearchEngineManager() {
         )}
       </SettingsGroup>
 
-      {(isAdding || editingEngine) && (
-        <EngineEditModal
-          engine={editingEngine}
-          onClose={() => {
-            setIsAdding(false);
-            setEditingEngine(null);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {(isAdding || editingEngine) && (
+          <EngineEditModal
+            key={editingEngine ? `edit-${editingEngine.id}` : 'add-engine'}
+            engine={editingEngine}
+            onClose={() => {
+              setIsAdding(false);
+              setEditingEngine(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

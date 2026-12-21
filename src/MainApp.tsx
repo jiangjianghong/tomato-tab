@@ -1,6 +1,7 @@
 import { Routes, Route } from 'react-router-dom';
 import Home from '@/pages/Home';
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
+import { MotionConfig } from 'framer-motion';
 
 // 非首屏路由与弹窗按需懒加载，减小首屏 bundle 体积
 const AuthCallback = lazy(() => import('@/pages/AuthCallback'));
@@ -74,6 +75,7 @@ function AppContent() {
   const [dataInitialized, setDataInitialized] = useState(false);
   const [settingsApplied, setSettingsApplied] = useState(false);
   const [showPrivacySettings, setShowPrivacySettings] = useState(false);
+  const [privacyEverOpened, setPrivacyEverOpened] = useState(false);
   const [needsCookieBanner] = useState(() => {
     try {
       return !localStorage.getItem('cookie-consent');
@@ -282,11 +284,16 @@ function AppContent() {
 
       {needsCookieBanner && (
         <Suspense fallback={null}>
-          <CookieConsent onCustomize={() => setShowPrivacySettings(true)} />
+          <CookieConsent
+            onCustomize={() => {
+              setPrivacyEverOpened(true);
+              setShowPrivacySettings(true);
+            }}
+          />
         </Suspense>
       )}
 
-      {showPrivacySettings && (
+      {privacyEverOpened && (
         <Suspense fallback={null}>
           <PrivacySettings
             isOpen={showPrivacySettings}
@@ -303,22 +310,24 @@ export default function MainApp() {
   logger.debug('🎯 MainApp 开始渲染');
 
   return (
-    <DndProvider backend={HTML5Backend}>
-      <TransparencyProvider>
-        <SearchEngineProvider>
-          <AuthProvider>
-            <SyncProvider>
-              <UserProfileProvider>
-                <AdminProvider>
-                  <WorkspaceProvider>
-                    <AppContent />
-                  </WorkspaceProvider>
-                </AdminProvider>
-              </UserProfileProvider>
-            </SyncProvider>
-          </AuthProvider>
-        </SearchEngineProvider>
-      </TransparencyProvider>
-    </DndProvider>
+    <MotionConfig reducedMotion="user">
+      <DndProvider backend={HTML5Backend}>
+        <TransparencyProvider>
+          <SearchEngineProvider>
+            <AuthProvider>
+              <SyncProvider>
+                <UserProfileProvider>
+                  <AdminProvider>
+                    <WorkspaceProvider>
+                      <AppContent />
+                    </WorkspaceProvider>
+                  </AdminProvider>
+                </UserProfileProvider>
+              </SyncProvider>
+            </AuthProvider>
+          </SearchEngineProvider>
+        </TransparencyProvider>
+      </DndProvider>
+    </MotionConfig>
   );
 }

@@ -1,5 +1,7 @@
 import { memo, useState, useEffect, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useWorkspace, WorkspaceItem } from '@/contexts/WorkspaceContext';
+import { EASE_EXIT, EASE_FLUENT } from '@/lib/motionPresets';
 import { WorkspaceFavicon, extractHostname } from '../WorkspaceFavicon';
 import {
   CategoryIcon,
@@ -220,11 +222,25 @@ function ListItemComponent({
       </div>
 
       {/* 行内凭据抽屉 */}
-      {isCredExpanded && hasCredentials && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="mt-2.5 pt-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.08] flex flex-wrap items-center gap-2.5 pl-12"
-        >
+      <AnimatePresence initial={false}>
+        {isCredExpanded && hasCredentials && (
+          <motion.div
+            key="cred-drawer"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{
+              opacity: 1,
+              height: 'auto',
+              transition: { duration: 0.18, ease: EASE_FLUENT },
+            }}
+            exit={{
+              opacity: 0,
+              height: 0,
+              transition: { duration: 0.14, ease: EASE_EXIT },
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="overflow-hidden"
+          >
+            <div className="mt-2.5 pt-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.08] flex flex-wrap items-center gap-2.5 pl-12">
           {item.username && (
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.06] border border-slate-900/[0.06] dark:border-white/[0.08] max-w-full">
               <UserIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 flex-shrink-0" />
@@ -293,8 +309,10 @@ function ListItemComponent({
               </button>
             </div>
           )}
-        </div>
-      )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

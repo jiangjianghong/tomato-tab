@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { EASE_FLUENT, useMotionPresets } from '@/lib/motionPresets';
 
 const ANNOUNCEMENTS_CACHE_KEY = 'announcements_cache_v1';
 const ANNOUNCEMENTS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 分钟短 TTL，兼顾实时性与减少重复请求
@@ -90,6 +91,7 @@ interface AnnouncementCenterProps {
 export default function AnnouncementCenter({ isVisible = true, onOpenChange }: AnnouncementCenterProps) {
     const { currentUser } = useAuth();
     const { isMobile } = useResponsiveLayout();
+    const { modalTransition, modalExitTransition, backdropTransition } = useMotionPresets();
     const initialCacheRef = useRef<AnnouncementCachePayload | null>(readAnnouncementCache());
     const [announcements, setAnnouncements] = useState<Announcement[]>(
         () => initialCacheRef.current?.announcements || []
@@ -407,24 +409,29 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
         return name.substring(0, 6) + '...';
     };
 
-    if (!isVisible || loading) return null;
+    if (loading) return null;
 
     return (
         <>
             {/* 公告入口按钮 - 左下角 */}
             <motion.div
                 className={isMobile ? "fixed bottom-4 left-2 z-40" : "fixed bottom-4 left-4 z-40"}
-                animate={{ opacity: 1, scale: 1 }}
-                initial={{ opacity: 0, scale: 0.8 }}
-                transition={{ delay: 0.5, duration: 0.3, ease: "easeInOut" }}
+                initial={{ opacity: 0, scale: 0.85 }}
+                animate={{
+                    opacity: isVisible ? 1 : 0,
+                    scale: isVisible ? 1 : 0.85,
+                }}
+                transition={{ duration: 0.24, delay: isVisible ? 0.16 : 0, ease: EASE_FLUENT }}
+                style={{ pointerEvents: isVisible ? 'auto' : 'none' }}
             >
                 <div className="relative group">
                     <motion.button
                         onClick={handleOpen}
-                        className="relative p-2.5 transition-all duration-200 cursor-pointer"
+                        className="relative p-2.5 cursor-pointer"
                         title="查看公告"
                         whileHover={{ scale: 1.1 }}
-                        whileTap={{ scale: 0.95 }}
+                        whileTap={{ scale: 0.94 }}
+                        transition={{ duration: 0.16, ease: EASE_FLUENT }}
                     >
                         <i className="fa-solid fa-bullhorn text-xl text-white/75 group-hover:text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-colors"></i>
 
@@ -439,7 +446,7 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                     </motion.button>
 
                     {/* 自定义悬停提示 */}
-                    <div className="absolute left-1/2 transform -translate-x-1/2 bottom-full mb-2 px-2.5 py-1 acrylic-tooltip text-[0.7rem] rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
+                    <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 px-2.5 py-1 acrylic-tooltip text-[0.7rem] rounded-lg whitespace-nowrap opacity-0 translate-y-1 scale-95 group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 transition-[opacity,transform] duration-150 ease-out pointer-events-none z-50">
                         系统公告
                     </div>
                 </div>
@@ -453,24 +460,23 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                         <motion.div
                             className="fixed inset-0 acrylic-backdrop z-50"
                             initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            transition={{ duration: 0.2 }}
+                            animate={{ opacity: 1, transition: backdropTransition }}
+                            exit={{ opacity: 0, transition: modalExitTransition }}
                             onClick={handleClose}
                         />
 
                         {/* 公告面板 - 居中显示 */}
-                        <motion.div
-                            className="fixed inset-0 z-50 flex items-center justify-center p-4"
-                            initial={{ opacity: 0, scale: 0.8, y: 20 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.8, y: 20 }}
-                            transition={{ type: 'spring', damping: 25, stiffness: 400 }}
+                        <div
+                            className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none"
                             onClick={(e) => e.target === e.currentTarget && handleClose()}
+                            style={{ pointerEvents: 'auto' }}
                         >
-                            <div
+                            <motion.div
                                 data-acrylic-specular=""
-                                className="relative acrylic-surface rounded-2xl max-h-[80vh] w-full max-w-lg overflow-hidden flex flex-col"
+                                className="relative acrylic-surface rounded-2xl max-h-[80vh] w-full max-w-lg overflow-hidden flex flex-col pointer-events-auto"
+                                initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                                animate={{ opacity: 1, scale: 1, y: 0, transition: modalTransition }}
+                                exit={{ opacity: 0, scale: 0.96, y: 8, transition: modalExitTransition }}
                             >
                                 {/* 头部 */}
                                 <div className="p-5 border-b border-white/40 dark:border-white/10 flex items-center justify-between bg-white/25 dark:bg-white/[0.03]">
@@ -650,8 +656,8 @@ export default function AnnouncementCenter({ isVisible = true, onOpenChange }: A
                                         })
                                     )}
                                 </div>
-                            </div>
-                        </motion.div>
+                            </motion.div>
+                        </div>
                     </>
                 )}
             </AnimatePresence>

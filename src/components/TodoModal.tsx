@@ -1,5 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import {
+  EASE_FLUENT,
+  prefersReducedMotion,
+  startParticleLoop,
+  useMotionPresets,
+} from '@/lib/motionPresets';
 
 // 简单的图标组件
 const CloseIcon = () => (
@@ -57,11 +63,13 @@ interface TodoItemProps {
 function TodoItemComponent({ todo, onToggle, onDelete, onStartEdit }: TodoItemProps) {
   return (
     <motion.div
-      layout
+      layout="position"
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      className="acrylic-subpanel flex items-center gap-3 p-3 h-12 rounded-2xl hover:shadow-lg transition-all duration-200 group hover:scale-[1.02] hover:-translate-y-0.5"
+      exit={{ opacity: 0, y: -8, scale: 0.98 }}
+      transition={{ duration: 0.18, ease: EASE_FLUENT }}
+      whileHover={{ y: -2, scale: 1.015 }}
+      className="acrylic-subpanel flex items-center gap-3 p-3 h-12 rounded-2xl hover:shadow-lg transition-shadow duration-200 group"
     >
       <motion.button
         onClick={(e) => onToggle(todo.id, e)}
@@ -96,6 +104,15 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
   const [editingTodo, setEditingTodo] = useState<{ id: string; text: string; originRect?: DOMRect } | null>(null);
   const editInputRef = useRef<HTMLTextAreaElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const stopCelebrationRef = useRef<(() => void) | null>(null);
+  const { modalTransition, modalExitTransition, backdropTransition } = useMotionPresets();
+
+  useEffect(() => {
+    return () => {
+      stopCelebrationRef.current?.();
+      stopCelebrationRef.current = null;
+    };
+  }, []);
 
   // 加载本地存储的todos
   useEffect(() => {
@@ -173,56 +190,83 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
     setEditingTodo({ id: newTodo.id, text: '' });
   };
 
-  // 创建完成庆祝动画效果
+  // 创建完成庆祝动画效果（GPU translate3d + 帧率无关 dt）
   const createCelebrationEffect = useCallback((centerX: number, centerY: number) => {
-    // 彩色小星星和粒子
+    if (prefersReducedMotion()) return;
+    stopCelebrationRef.current?.();
+
     const colors = ['#10B981', '#06D6A0', '#FFD166', '#F72585', '#4CC9F0'];
+    const particles: Array<{
+      el: HTMLDivElement;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+    }> = [];
 
     for (let i = 0; i < 20; i++) {
       const particle = document.createElement('div');
+      const size = Math.random() * 6 + 3;
       particle.style.position = 'fixed';
-      particle.style.left = centerX + 'px';
-      particle.style.top = centerY + 'px';
-      particle.style.width = Math.random() * 6 + 3 + 'px';
-      particle.style.height = particle.style.width;
+      particle.style.left = '0px';
+      particle.style.top = '0px';
+      particle.style.width = `${size}px`;
+      particle.style.height = `${size}px`;
       particle.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
       particle.style.borderRadius = '50%';
       particle.style.pointerEvents = 'none';
       particle.style.zIndex = '9999';
+      particle.style.willChange = 'transform, opacity';
+      particle.style.transform = `translate3d(${centerX}px, ${centerY}px, 0)`;
 
       document.body.appendChild(particle);
 
       const angle = (Math.PI * 2 * i) / 20;
-      const velocity = Math.random() * 100 + 50;
-      let vx = Math.cos(angle) * velocity;
-      let vy = Math.sin(angle) * velocity;
-      let x = centerX;
-      let y = centerY;
-      const gravity = 300;
-      const startTime = Date.now();
-
-      const animate = () => {
-        const elapsed = (Date.now() - startTime) / 1000;
-        vy += gravity * (1 / 60);
-        vx *= 0.99;
-        x += vx * (1 / 60);
-        y += vy * (1 / 60);
-
-        particle.style.left = x + 'px';
-        particle.style.top = y + 'px';
-        particle.style.opacity = Math.max(0, 1 - elapsed / 2).toString();
-
-        if (elapsed < 2 && y < window.innerHeight + 100) {
-          requestAnimationFrame(animate);
-        } else {
-          if (document.body.contains(particle)) {
-            document.body.removeChild(particle);
-          }
-        }
-      };
-
-      requestAnimationFrame(animate);
+      const velocity = Math.random() * 110 + 55;
+      particles.push({
+        el: particle,
+        x: centerX,
+        y: centerY,
+        vx: Math.cos(angle) * velocity,
+        vy: Math.sin(angle) * velocity,
+      });
     }
+
+    const gravity = 320;
+    const stop = startParticleLoop((dt, elapsed) => {
+      const drag = Math.pow(0.55, dt);
+      let alive = 0;
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        p.vy += gravity * dt;
+        p.vx *= drag;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        const opacity = Math.max(0, 1 - elapsed / 1.6);
+        if (opacity > 0.01 && p.y < window.innerHeight + 80) {
+          p.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
+          p.el.style.opacity = opacity.toFixed(3);
+          alive++;
+        } else if (p.el.parentNode) {
+          p.el.parentNode.removeChild(p.el);
+        }
+      }
+
+      if (alive === 0) {
+        stopCelebrationRef.current = null;
+        return false;
+      }
+      return true;
+    });
+
+    stopCelebrationRef.current = () => {
+      stop();
+      for (const p of particles) {
+        p.el.parentNode?.removeChild(p.el);
+      }
+    };
   }, []);
 
   // 切换Todo完成状态
@@ -329,16 +373,15 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
   const completedTodos = todos.filter(todo => todo.completed);
 
   return (
-    <AnimatePresence mode="wait">
+    <AnimatePresence>
       {isOpen && (
-        <>
+        <div key="todo-modal-layer" className="fixed inset-0 z-50">
           {/* 背景遮罩 - 点击关闭 */}
           <motion.div
             className="fixed inset-0 acrylic-backdrop z-40"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3, ease: 'easeOut' }}
+            animate={{ opacity: 1, transition: backdropTransition }}
+            exit={{ opacity: 0, transition: modalExitTransition }}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -382,24 +425,20 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
               }}
               initial={{
                 opacity: 0,
-                scale: 0.9,
-                y: -20
+                scale: 0.96,
+                y: 12,
               }}
               animate={{
                 opacity: 1,
                 scale: 1,
-                y: 0
+                y: 0,
+                transition: modalTransition,
               }}
               exit={{
                 opacity: 0,
-                scale: 0.9,
-                y: -20
-              }}
-              transition={{
-                type: "spring",
-                damping: 20,
-                stiffness: 300,
-                duration: 0.4
+                scale: 0.96,
+                y: 8,
+                transition: modalExitTransition,
               }}
             >
               {/* 标题栏 */}
@@ -637,7 +676,7 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
               </AnimatePresence>
             </motion.div>
           </div>
-        </>
+        </div>
       )}
     </AnimatePresence>
   );

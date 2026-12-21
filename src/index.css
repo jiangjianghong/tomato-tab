@@ -25,6 +25,15 @@ html {
   /* 兼容性修复 */
   text-size-adjust: 100%;
   text-size-adjust: 100%;
+
+  /* 全局动效曲线变量（随 data-animation-style 动态切换） */
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-duration-fast: 160ms;
+}
+
+html[data-animation-style='dynamic'] {
+  --motion-spring-ease: cubic-bezier(0.34, 1.48, 0.64, 1);
 }
 
 /* 全局背景色 - 首屏加载优化 */
@@ -737,10 +746,24 @@ html.dark .ai-badge-pill {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-fade-in-up,
+  .ribbon-animated,
+  .bokeh-burst,
+  .settings-section,
   .ai-sparkle-pulse,
   .ai-suggest-card::before,
   .ai-suggest-shimmer,
   .ai-badge-pill {
     animation: none !important;
+  }
+
+  .settings-card,
+  .settings-button,
+  .modern-switch,
+  .modern-switch .slider,
+  .modern-switch .slider::before,
+  .ai-suggest-card,
+  .ai-suggest-card::before {
+    transition: none !important;
   }
 }

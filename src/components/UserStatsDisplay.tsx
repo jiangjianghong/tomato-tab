@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useUserStats } from '@/hooks/useUserStats';
 import AnnualReport from '@/components/AnnualReport';
 import TomatoIcon from '@/components/TomatoIcon';
+import { EASE_FLUENT, useCountUp, useMotionPresets } from '@/lib/motionPresets';
 
 interface WebsiteData {
   id: string;
@@ -40,6 +41,12 @@ export default function UserStatsDisplay({ websites = [] }: UserStatsDisplayProp
   const avgDailyVisits = daysUsed > 0 ? Math.round(stats.totalSiteVisits / daysUsed * 10) / 10 : 0;
   const avgDailySearches = daysUsed > 0 ? Math.round(stats.totalSearches / daysUsed * 10) / 10 : 0;
 
+  const animatedTodayVisits = useCountUp(stats.todaySiteVisits, 700, true);
+  const animatedTodaySearches = useCountUp(stats.todaySearches, 700, true);
+  const animatedTodaySettings = useCountUp(stats.settingsOpened, 700, true);
+  const animatedAvgVisits = useCountUp(avgDailyVisits, 800, true, 1);
+  const animatedAvgSearches = useCountUp(avgDailySearches, 800, true, 1);
+
   return (
     <div className="space-y-6 select-none">
       {/* 年度报告入口：温暖色调 + 番茄图标，引导用户进入故事化视图 */}
@@ -58,6 +65,7 @@ export default function UserStatsDisplay({ websites = [] }: UserStatsDisplayProp
       {/* 使用概览 - 田字排列 */}
       <div className="grid grid-cols-2 gap-4">
         <StatCard
+          index={0}
           icon="fa-solid fa-calendar-days"
           iconColor="text-blue-500"
           bgColor="acrylic-subpanel bg-blue-500/10 border-blue-400/25"
@@ -66,6 +74,7 @@ export default function UserStatsDisplay({ websites = [] }: UserStatsDisplayProp
           unit="天"
         />
         <StatCard
+          index={1}
           icon="fa-solid fa-rocket"
           iconColor="text-purple-500"
           bgColor="acrylic-subpanel bg-purple-500/10 border-purple-400/25"
@@ -74,6 +83,7 @@ export default function UserStatsDisplay({ websites = [] }: UserStatsDisplayProp
           unit="次"
         />
         <StatCard
+          index={2}
           icon="fa-solid fa-mouse-pointer"
           iconColor="text-green-500"
           bgColor="acrylic-subpanel bg-green-500/10 border-green-400/25"
@@ -82,6 +92,7 @@ export default function UserStatsDisplay({ websites = [] }: UserStatsDisplayProp
           unit="次"
         />
         <StatCard
+          index={3}
           icon="fa-solid fa-search"
           iconColor="text-orange-500"
           bgColor="acrylic-subpanel bg-orange-500/10 border-orange-400/25"
@@ -99,15 +110,15 @@ export default function UserStatsDisplay({ websites = [] }: UserStatsDisplayProp
         </h4>
         <div className="grid grid-cols-3 gap-4">
           <div className="text-center">
-            <div className="text-2xl font-bold text-blue-600 dark:text-blue-400 select-none">{stats.todaySiteVisits}</div>
+            <div className="text-2xl font-bold text-blue-600 dark:text-blue-400 tabular-nums select-none">{animatedTodayVisits}</div>
             <div className="text-xs text-slate-600 dark:text-slate-300 select-none">网站访问</div>
           </div>
           <div className="text-center">
-            <div className="text-2xl font-bold text-purple-600 dark:text-purple-400 select-none">{stats.todaySearches}</div>
+            <div className="text-2xl font-bold text-purple-600 dark:text-purple-400 tabular-nums select-none">{animatedTodaySearches}</div>
             <div className="text-xs text-slate-600 dark:text-slate-300 select-none">搜索次数</div>
           </div>
           <div className="text-center">
-            <div className="text-2xl font-bold text-green-600 dark:text-green-400 select-none">{stats.settingsOpened}</div>
+            <div className="text-2xl font-bold text-green-600 dark:text-green-400 tabular-nums select-none">{animatedTodaySettings}</div>
             <div className="text-xs text-slate-600 dark:text-slate-300 select-none">设置打开</div>
           </div>
         </div>
@@ -125,7 +136,7 @@ export default function UserStatsDisplay({ websites = [] }: UserStatsDisplayProp
               <i className="fa-solid fa-globe text-green-600 dark:text-green-400"></i>
             </div>
             <div>
-              <div className="text-lg font-semibold text-slate-900 dark:text-slate-100 select-none">{avgDailyVisits}</div>
+              <div className="text-lg font-semibold text-slate-900 dark:text-slate-100 tabular-nums select-none">{animatedAvgVisits}</div>
               <div className="text-xs text-slate-600 dark:text-slate-300 select-none">日均访问网站</div>
             </div>
           </div>
@@ -134,7 +145,7 @@ export default function UserStatsDisplay({ websites = [] }: UserStatsDisplayProp
               <i className="fa-solid fa-magnifying-glass text-orange-600 dark:text-orange-400"></i>
             </div>
             <div>
-              <div className="text-lg font-semibold text-slate-900 dark:text-slate-100 select-none">{avgDailySearches}</div>
+              <div className="text-lg font-semibold text-slate-900 dark:text-slate-100 tabular-nums select-none">{animatedAvgSearches}</div>
               <div className="text-xs text-slate-600 dark:text-slate-300 select-none">日均搜索次数</div>
             </div>
           </div>
@@ -209,6 +220,7 @@ export default function UserStatsDisplay({ websites = [] }: UserStatsDisplayProp
 
 // 统计卡片组件
 interface StatCardProps {
+  index?: number;
   icon: string;
   iconColor: string;
   bgColor: string;
@@ -217,15 +229,20 @@ interface StatCardProps {
   unit: string;
 }
 
-function StatCard({ icon, iconColor, bgColor, label, value, unit }: StatCardProps) {
+function StatCard({ index = 0, icon, iconColor, bgColor, label, value, unit }: StatCardProps) {
+  const animatedValue = useCountUp(value, 750, true);
+  const { popoverTransition } = useMotionPresets();
+
   return (
     <motion.div
       className={`${bgColor} rounded-xl p-4 text-center select-none`}
-      whileHover={{ scale: 1.02 }}
-      transition={{ type: 'spring', stiffness: 300 }}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, delay: index * 0.04, ease: EASE_FLUENT }}
+      whileHover={{ scale: 1.02, transition: popoverTransition }}
     >
       <i className={`${icon} ${iconColor} text-xl mb-2`}></i>
-      <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 select-none">{value}</div>
+      <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums select-none">{animatedValue}</div>
       <div className="text-xs text-slate-600 dark:text-slate-300 select-none">
         {label} ({unit})
       </div>

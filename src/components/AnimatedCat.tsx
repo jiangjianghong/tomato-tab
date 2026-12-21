@@ -1,7 +1,15 @@
 import { useState, useEffect, memo } from 'react';
 import './AnimatedCat.css';
 
-export const AnimatedCat = memo(function AnimatedCatComponent() {
+interface AnimatedCatProps {
+  isPaused?: boolean;
+  isDimmed?: boolean;
+}
+
+export const AnimatedCat = memo(function AnimatedCatComponent({
+  isPaused = false,
+  isDimmed = false,
+}: AnimatedCatProps) {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -23,7 +31,11 @@ export const AnimatedCat = memo(function AnimatedCatComponent() {
   }
 
   return (
-    <div className="cat-container">
+    <div
+      className="cat-container"
+      data-paused={isPaused || isDimmed ? 'true' : undefined}
+      style={{ opacity: isDimmed ? 0 : 1 }}
+    >
       <div className="cat" onClick={handleCatClick} style={{ cursor: 'pointer' }}>
         <div className="paw"></div>
         <div className="paw"></div>

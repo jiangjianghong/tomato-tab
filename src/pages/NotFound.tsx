@@ -170,6 +170,16 @@ export default function NotFound() {
           animation-delay: 0.5s;
           opacity: 0;
         }
+
+        @media (prefers-reduced-motion: reduce) {
+          .animate-float,
+          .animate-gradient,
+          .animate-fadeInUp {
+            animation: none !important;
+            opacity: 1 !important;
+            transform: none !important;
+          }
+        }
       `}</style>
     </div>
   );

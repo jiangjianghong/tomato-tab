@@ -1,4 +1,6 @@
+import { AnimatePresence, motion } from 'framer-motion';
 import { useTransparency } from '@/contexts/TransparencyContext';
+import { EASE_EXIT, EASE_FLUENT } from '@/lib/motionPresets';
 import { SegmentedControl, SettingsGroup, SettingsRow } from '../SettingsControls';
 import {
   ClockIcon,
@@ -83,35 +85,53 @@ export default function ThemePanel({ highlightedSettingId }: ThemePanelProps) {
           </div>
         </SettingsRow>
 
-        {darkModePreference === 'scheduled' && (
-          <SettingsRow
-            title="定时深色时段"
-            description="到达结束时间后自动恢复浅色模式"
-            vertical
-          >
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500 dark:text-slate-400">开始</span>
-                <input
-                  type="time"
-                  value={darkModeScheduleStart}
-                  onChange={(e) => setDarkModeScheduleStart(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs font-mono rounded-lg acrylic-input text-slate-900 dark:text-slate-100 focus:outline-none"
-                />
-              </div>
-              <span className="text-slate-400 text-xs">至</span>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500 dark:text-slate-400">结束</span>
-                <input
-                  type="time"
-                  value={darkModeScheduleEnd}
-                  onChange={(e) => setDarkModeScheduleEnd(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs font-mono rounded-lg acrylic-input text-slate-900 dark:text-slate-100 focus:outline-none"
-                />
-              </div>
-            </div>
-          </SettingsRow>
-        )}
+        <AnimatePresence initial={false}>
+          {darkModePreference === 'scheduled' && (
+            <motion.div
+              key="scheduled-time-row"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{
+                opacity: 1,
+                height: 'auto',
+                transition: { duration: 0.2, ease: EASE_FLUENT },
+              }}
+              exit={{
+                opacity: 0,
+                height: 0,
+                transition: { duration: 0.15, ease: EASE_EXIT },
+              }}
+              className="overflow-hidden"
+            >
+              <SettingsRow
+                title="定时深色时段"
+                description="到达结束时间后自动恢复浅色模式"
+                vertical
+              >
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">开始</span>
+                    <input
+                      type="time"
+                      value={darkModeScheduleStart}
+                      onChange={(e) => setDarkModeScheduleStart(e.target.value)}
+                      className="px-2.5 py-1.5 text-xs font-mono rounded-lg acrylic-input text-slate-900 dark:text-slate-100 focus:outline-none"
+                    />
+                  </div>
+                  <span className="text-slate-400 text-xs">至</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">结束</span>
+                    <input
+                      type="time"
+                      value={darkModeScheduleEnd}
+                      onChange={(e) => setDarkModeScheduleEnd(e.target.value)}
+                      className="px-2.5 py-1.5 text-xs font-mono rounded-lg acrylic-input text-slate-900 dark:text-slate-100 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </SettingsRow>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </SettingsGroup>
 
       <SettingsGroup title="动效与遮罩">

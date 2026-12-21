@@ -1,6 +1,8 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
+import { motion } from 'framer-motion';
 import { useWorkspace, ViewType } from '@/contexts/WorkspaceContext';
 import { ListViewIcon, GridViewIcon } from '../WorkspaceIcons';
+import { useMotionPresets } from '@/lib/motionPresets';
 
 interface ViewSwitcherProps {
   className?: string;
@@ -14,6 +16,8 @@ function ViewSwitcherComponent({ className = '', compact = false }: ViewSwitcher
     filteredItems,
     workspaceItems,
   } = useWorkspace();
+  const pillId = useId();
+  const { indicatorTransition } = useMotionPresets();
 
   const viewOptions = [
     {
@@ -77,22 +81,30 @@ function ViewSwitcherComponent({ className = '', compact = false }: ViewSwitcher
               type="button"
               onClick={() => setViewType(option.type)}
               onKeyDown={(e) => handleKeyDown(e, () => setViewType(option.type), index)}
-              className={`view-switcher-button h-7 rounded-lg flex items-center gap-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
+              className={`relative view-switcher-button h-7 rounded-lg flex items-center gap-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
                 compact ? 'px-2' : 'px-2.5'
               } ${
                 active
-                  ? 'bg-white/90 dark:bg-white/[0.15] text-slate-900 dark:text-white shadow-xs border border-slate-900/[0.06] dark:border-white/[0.12]'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/[0.06]'
+                  ? 'text-slate-900 dark:text-white'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
               title={option.title}
               aria-pressed={active}
             >
-              {option.type === 'list' ? (
-                <ListViewIcon className="w-3.5 h-3.5" />
-              ) : (
-                <GridViewIcon className="w-3.5 h-3.5" />
+              {active && (
+                <motion.span
+                  layoutId={`ws-view-pill-${pillId}`}
+                  transition={indicatorTransition}
+                  className="absolute inset-0 rounded-lg bg-white/90 dark:bg-white/[0.15] shadow-xs border border-slate-900/[0.06] dark:border-white/[0.12] pointer-events-none"
+                  aria-hidden="true"
+                />
               )}
-              {!compact && <span className="hidden sm:inline">{option.label}</span>}
+              {option.type === 'list' ? (
+                <ListViewIcon className="relative z-[1] w-3.5 h-3.5" />
+              ) : (
+                <GridViewIcon className="relative z-[1] w-3.5 h-3.5" />
+              )}
+              {!compact && <span className="relative z-[1] hidden sm:inline">{option.label}</span>}
             </button>
           );
         })}

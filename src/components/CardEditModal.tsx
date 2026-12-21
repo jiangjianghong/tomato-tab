@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useMotionPresets } from '@/lib/motionPresets';
 import { uploadFaviconToStorage } from '@/lib/supabaseFaviconUpload';
 import {
   getAutoFaviconCandidates,
@@ -214,6 +215,7 @@ export default function CardEditModal({
   const createUrlInputRef = useRef<HTMLInputElement>(null);
   const editUrlInputRef = useRef<HTMLInputElement>(null);
   const mouseDownOnBackdropRef = useRef(false);
+  const { modalTransition, modalExitTransition, backdropTransition } = useMotionPresets();
 
   // 对 URL 输入做 350ms 防抖，避免打字中间态触发无效图标请求
   useEffect(() => {
@@ -503,9 +505,8 @@ export default function CardEditModal({
     <motion.div
       className="fixed inset-0 z-[10020] flex items-center justify-center p-4 select-none"
       initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.16, ease: 'easeOut' }}
+      animate={{ opacity: 1, transition: backdropTransition }}
+      exit={{ opacity: 0, transition: modalExitTransition }}
     >
       {/* 柔光遮罩：仅在 mousedown 与 click 均落在遮罩自身时关闭，防止拖选误关闭 */}
       <div
@@ -533,9 +534,8 @@ export default function CardEditModal({
           isCreate ? 'max-w-[440px]' : 'max-w-[480px]'
         }`}
         initial={{ scale: 0.96, opacity: 0, y: 10 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.96, opacity: 0, y: 10 }}
-        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        animate={{ scale: 1, opacity: 1, y: 0, transition: modalTransition }}
+        exit={{ scale: 0.96, opacity: 0, y: 8, transition: modalExitTransition }}
       >
         {/* ======================== 顶栏 ======================== */}
         <header className="h-[58px] px-5 flex items-center justify-between gap-3 border-b border-slate-900/[0.06] dark:border-white/[0.07] bg-white/30 dark:bg-white/[0.02] flex-shrink-0">

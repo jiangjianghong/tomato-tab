@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
+import { motion } from 'framer-motion';
 import SmoothSlider from '@/components/SmoothSlider';
+import { useMotionPresets } from '@/lib/motionPresets';
 import {
   AlertTriangleIcon,
   CheckCircleIcon,
@@ -125,6 +127,8 @@ export function FluentToggle({
   disabled = false,
   ariaLabel,
 }: FluentToggleProps) {
+  const { indicatorTransition } = useMotionPresets();
+
   return (
     <button
       type="button"
@@ -139,10 +143,10 @@ export function FluentToggle({
           : 'bg-slate-900/[0.18] dark:bg-white/20 hover:bg-slate-900/25 dark:hover:bg-white/28'
       }`}
     >
-      <span
-        className={`inline-block w-4 h-4 rounded-full bg-white shadow-sm transform transition-transform duration-150 ${
-          checked ? 'translate-x-[18px]' : 'translate-x-0'
-        }`}
+      <motion.span
+        animate={{ x: checked ? 18 : 0 }}
+        transition={indicatorTransition}
+        className="inline-block w-4 h-4 rounded-full bg-white shadow-sm"
       />
     </button>
   );
@@ -169,6 +173,9 @@ export function SegmentedControl<T extends string>({
   size = 'sm',
   fullWidth = false,
 }: SegmentedControlProps<T>) {
+  const pillId = useId();
+  const { indicatorTransition } = useMotionPresets();
+
   return (
     <div
       className={`inline-flex items-center p-1 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.06] border border-slate-900/[0.05] dark:border-white/[0.07] gap-0.5 ${
@@ -185,16 +192,24 @@ export function SegmentedControl<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(opt.value)}
-            className={`${fullWidth ? 'flex-1' : ''} inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-all duration-150 select-none cursor-pointer whitespace-nowrap ${
+            className={`relative ${fullWidth ? 'flex-1' : ''} inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors duration-150 select-none cursor-pointer whitespace-nowrap ${
               size === 'md' ? 'h-8 px-3 text-xs' : 'h-7 px-2.5 text-xs'
             } ${
               active
-                ? 'bg-white dark:bg-white/[0.14] text-slate-900 dark:text-white shadow-sm'
+                ? 'text-slate-900 dark:text-white'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            {opt.icon && <span className="flex-shrink-0">{opt.icon}</span>}
-            <span>{opt.label}</span>
+            {active && (
+              <motion.span
+                layoutId={`seg-pill-${pillId}`}
+                transition={indicatorTransition}
+                className="absolute inset-0 rounded-lg bg-white dark:bg-white/[0.14] shadow-sm pointer-events-none"
+                aria-hidden="true"
+              />
+            )}
+            {opt.icon && <span className="relative z-[1] flex-shrink-0">{opt.icon}</span>}
+            <span className="relative z-[1]">{opt.label}</span>
           </button>
         );
       })}

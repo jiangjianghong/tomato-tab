@@ -11,6 +11,7 @@ export function TimeDisplay() {
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isColonVisible, setIsColonVisible] = useState(true);
   const [showTodoModal, setShowTodoModal] = useState(false);
+  const [todoEverOpened, setTodoEverOpened] = useState(false);
   const {
     showFullDate,
     showSeconds,
@@ -138,6 +139,7 @@ export function TimeDisplay() {
   // 处理时间点击事件
   const handleTimeClick = (event: React.MouseEvent) => {
     event.stopPropagation();
+    setTodoEverOpened(true);
     setShowTodoModal(true);
   };
 
@@ -234,8 +236,8 @@ export function TimeDisplay() {
         </div>
       </motion.div >
 
-      {/* Todo弹窗 */}
-      {showTodoModal && (
+      {/* Todo弹窗（首次打开后保留挂载以播放退出动画） */}
+      {todoEverOpened && (
         <Suspense fallback={null}>
           <TodoModal
             isOpen={showTodoModal}

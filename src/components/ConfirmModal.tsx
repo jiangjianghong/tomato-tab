@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useMotionPresets } from '@/lib/motionPresets';
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -72,6 +73,7 @@ export default function ConfirmModal({
   };
 
   const styles = getTypeStyles();
+  const { modalTransition, modalExitTransition, backdropTransition } = useMotionPresets();
 
   const handleConfirm = () => {
     onConfirm();
@@ -81,21 +83,24 @@ export default function ConfirmModal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center">
+        <div
+          key="confirm-modal"
+          data-settings-submodal="true"
+          className="fixed inset-0 z-[10030] flex items-center justify-center"
+        >
           <motion.div
             className="absolute inset-0 acrylic-backdrop"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: backdropTransition }}
+            exit={{ opacity: 0, transition: modalExitTransition }}
             onClick={onClose}
           />
           <motion.div
             data-acrylic-specular=""
             className={`relative acrylic-elevated rounded-2xl max-w-md w-full mx-4 border ${styles.borderColor}`}
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.9, opacity: 0 }}
-            transition={{ type: 'spring', damping: 20, stiffness: 300 }}
+            initial={{ scale: 0.96, opacity: 0, y: 10 }}
+            animate={{ scale: 1, opacity: 1, y: 0, transition: modalTransition }}
+            exit={{ scale: 0.96, opacity: 0, y: 8, transition: modalExitTransition }}
           >
             <div className="p-6">
               <div className="flex items-start space-x-4">

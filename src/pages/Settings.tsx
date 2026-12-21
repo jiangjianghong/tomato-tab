@@ -1,7 +1,8 @@
 import type React from 'react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { toast } from 'sonner';
+import { EASE_EXIT, EASE_FLUENT, useMotionPresets } from '@/lib/motionPresets';
 import CardEditModal from '@/components/CardEditModal';
 import PrivacySettings from '@/components/PrivacySettings';
 import AccountSecurityModal from '@/components/AccountSecurityModal';
@@ -84,6 +85,8 @@ function SettingsComponent({
   onSettingsClose,
 }: SettingsProps) {
   const { isMobile } = useResponsiveLayout();
+  const { modalTransition, modalExitTransition, backdropTransition, indicatorTransition } =
+    useMotionPresets();
   const [activeTab, setActiveTab] = useState<SettingsTabId>('account');
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -880,9 +883,8 @@ function SettingsComponent({
         className="absolute inset-0 z-0 acrylic-backdrop"
         onClick={handleClose}
         initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.16, ease: 'easeOut' }}
+        animate={{ opacity: 1, transition: backdropTransition }}
+        exit={{ opacity: 0, transition: modalExitTransition }}
       />
 
       {/* Win 11 Fluent 分栏设置主壳 */}
@@ -895,28 +897,33 @@ function SettingsComponent({
             : 'w-full max-w-[1040px] h-[86vh] max-h-[820px] flex-row rounded-2xl'
         }`}
         initial={{ scale: 0.96, opacity: 0, y: 10 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.96, opacity: 0, y: 10 }}
-        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        animate={{ scale: 1, opacity: 1, y: 0, transition: modalTransition }}
+        exit={{ scale: 0.96, opacity: 0, y: 8, transition: modalExitTransition }}
       >
         {/* 全局拖拽文件上传壁纸遮罩 */}
-        {isGlobalDragOver && (
-          <div
-            onDrop={handleWallpaperDrop}
-            onDragOver={handleDragOver}
-            className="absolute inset-0 z-40 acrylic-elevated flex flex-col items-center justify-center p-6 text-center border-2 border-dashed border-blue-500/80 rounded-[inherit]"
-          >
-            <div className="w-14 h-14 rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-3">
-              <UploadIcon className="w-7 h-7" />
-            </div>
-            <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              松开鼠标立即设为自定义壁纸
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              支持 JPG、PNG、WebP（≤ 10MB）或 MP4 视频（≤ 100MB）
-            </p>
-          </div>
-        )}
+        <AnimatePresence>
+          {isGlobalDragOver && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.16, ease: EASE_FLUENT }}
+              onDrop={handleWallpaperDrop}
+              onDragOver={handleDragOver}
+              className="absolute inset-0 z-40 acrylic-elevated flex flex-col items-center justify-center p-6 text-center border-2 border-dashed border-blue-500/80 rounded-[inherit]"
+            >
+              <div className="w-14 h-14 rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-3">
+                <UploadIcon className="w-7 h-7" />
+              </div>
+              <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                松开鼠标立即设为自定义壁纸
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                支持 JPG、PNG、WebP（≤ 10MB）或 MP4 视频（≤ 100MB）
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* ======================== 桌面端：左侧分组导航轨 ======================== */}
         {!isMobile && (
@@ -937,42 +944,62 @@ function SettingsComponent({
             </div>
 
             {/* 分组导航 */}
-            <nav className="flex-1 min-h-0 overflow-y-auto ws-scroll py-3 px-2.5 space-y-4">
-              {SETTINGS_NAV_GROUPS.map((group) => (
-                <div key={group.groupLabel} className="space-y-1">
-                  <div className="px-2.5 pb-0.5 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase">
-                    {group.groupLabel}
-                  </div>
-                  {group.items.map((item) => {
-                    const Icon = TAB_ICON_MAP[item.id];
-                    const isActive = activeTab === item.id && !searchQuery.trim();
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-settings-tab={item.id}
-                        onClick={() => handleSelectTab(item.id)}
-                        className={`relative w-full h-9 pl-3.5 pr-3 rounded-lg flex items-center gap-2.5 text-[13px] transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-white/80 dark:bg-white/[0.11] text-slate-900 dark:text-white font-semibold shadow-sm border border-slate-900/[0.05] dark:border-white/[0.08]'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-white/55 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white font-medium'
-                        }`}
-                      >
-                        {isActive && <span className="ws-nav-indicator" />}
-                        <Icon
-                          className={`w-4 h-4 flex-shrink-0 ${
+            <LayoutGroup id="settings-sidebar-nav">
+              <motion.nav
+                layoutScroll
+                className="flex-1 min-h-0 overflow-y-auto ws-scroll py-3 px-2.5 space-y-4"
+              >
+                {SETTINGS_NAV_GROUPS.map((group) => (
+                  <div key={group.groupLabel} className="space-y-1">
+                    <div className="px-2.5 pb-0.5 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase">
+                      {group.groupLabel}
+                    </div>
+                    {group.items.map((item) => {
+                      const Icon = TAB_ICON_MAP[item.id];
+                      const isActive = activeTab === item.id && !searchQuery.trim();
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-settings-tab={item.id}
+                          onClick={() => handleSelectTab(item.id)}
+                          className={`relative w-full h-9 pl-3.5 pr-3 rounded-lg flex items-center gap-2.5 text-[13px] transition-colors cursor-pointer ${
                             isActive
-                              ? 'text-blue-600 dark:text-blue-400'
-                              : 'text-slate-500 dark:text-slate-400'
+                              ? 'text-slate-900 dark:text-white font-semibold'
+                              : 'text-slate-600 dark:text-slate-300 hover:bg-white/55 dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white font-medium'
                           }`}
-                        />
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-            </nav>
+                        >
+                          {isActive && (
+                            <motion.span
+                              layoutId="settings-nav-pill"
+                              transition={indicatorTransition}
+                              className="absolute inset-0 rounded-lg bg-white/80 dark:bg-white/[0.11] shadow-sm border border-slate-900/[0.05] dark:border-white/[0.08] pointer-events-none"
+                              aria-hidden="true"
+                            />
+                          )}
+                          {isActive && (
+                            <motion.span
+                              layoutId="settings-nav-indicator"
+                              transition={indicatorTransition}
+                              className="ws-nav-indicator z-[1] pointer-events-none"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <Icon
+                            className={`relative z-[1] w-4 h-4 flex-shrink-0 ${
+                              isActive
+                                ? 'text-blue-600 dark:text-blue-400'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          />
+                          <span className="relative z-[1] truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </motion.nav>
+            </LayoutGroup>
 
             {/* 底部账号概要卡 */}
             <div className="p-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.07] flex-shrink-0">
@@ -1097,28 +1124,41 @@ function SettingsComponent({
               </div>
             )}
 
-            <div className="border-t border-slate-900/[0.05] dark:border-white/[0.06] px-2.5 py-2 flex gap-1.5 overflow-x-auto scrollbar-hide">
-              {ALL_SETTINGS_TABS.map((tab) => {
-                const Icon = TAB_ICON_MAP[tab.id];
-                const isActive = activeTab === tab.id && !searchQuery.trim();
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    data-settings-tab={tab.id}
-                    onClick={() => handleSelectTab(tab.id)}
-                    className={`flex-shrink-0 h-7 px-2.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                      isActive
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'acrylic-btn text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <LayoutGroup id="settings-mobile-nav">
+              <motion.div
+                layoutScroll
+                className="border-t border-slate-900/[0.05] dark:border-white/[0.06] px-2.5 py-2 flex gap-1.5 overflow-x-auto scrollbar-hide"
+              >
+                {ALL_SETTINGS_TABS.map((tab) => {
+                  const Icon = TAB_ICON_MAP[tab.id];
+                  const isActive = activeTab === tab.id && !searchQuery.trim();
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-settings-tab={tab.id}
+                      onClick={() => handleSelectTab(tab.id)}
+                      className={`relative flex-shrink-0 h-7 px-2.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                        isActive
+                          ? 'text-white'
+                          : 'acrylic-btn text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="settings-mobile-tab-pill"
+                          transition={indicatorTransition}
+                          className="absolute inset-0 rounded-full bg-blue-600 shadow-sm pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <Icon className="relative z-[1] w-3.5 h-3.5" />
+                      <span className="relative z-[1]">{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </motion.div>
+            </LayoutGroup>
           </header>
         )}
 
@@ -1233,7 +1273,24 @@ function SettingsComponent({
                   )}
                 </div>
               ) : (
-                renderActivePanel()
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={activeTab}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      transition: { duration: 0.16, ease: EASE_FLUENT },
+                    }}
+                    exit={{
+                      opacity: 0,
+                      y: -4,
+                      transition: { duration: 0.1, ease: EASE_EXIT },
+                    }}
+                  >
+                    {renderActivePanel()}
+                  </motion.div>
+                </AnimatePresence>
               )}
             </div>
           </div>
@@ -1263,35 +1320,34 @@ function SettingsComponent({
       </motion.div>
 
       {/* 新增卡片模态框 */}
-      {showAddCardModal && (
-        <CardEditModal
-          mode="create"
-          id={`new-${Date.now()}`}
-          name=""
-          url=""
-          favicon=""
-          tags={[]}
-          note=""
-          onClose={() => setShowAddCardModal(false)}
-          onSave={handleSaveNewCard}
-        />
-      )}
+      <AnimatePresence>
+        {showAddCardModal && (
+          <CardEditModal
+            key="settings-create-card"
+            mode="create"
+            id={`new-${Date.now()}`}
+            name=""
+            url=""
+            favicon=""
+            tags={[]}
+            note=""
+            onClose={() => setShowAddCardModal(false)}
+            onSave={handleSaveNewCard}
+          />
+        )}
+      </AnimatePresence>
 
       {/* 隐私设置面板 */}
-      {showPrivacySettings && (
-        <PrivacySettings
-          isOpen={showPrivacySettings}
-          onClose={() => setShowPrivacySettings(false)}
-        />
-      )}
+      <PrivacySettings
+        isOpen={showPrivacySettings}
+        onClose={() => setShowPrivacySettings(false)}
+      />
 
       {/* 账号与安全弹窗 */}
-      {showAccountSecurityModal && (
-        <AccountSecurityModal
-          isOpen={showAccountSecurityModal}
-          onClose={() => setShowAccountSecurityModal(false)}
-        />
-      )}
+      <AccountSecurityModal
+        isOpen={showAccountSecurityModal}
+        onClose={() => setShowAccountSecurityModal(false)}
+      />
 
       {/* 导入确认对话框 */}
       <ConfirmModal
@@ -1315,38 +1371,47 @@ function SettingsComponent({
       />
 
       {/* 壁纸管理画廊 */}
-      {showWallpaperGallery && (
-        <WallpaperGalleryModal
-          wallpapers={wallpapers}
-          onClose={() => setShowWallpaperGallery(false)}
-          onPreview={handlePreviewWallpaper}
-          onSelect={handleSelectWallpaper}
-          onDownload={handleDownloadWallpaper}
-          onDelete={handleDeleteWallpaper}
-        />
-      )}
+      <AnimatePresence>
+        {showWallpaperGallery && (
+          <WallpaperGalleryModal
+            key="settings-wallpaper-gallery"
+            wallpapers={wallpapers}
+            onClose={() => setShowWallpaperGallery(false)}
+            onPreview={handlePreviewWallpaper}
+            onSelect={handleSelectWallpaper}
+            onDownload={handleDownloadWallpaper}
+            onDelete={handleDeleteWallpaper}
+          />
+        )}
+      </AnimatePresence>
 
       {/* 壁纸预览模态框 */}
-      {showPreviewModal && (
-        <WallpaperPreviewModal
-          loading={loadingPreview}
-          previewWallpaper={previewWallpaper}
-          onClose={() => {
-            setShowPreviewModal(false);
-            setPreviewWallpaper(null);
-          }}
-          onSelect={handleSelectWallpaper}
-          onDownload={handleDownloadWallpaper}
-        />
-      )}
+      <AnimatePresence>
+        {showPreviewModal && (
+          <WallpaperPreviewModal
+            key="settings-wallpaper-preview"
+            loading={loadingPreview}
+            previewWallpaper={previewWallpaper}
+            onClose={() => {
+              setShowPreviewModal(false);
+              setPreviewWallpaper(null);
+            }}
+            onSelect={handleSelectWallpaper}
+            onDownload={handleDownloadWallpaper}
+          />
+        )}
+      </AnimatePresence>
 
       {/* 使用统计模态框 */}
-      {showUserStatsModal && (
-        <UserStatsModal
-          websites={websites}
-          onClose={() => setShowUserStatsModal(false)}
-        />
-      )}
+      <AnimatePresence>
+        {showUserStatsModal && (
+          <UserStatsModal
+            key="settings-user-stats"
+            websites={websites}
+            onClose={() => setShowUserStatsModal(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

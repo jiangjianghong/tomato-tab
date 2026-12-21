@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { SearchEngine, validateUrlTemplate } from '@/types/searchEngine';
 import { useSearchEngine } from '@/contexts/SearchEngineContext';
 import { SearchEngineIcon } from '@/components/SearchEngineIcon';
+import { useMotionPresets } from '@/lib/motionPresets';
 
 interface Props {
   engine: SearchEngine | null;
@@ -16,6 +17,7 @@ export function EngineEditModal({ engine, onClose }: Props) {
   const [name, setName] = useState(engine?.name || '');
   const [urlTemplate, setUrlTemplate] = useState(engine?.urlTemplate || '');
   const [touched, setTouched] = useState(false);
+  const { modalTransition, modalExitTransition, backdropTransition } = useMotionPresets();
 
   const nameError = useMemo(() => {
     if (!touched && !engine) return '';
@@ -79,15 +81,21 @@ export function EngineEditModal({ engine, onClose }: Props) {
   return createPortal(
     <div
       data-settings-submodal="true"
-      className="fixed inset-0 z-[10030] flex items-center justify-center acrylic-backdrop p-4"
-      onClick={onClose}
+      className="fixed inset-0 z-[10030] flex items-center justify-center p-4"
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
+        className="absolute inset-0 acrylic-backdrop"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1, transition: backdropTransition }}
+        exit={{ opacity: 0, transition: modalExitTransition }}
+        onClick={onClose}
+      />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0, transition: modalTransition }}
+        exit={{ opacity: 0, scale: 0.96, y: 8, transition: modalExitTransition }}
         data-acrylic-specular=""
-        className="relative acrylic-surface rounded-2xl p-6 w-full max-w-md"
+        className="relative z-10 acrylic-surface rounded-2xl p-6 w-full max-w-md"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">

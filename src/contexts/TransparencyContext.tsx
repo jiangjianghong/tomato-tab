@@ -499,6 +499,7 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     localStorage.setItem('animationStyle', animationStyle);
+    document.documentElement.setAttribute('data-animation-style', animationStyle);
   }, [animationStyle]);
 
   useEffect(() => {

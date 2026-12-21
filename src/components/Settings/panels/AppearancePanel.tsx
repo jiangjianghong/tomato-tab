@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useTransparency } from '@/contexts/TransparencyContext';
+import { EASE_EXIT, EASE_FLUENT } from '@/lib/motionPresets';
 import { ColorPicker } from '@/components/ColorPicker';
 import { FluentToggle, SegmentedControl, SettingsGroup, SettingsRow, SliderControl } from '../SettingsControls';
 import { CpuIcon, LayersIcon, PaletteIcon, SearchIcon, SparklesIcon } from '../SettingsIcons';
@@ -222,36 +224,57 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
           />
         </SettingsRow>
 
-        {(monetColorEnabled || monetPalette) && (
-          <SettingsRow
-            title="当前壁纸调色板"
-            description={
-              monetPalette
-                ? `提取主色 ${monetPalette.sourceHex.toUpperCase()}`
-                : '等待壁纸加载完成后自动取色'
-            }
-          >
-            {monetPalette ? (
-              <div className="flex items-center gap-2">
-                {monetPalette.swatches.map((hex) => (
-                  <span
-                    key={hex}
-                    title={hex.toUpperCase()}
-                    className="w-6 h-6 rounded-full border border-black/10 dark:border-white/20 shadow-sm"
-                    style={{ backgroundColor: hex }}
-                  />
-                ))}
-                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                  {monetPalette.sourceHex.toUpperCase()}
-                </span>
-              </div>
-            ) : (
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                暂未取到配色
-              </span>
-            )}
-          </SettingsRow>
-        )}
+        <AnimatePresence initial={false}>
+          {(monetColorEnabled || monetPalette) && (
+            <motion.div
+              key="monet-palette-row"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{
+                opacity: 1,
+                height: 'auto',
+                transition: { duration: 0.2, ease: EASE_FLUENT },
+              }}
+              exit={{
+                opacity: 0,
+                height: 0,
+                transition: { duration: 0.15, ease: EASE_EXIT },
+              }}
+              className="overflow-hidden"
+            >
+              <SettingsRow
+                title="当前壁纸调色板"
+                description={
+                  monetPalette
+                    ? `提取主色 ${monetPalette.sourceHex.toUpperCase()}`
+                    : '等待壁纸加载完成后自动取色'
+                }
+              >
+                {monetPalette ? (
+                  <div className="flex items-center gap-2">
+                    {monetPalette.swatches.map((hex, i) => (
+                      <motion.span
+                        key={hex}
+                        title={hex.toUpperCase()}
+                        initial={{ scale: 0.7, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ duration: 0.2, delay: i * 0.03, ease: EASE_FLUENT }}
+                        className="w-6 h-6 rounded-full border border-black/10 dark:border-white/20 shadow-sm"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                      {monetPalette.sourceHex.toUpperCase()}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                    暂未取到配色
+                  </span>
+                )}
+              </SettingsRow>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </SettingsGroup>
 
       {/* 搜索框外观 */}

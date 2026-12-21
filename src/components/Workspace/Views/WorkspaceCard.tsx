@@ -1,5 +1,7 @@
 import { memo, useState, useEffect, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useWorkspace, WorkspaceItem } from '@/contexts/WorkspaceContext';
+import { EASE_EXIT, EASE_FLUENT } from '@/lib/motionPresets';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { WorkspaceFavicon, extractHostname, formatCleanUrl } from '../WorkspaceFavicon';
 import {
@@ -133,12 +135,25 @@ function WorkspaceCardComponent({
           : 'ws-item-surface'
       }`}
     >
-      {isCredExpanded && hasCredentials ? (
-        /* ==================== 卡片内凭据速查层 ==================== */
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="h-full flex flex-col justify-between min-w-0 cursor-default"
-        >
+      <AnimatePresence mode="wait" initial={false}>
+        {isCredExpanded && hasCredentials ? (
+          /* ==================== 卡片内凭据速查层 ==================== */
+          <motion.div
+            key="cred-view"
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              transition: { duration: 0.15, ease: EASE_FLUENT },
+            }}
+            exit={{
+              opacity: 0,
+              scale: 0.97,
+              transition: { duration: 0.1, ease: EASE_EXIT },
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="h-full flex flex-col justify-between min-w-0 cursor-default"
+          >
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-900/[0.06] dark:border-white/[0.07]">
             <div className="flex items-center gap-1.5 min-w-0">
               <KeyIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
@@ -232,11 +247,25 @@ function WorkspaceCardComponent({
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      ) : (
-        /* ==================== 默认正面卡片视图 ==================== */
-        <>
+            </div>
+          </motion.div>
+        ) : (
+          /* ==================== 默认正面卡片视图 ==================== */
+          <motion.div
+            key="front-view"
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              transition: { duration: 0.15, ease: EASE_FLUENT },
+            }}
+            exit={{
+              opacity: 0,
+              scale: 0.97,
+              transition: { duration: 0.1, ease: EASE_EXIT },
+            }}
+            className="h-full flex flex-col min-w-0"
+          >
           {/* 顶行：图标 + 标题/域名 + 右上快捷操作 */}
           <div className="flex items-start gap-2.5 min-w-0">
             <WorkspaceFavicon url={item.url} title={item.title} size="md" />
@@ -324,9 +353,10 @@ function WorkspaceCardComponent({
                 <ExternalLinkIcon className="w-3 h-3" />
               </span>
             )}
-          </div>
-        </>
-      )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

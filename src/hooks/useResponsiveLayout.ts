@@ -131,7 +131,7 @@ export function useResponsiveLayout(customConfig?: Partial<ResponsiveLayoutConfi
     }
   };
 
-  // 获取卡片容器类名
+  // 获取卡片容器类名（移除与 Framer Motion / Tilt 冲突的 CSS transition-all 与重复 scale）
   const getCardClasses = () => {
     const layout = getCurrentLayout();
     const baseClasses = 'relative group';
@@ -139,9 +139,9 @@ export function useResponsiveLayout(customConfig?: Partial<ResponsiveLayoutConfi
     if (layout.isMobile) {
       return `${baseClasses} ${layout.cardSize} mx-auto`;
     } else if (layout.isTablet) {
-      return `${baseClasses} ${layout.cardSize} mx-auto transform transition-transform duration-200 hover:scale-105`;
+      return `${baseClasses} ${layout.cardSize} mx-auto`;
     } else {
-      return `${baseClasses} ${layout.cardSize} mx-auto transform transition-all duration-300 hover:scale-110 hover:z-10`;
+      return `${baseClasses} ${layout.cardSize} mx-auto`;
     }
   };
 

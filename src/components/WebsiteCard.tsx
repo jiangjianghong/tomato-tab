@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useRef, useEffect, memo, useCallback, lazy, Suspense } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 import Tilt from 'react-parallax-tilt';
@@ -7,6 +7,7 @@ import { useTransparency } from '@/contexts/TransparencyContext';
 import { useLazyFavicon } from '@/hooks/useLazyFavicon';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { userStatsManager } from '@/hooks/useUserStats';
+import { EASE_FLUENT, useMotionPresets } from '@/lib/motionPresets';
 
 const CardEditModal = lazy(() => import('./CardEditModal'));
 const ContextMenu = lazy(() =>
@@ -57,13 +58,13 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
 }: WebsiteCardProps) {
   const [showEditModal, setShowEditModal] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
-  const [, setClickAnimation] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const { cardOpacity, effectiveCardColor, autoSortEnabled, searchInNewTab } = useTransparency();
   const { faviconUrl, isLoading, error, handleImgError } = useLazyFavicon(url, favicon, cardRef);
   const { isMobile, getCardClasses } = useResponsiveLayout();
+  const { layoutTransition } = useMotionPresets();
 
   const [{ isDragging }, drag] = useDrag({
     type: 'WEBSITE_CARD',
@@ -165,13 +166,8 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
     }
   }, [isMobile]);
 
-  // 处理卡片点击动画
+  // 处理卡片点击
   const handleCardClick = useCallback(() => {
-    if (isMobile) {
-      setClickAnimation(true);
-      setTimeout(() => setClickAnimation(false), 200);
-    }
-
     // 根据设置决定打开方式
     if (searchInNewTab) {
       // 在新标签页中打开
@@ -195,7 +191,7 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
       visitCount: visitCount + 1,
       lastVisit: new Date().toISOString().split('T')[0],
     });
-  }, [isMobile, searchInNewTab, url, id, name, favicon, tags, note, visitCount, onSave]);
+  }, [searchInNewTab, url, id, name, favicon, tags, note, visitCount, onSave]);
 
   // 移动端长按菜单
   const handleLongPress = () => {
@@ -248,106 +244,114 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
 
   return (
     <>
-      {/* 使用Tilt组件实现3D效果 */}
-      <Tilt
-        tiltEnable={!isMobile && !isDragging && !autoSortEnabled}
-        tiltReverse={true} // 反转倾斜方向（按下效果）
-        tiltMaxAngleX={22}
-        tiltMaxAngleY={22}
-        perspective={1000}
-        transitionSpeed={1000}
-        scale={1.02}
-        glareEnable={!isMobile && !autoSortEnabled}
-        glareMaxOpacity={0.14}
-        glareColor="rgba(224, 244, 255, 0.9)"
-        glarePosition="all"
+      <motion.div
+        layout="position"
+        transition={{ layout: layoutTransition }}
+        className={`w-full ${!isMobile ? 'hover:z-10' : ''} ${isDragging ? 'z-30' : ''}`}
       >
-        {/* 简化的卡片容器 - 保留圆角 */}
-        <motion.div
-          data-website-card="true"
-          data-acrylic-specular
-          data-snow-surface="card"
-          data-snow-id={id}
-          data-snow-dragging={isDragging ? 'true' : undefined}
-          data-snow-tilt-enabled={!isMobile && !isDragging && !autoSortEnabled ? 'true' : 'false'}
-          className={`${getCardClasses()} relative rounded-xl acrylic-tinted acrylic-card-perf ${!isMobile && !isDragging ? 'acrylic-card-interactive' : ''}`}
-          style={{
-            '--acrylic-tint-rgb': effectiveCardColor,
-            '--acrylic-tint-alpha': cardOpacity,
-            boxShadow: isDragging ? '0 20px 40px rgba(0,0,0,0.3)' : undefined, // 拖拽时添加阴影
-          } as React.CSSProperties}
-          animate={{
-            opacity: isDragging ? 0.5 : 1,
-            zIndex: isDragging ? 50 : 0,
-            rotate: isDragging ? 5 : 0, // 拖拽时轻微旋转
-            scale: isDragging ? 1.05 : 1, // 拖拽时轻微放大
-          }}
-          transition={{
-            type: 'spring',
-            stiffness: 200,
-            damping: 15,
-            duration: 0.2,
-          }}
-          onMouseEnter={handleMouseEnter}
-          onMouseLeave={handleMouseLeave}
-          onTouchStart={startLongPress}
-          onTouchEnd={clearLongPress}
-          onTouchMove={clearLongPress}
-          onTouchCancel={clearLongPress}
-          onClick={handleCardClick}
-          onContextMenu={handleContextMenu}
-          whileTap={{
-            scale: 0.95,
-            filter: 'brightness(0.85)',
-            transition: { duration: 0.1, ease: 'easeInOut' },
-          }}
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{
-            opacity: 1,
-            y: 0,
-            transition: {
-              duration: 0.4,
-              ease: 'easeOut',
-              delay: 0.05,
-            },
-          }}
-          viewport={{ once: true }}
-          ref={cardRef}
+        {/* 使用Tilt组件实现3D效果 */}
+        <Tilt
+          tiltEnable={!isMobile && !isDragging && !autoSortEnabled}
+          tiltReverse={true} // 反转倾斜方向（按下效果）
+          tiltMaxAngleX={22}
+          tiltMaxAngleY={22}
+          perspective={1000}
+          transitionSpeed={850}
+          scale={isMobile || isDragging ? 1 : 1.07}
+          glareEnable={!isMobile && !autoSortEnabled}
+          glareMaxOpacity={0.14}
+          glareColor="rgba(224, 244, 255, 0.9)"
+          glarePosition="all"
         >
-          {/* 设置按钮 - 移动端隐藏，通过长按进入编辑 */}
-          {!isMobile && (
-            <div className={`absolute bottom-0.5 right-0.5 z-10`}>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowEditModal(true);
-                }}
-                className={`p-1 text-white/50 hover:text-white select-none transition-all duration-500 ease-out ${isHovered ? 'opacity-100' : 'opacity-0'}`}
-              >
-                <i className="fa-solid fa-gear text-xs select-none"></i>
-              </button>
-            </div>
-          )}
+          {/* 简化的卡片容器 - 保留圆角 */}
+          <motion.div
+            data-website-card="true"
+            data-acrylic-specular
+            data-snow-surface="card"
+            data-snow-id={id}
+            data-snow-dragging={isDragging ? 'true' : undefined}
+            data-snow-tilt-enabled={!isMobile && !isDragging && !autoSortEnabled ? 'true' : 'false'}
+            className={`${getCardClasses()} relative rounded-xl acrylic-tinted acrylic-card-perf ${!isMobile && !isDragging ? 'acrylic-card-interactive' : ''}`}
+            style={{
+              '--acrylic-tint-rgb': effectiveCardColor,
+              '--acrylic-tint-alpha': cardOpacity,
+              boxShadow: isDragging ? '0 20px 40px rgba(0,0,0,0.3)' : undefined, // 拖拽时添加阴影
+            } as React.CSSProperties}
+            animate={{
+              opacity: isDragging ? 0.55 : 1,
+              zIndex: isDragging ? 50 : 0,
+              rotate: isDragging ? 4 : 0,
+              scale: isDragging ? 1.04 : 1,
+            }}
+            transition={{
+              type: 'spring',
+              stiffness: 320,
+              damping: 24,
+            }}
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
+            onTouchStart={startLongPress}
+            onTouchEnd={clearLongPress}
+            onTouchMove={clearLongPress}
+            onTouchCancel={clearLongPress}
+            onClick={handleCardClick}
+            onContextMenu={handleContextMenu}
+            whileTap={{
+              scale: 0.96,
+              transition: { duration: 0.1, ease: 'easeOut' },
+            }}
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{
+              opacity: 1,
+              y: 0,
+              transition: {
+                duration: 0.34,
+                ease: EASE_FLUENT,
+                delay: Math.min(index, 12) * 0.025,
+              },
+            }}
+            viewport={{ once: true, amount: 0.08 }}
+            ref={cardRef}
+          >
+            {/* 设置按钮 - 移动端隐藏，通过长按进入编辑 */}
+            {!isMobile && (
+              <div className="absolute bottom-0.5 right-0.5 z-10">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowEditModal(true);
+                  }}
+                  className={`p-1 text-white/55 hover:text-white select-none transition-[opacity,transform,color] duration-180 ease-out cursor-pointer ${
+                    isHovered ? 'opacity-100 scale-100 rotate-45' : 'opacity-0 scale-75 rotate-0'
+                  }`}
+                >
+                  <i className="fa-solid fa-gear text-xs select-none"></i>
+                </button>
+              </div>
+            )}
 
-          <div className={`relative z-[3] h-full flex flex-col ${isMobile ? 'pt-1.5 pb-1' : 'pt-3'} select-none`}>
-            {/* 网站图标和名称区域 */}
-            <div className={`flex flex-col items-center ${isMobile ? 'px-0.5' : 'px-2'} select-none`}>
-              <div
-                className={`${isMobile ? 'w-7 h-7' : 'w-11 h-11 mb-1'} rounded-md overflow-hidden select-none relative`}
-              >
-                {faviconUrl ? (
-                  <img
-                    key={faviconUrl}
-                    src={faviconUrl}
-                    alt={`${name} favicon`}
-                    className="w-full h-full object-contain select-none"
-                    loading="lazy"
-                    draggable="false"
-                    onError={handleImgError}
-                  />
-                ) : (
-                  <div className="w-full h-full rounded-md bg-white/10" aria-hidden="true" />
-                )}
+            <div className={`relative z-[3] h-full flex flex-col ${isMobile ? 'pt-1.5 pb-1' : 'pt-3'} select-none`}>
+              {/* 网站图标和名称区域 */}
+              <div className={`flex flex-col items-center ${isMobile ? 'px-0.5' : 'px-2'} select-none`}>
+                <div
+                  className={`${isMobile ? 'w-7 h-7' : 'w-11 h-11 mb-1'} rounded-md overflow-hidden select-none relative`}
+                >
+                  {faviconUrl ? (
+                    <motion.img
+                      key={faviconUrl}
+                      src={faviconUrl}
+                      alt={`${name} favicon`}
+                      initial={{ opacity: 0, scale: 0.94 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ duration: 0.22, ease: EASE_FLUENT }}
+                      className="w-full h-full object-contain select-none"
+                      loading="lazy"
+                      draggable="false"
+                      onError={handleImgError}
+                    />
+                  ) : (
+                    <div className="w-full h-full rounded-md bg-white/10" aria-hidden="true" />
+                  )}
                 {/* 状态指示器 */}
                 {isLoading && (
                   <div
@@ -430,42 +434,49 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
               </motion.div>
             </motion.div>
           )}
-        </motion.div>
-      </Tilt >
+          </motion.div>
+        </Tilt>
+      </motion.div>
 
-      {showEditModal && (
-        <Suspense fallback={null}>
-          <CardEditModal
-            mode="edit"
-            id={id}
-            name={name}
-            url={url}
-            favicon={favicon}
-            tags={tags}
-            note={note}
-            onClose={() => setShowEditModal(false)}
-            onSave={(data) => {
-              onSave(data);
-              setShowEditModal(false);
-              // 保存后触发同步
-              onCardSave?.();
-            }}
-            onDelete={onDelete}
-          />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        <AnimatePresence>
+          {showEditModal && (
+            <CardEditModal
+              key={`edit-${id}`}
+              mode="edit"
+              id={id}
+              name={name}
+              url={url}
+              favicon={favicon}
+              tags={tags}
+              note={note}
+              onClose={() => setShowEditModal(false)}
+              onSave={(data) => {
+                onSave(data);
+                setShowEditModal(false);
+                // 保存后触发同步
+                onCardSave?.();
+              }}
+              onDelete={onDelete}
+            />
+          )}
+        </AnimatePresence>
+      </Suspense>
 
       {/* 右键菜单 */}
-      {contextMenu && (
-        <Suspense fallback={null}>
-          <ContextMenu
-            x={contextMenu.x}
-            y={contextMenu.y}
-            items={contextMenuItems}
-            onClose={handleCloseContextMenu}
-          />
-        </Suspense>
-      )}
+      <Suspense fallback={null}>
+        <AnimatePresence>
+          {contextMenu && (
+            <ContextMenu
+              key={`ctx-${id}`}
+              x={contextMenu.x}
+              y={contextMenu.y}
+              items={contextMenuItems}
+              onClose={handleCloseContextMenu}
+            />
+          )}
+        </AnimatePresence>
+      </Suspense>
     </>
   );
 });

@@ -1,6 +1,8 @@
 import { useRef } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useTransparency } from '@/contexts/TransparencyContext';
+import { EASE_EXIT, EASE_FLUENT } from '@/lib/motionPresets';
 import { getCurrentSeasonInfo } from '@/utils/solarTerms';
 import {
   FluentToggle,
@@ -229,56 +231,72 @@ export default function GeneralInteractionPanel({
           </div>
         </SettingsRow>
 
-        {atmosphereMode !== 'off' && (
-          <>
-            <SliderControl
-              title="粒子数量"
-              description="较高的密度会带来更多 GPU 绘制开销"
-              valueText={`${Math.round(atmosphereParticleCount / 2)}`}
-              min={1}
-              max={100}
-              step={1}
-              value={Math.round(atmosphereParticleCount / 2)}
-              onChange={(v) => setAtmosphereParticleCount(v * 2)}
-              darkMode={darkMode}
-              leftLabel="1 稀疏"
-              rightLabel="100 繁密"
-              ariaLabel="氛围粒子数量"
-            />
-
-            <SettingsRow
-              icon={<WindIcon className="w-4 h-4" />}
-              title="自然风力摆动"
-              description={
-                atmosphereWindEnabled ? '粒子随随机风向轻柔摆动飘落' : '粒子沿重力方向匀速下落'
-              }
+        <AnimatePresence initial={false}>
+          {atmosphereMode !== 'off' && (
+            <motion.div
+              key="atmosphere-options"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{
+                opacity: 1,
+                height: 'auto',
+                transition: { duration: 0.22, ease: EASE_FLUENT },
+              }}
+              exit={{
+                opacity: 0,
+                height: 0,
+                transition: { duration: 0.16, ease: EASE_EXIT },
+              }}
+              className="overflow-hidden divide-y divide-slate-900/[0.06] dark:divide-white/[0.07]"
             >
-              <FluentToggle
-                checked={atmosphereWindEnabled}
-                onChange={setAtmosphereWindEnabled}
-                ariaLabel="风力效果"
+              <SliderControl
+                title="粒子数量"
+                description="较高的密度会带来更多 GPU 绘制开销"
+                valueText={`${Math.round(atmosphereParticleCount / 2)}`}
+                min={1}
+                max={100}
+                step={1}
+                value={Math.round(atmosphereParticleCount / 2)}
+                onChange={(v) => setAtmosphereParticleCount(v * 2)}
+                darkMode={darkMode}
+                leftLabel="1 稀疏"
+                rightLabel="100 繁密"
+                ariaLabel="氛围粒子数量"
               />
-            </SettingsRow>
 
-            <SettingsRow
-              settingId="snowParallaxEnabled"
-              highlighted={highlightedSettingId === 'snowParallaxEnabled'}
-              icon={<SparklesIcon className="w-4 h-4" />}
-              title="粒子鼠标随动"
-              description={
-                snowParallaxEnabled
-                  ? '氛围粒子随鼠标移动实时产生立体视差偏移'
-                  : '关闭时仅在按住鼠标左键拖动时随动，避免日常晕眩'
-              }
-            >
-              <FluentToggle
-                checked={snowParallaxEnabled}
-                onChange={setSnowParallaxEnabled}
-                ariaLabel="粒子鼠标随动"
-              />
-            </SettingsRow>
-          </>
-        )}
+              <SettingsRow
+                icon={<WindIcon className="w-4 h-4" />}
+                title="自然风力摆动"
+                description={
+                  atmosphereWindEnabled ? '粒子随随机风向轻柔摆动飘落' : '粒子沿重力方向匀速下落'
+                }
+              >
+                <FluentToggle
+                  checked={atmosphereWindEnabled}
+                  onChange={setAtmosphereWindEnabled}
+                  ariaLabel="风力效果"
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                settingId="snowParallaxEnabled"
+                highlighted={highlightedSettingId === 'snowParallaxEnabled'}
+                icon={<SparklesIcon className="w-4 h-4" />}
+                title="粒子鼠标随动"
+                description={
+                  snowParallaxEnabled
+                    ? '氛围粒子随鼠标移动实时产生立体视差偏移'
+                    : '关闭时仅在按住鼠标左键拖动时随动，避免日常晕眩'
+                }
+              >
+                <FluentToggle
+                  checked={snowParallaxEnabled}
+                  onChange={setSnowParallaxEnabled}
+                  ariaLabel="粒子鼠标随动"
+                />
+              </SettingsRow>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </SettingsGroup>
 
       {/* AI 快捷入口 */}

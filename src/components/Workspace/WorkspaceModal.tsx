@@ -1,6 +1,7 @@
 import { useState, useEffect, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
+import { EASE_EXIT, EASE_FLUENT, useMotionPresets } from '@/lib/motionPresets';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useKeyboardNavigation } from './hooks/useKeyboardNavigation';
 
@@ -46,6 +47,7 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
 
   const { isMobile } = useResponsiveLayout();
   const [showSettings, setShowSettings] = useState(false);
+  const { modalTransition, modalExitTransition, backdropTransition } = useMotionPresets();
 
   // 键盘导航
   useKeyboardNavigation({
@@ -84,9 +86,8 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
           data-workspace-backdrop="true"
           className="fixed inset-0 acrylic-backdrop z-[10000]"
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16, ease: 'easeOut' }}
+          animate={{ opacity: 1, transition: backdropTransition }}
+          exit={{ opacity: 0, transition: modalExitTransition }}
           onClick={onClose}
         />
       )}
@@ -105,9 +106,8 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
                   : 'w-full max-w-[1220px] h-[86vh] max-h-[860px] flex-row rounded-2xl'
               }`}
               initial={{ scale: 0.96, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.96, opacity: 0, y: 10 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              animate={{ scale: 1, opacity: 1, y: 0, transition: modalTransition }}
+              exit={{ scale: 0.96, opacity: 0, y: 8, transition: modalExitTransition }}
             >
               {/* ======================== 桌面端：左侧导航轨 ======================== */}
               {!isMobile && (
@@ -297,16 +297,44 @@ function WorkspaceModalComponent({ isOpen, onClose }: WorkspaceModalProps) {
                     )}
 
                     {/* 错误提示条 */}
-                    {error && (
-                      <div className="flex-shrink-0 mx-5 mt-3 px-4 py-2.5 acrylic-subpanel bg-red-500/10 border-red-400/35 rounded-xl flex items-center gap-2.5">
-                        <AlertCircleIcon className="w-4 h-4 text-red-500 dark:text-red-400 flex-shrink-0" />
-                        <p className="text-xs text-red-700 dark:text-red-300 truncate">{error}</p>
-                      </div>
-                    )}
+                    <AnimatePresence>
+                      {error && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.18, ease: EASE_FLUENT }}
+                          className="flex-shrink-0 overflow-hidden"
+                        >
+                          <div className="mx-5 mt-3 px-4 py-2.5 acrylic-subpanel bg-red-500/10 border-red-400/35 rounded-xl flex items-center gap-2.5">
+                            <AlertCircleIcon className="w-4 h-4 text-red-500 dark:text-red-400 flex-shrink-0" />
+                            <p className="text-xs text-red-700 dark:text-red-300 truncate">{error}</p>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
 
-                    {/* 主视图区（直接条件切换，零 wait 延迟） */}
+                    {/* 主视图区（丝滑交叉淡入切换） */}
                     <div className="flex-1 min-h-0 overflow-hidden">
-                      {viewType === 'list' ? <ListView /> : <CardView />}
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.div
+                          key={viewType}
+                          className="h-full"
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{
+                            opacity: 1,
+                            y: 0,
+                            transition: { duration: 0.16, ease: EASE_FLUENT },
+                          }}
+                          exit={{
+                            opacity: 0,
+                            y: -4,
+                            transition: { duration: 0.1, ease: EASE_EXIT },
+                          }}
+                        >
+                          {viewType === 'list' ? <ListView /> : <CardView />}
+                        </motion.div>
+                      </AnimatePresence>
                     </div>
 
                     {/* 桌面端极简底部状态栏 */}

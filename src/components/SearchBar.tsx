@@ -1,5 +1,12 @@
 import { useState, useRef, useEffect, useCallback, memo, useMemo, lazy, Suspense } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
+import {
+  EASE_EXIT,
+  EASE_FLUENT,
+  prefersReducedMotion,
+  startParticleLoop,
+  useMotionPresets,
+} from '@/lib/motionPresets';
 import { useTransparency } from '@/contexts/TransparencyContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
@@ -469,9 +476,26 @@ function SearchBarComponent(props: SearchBarProps = {}) {
   const [hoveredEmojiIdx, setHoveredEmojiIdx] = useState<number | null>(null);
   const [showEngineTooltip, setShowEngineTooltip] = useState(false);
   const searchBarRef = useRef<HTMLFormElement>(null);
+  const activeParticleStopsRef = useRef<Set<() => void>>(new Set());
+  const {
+    searchWidthTransition,
+    popoverTransition,
+    indicatorTransition,
+    backdropTransition,
+    modalExitTransition,
+  } = useMotionPresets();
+
+  useEffect(() => {
+    const stops = activeParticleStopsRef.current;
+    return () => {
+      stops.forEach((stop) => stop());
+      stops.clear();
+    };
+  }, []);
 
   // TODO / 指令反馈相关状态
   const [showTodoModal, setShowTodoModal] = useState(false);
+  const [todoEverOpened, setTodoEverOpened] = useState(false);
   const [todoFeedback, setTodoFeedback] = useState<string | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -522,37 +546,19 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     showFeedback(`已添加到 TODO：${todoText}`);
   }, [showFeedback]);
 
-  // 创建彩带动画效果 - 使用真正多样的SVG形状
+  // 创建彩带动画效果 - GPU translate3d + 帧率无关 dt 物理循环
   const createFireworkEffect = useCallback((centerX: number, centerY: number) => {
-    // 丰富的彩带颜色
+    if (typeof document === 'undefined' || prefersReducedMotion()) {
+      return;
+    }
+
     const colors = [
-      '#FF6B6B',
-      '#4ECDC4',
-      '#45B7D1',
-      '#96CEB4',
-      '#FECA57',
-      '#FF9FF3',
-      '#54A0FF',
-      '#5F27CD',
-      '#00D2D3',
-      '#FF9F43',
-      '#EE5A24',
-      '#FD79A8',
-      '#0FB9B1',
-      '#A55EEA',
-      '#26D0CE',
-      '#FDCB6E',
-      '#6C5CE7',
-      '#74B9FF',
-      '#E17055',
-      '#F39C12',
-      '#E74C3C',
-      '#3498DB',
-      '#9B59B6',
-      '#1ABC9C',
+      '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FECA57', '#FF9FF3',
+      '#54A0FF', '#5F27CD', '#00D2D3', '#FF9F43', '#EE5A24', '#FD79A8',
+      '#0FB9B1', '#A55EEA', '#26D0CE', '#FDCB6E', '#6C5CE7', '#74B9FF',
+      '#E17055', '#F39C12', '#E74C3C', '#3498DB', '#9B59B6', '#1ABC9C',
     ];
 
-    // 多样的SVG彩带形状路径 - 更小更多样的形状
     const ribbonPaths = [
       'M2,5 Q12,2 22,5 Q32,8 42,5 L42,8 Q32,11 22,8 Q12,5 2,8 Z',
       'M20,2 L38,2 L29,12 Z',
@@ -562,15 +568,28 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       'M2,6 Q15,2 28,6 Q41,10 54,6 L54,9 Q41,13 28,9 Q15,5 2,9 Z',
     ];
 
-    // 创建彩带
-    for (let i = 0; i < 30; i++) {
+    interface RibbonParticle {
+      svg: SVGSVGElement;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      rotation: number;
+      rotSpeed: number;
+      delay: number;
+      active: boolean;
+    }
+
+    const particles: RibbonParticle[] = [];
+
+    for (let i = 0; i < 28; i++) {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
 
       const pathData = ribbonPaths[Math.floor(Math.random() * ribbonPaths.length)];
       const color = colors[Math.floor(Math.random() * colors.length)];
-      const width = Math.random() * 25 + 15;
-      const height = Math.random() * 15 + 8;
+      const width = Math.random() * 24 + 14;
+      const height = Math.random() * 14 + 8;
 
       svg.setAttribute('width', width.toString());
       svg.setAttribute('height', height.toString());
@@ -578,55 +597,92 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       svg.style.position = 'fixed';
       svg.style.pointerEvents = 'none';
       svg.style.zIndex = '9999';
-      svg.style.left = centerX + 'px';
-      svg.style.top = centerY + 'px';
+      svg.style.left = '0px';
+      svg.style.top = '0px';
+      svg.style.opacity = '0';
+      svg.style.willChange = 'transform, opacity';
 
       path.setAttribute('d', pathData);
       path.setAttribute('fill', color);
-      path.setAttribute('opacity', '0.9');
+      path.setAttribute('opacity', '0.92');
 
       svg.appendChild(path);
       document.body.appendChild(svg);
 
-      const angle = Math.random() * 360 * (Math.PI / 180);
-      const velocity = Math.random() * 4 + 2;
-      let vx = Math.cos(angle) * velocity;
-      let vy = Math.sin(angle) * velocity;
-      const rotationSpeed = (Math.random() - 0.5) * 80;
-      let rotation = Math.random() * 360;
-      let x = centerX - width / 2;
-      let y = centerY - height / 2;
-      const gravity = 0.2;
-      const friction = 0.998;
-      const startTime = Date.now();
+      const angle = Math.random() * Math.PI * 2;
+      const speed = Math.random() * 260 + 130;
+      const x = centerX - width / 2;
+      const y = centerY - height / 2;
+      const rotation = Math.random() * 360;
+      svg.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rotation.toFixed(1)}deg)`;
 
-      const animate = () => {
-        const elapsed = (Date.now() - startTime) / 1000;
-        vy += gravity;
-        vx *= friction;
-        vy *= friction;
-        x += vx;
-        y += vy;
-        rotation += rotationSpeed * (1 / 60);
-        svg.style.left = x + 'px';
-        svg.style.top = y + 'px';
-        svg.style.transform = `rotate(${rotation}deg)`;
-        const opacity = Math.max(0, 1 - elapsed / 7);
-        svg.style.opacity = opacity.toString();
-
-        if (opacity > 0 && y < window.innerHeight + 100) {
-          requestAnimationFrame(animate);
-        } else {
-          if (document.body.contains(svg)) {
-            document.body.removeChild(svg);
-          }
-        }
-      };
-
-      setTimeout(() => {
-        requestAnimationFrame(animate);
-      }, Math.random() * 150);
+      particles.push({
+        svg,
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 40,
+        rotation,
+        rotSpeed: (Math.random() - 0.5) * 260,
+        delay: Math.random() * 0.12,
+        active: true,
+      });
     }
+
+    const gravity = 460;
+    const maxY = window.innerHeight + 80;
+    const stopsSet = activeParticleStopsRef.current;
+
+    const cleanupDom = () => {
+      for (const p of particles) {
+        p.svg.parentNode?.removeChild(p.svg);
+      }
+    };
+
+    const stop = startParticleLoop((dt, elapsedSec) => {
+      const drag = Math.pow(0.82, dt);
+      let alive = 0;
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (!p.active) continue;
+
+        if (elapsedSec < p.delay) {
+          alive++;
+          continue;
+        }
+
+        const localElapsed = elapsedSec - p.delay;
+        p.vy += gravity * dt;
+        p.vx *= drag;
+        p.vy *= drag;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rotation += p.rotSpeed * dt;
+
+        const opacity = Math.max(0, 1 - localElapsed / 2.2);
+        if (opacity > 0.01 && p.y < maxY) {
+          p.svg.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) rotate(${p.rotation.toFixed(1)}deg)`;
+          p.svg.style.opacity = opacity.toFixed(3);
+          alive++;
+        } else {
+          p.active = false;
+          p.svg.parentNode?.removeChild(p.svg);
+        }
+      }
+
+      if (alive === 0) {
+        stopsSet.delete(stopAndClean);
+        return false;
+      }
+      return true;
+    });
+
+    const stopAndClean = () => {
+      stop();
+      cleanupDom();
+    };
+    stopsSet.add(stopAndClean);
   }, []);
 
   // 全局监听空格键，未聚焦输入框时聚焦搜索框
@@ -1335,6 +1391,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
       switch (cmd.actionType) {
         case 'open-todo':
+          setTodoEverOpened(true);
           setShowTodoModal(true);
           clearAndClose(true);
           break;
@@ -1712,9 +1769,8 @@ function SearchBarComponent(props: SearchBarProps = {}) {
             data-search-backdrop="true"
             className="fixed inset-0 acrylic-backdrop z-10"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
+            animate={{ opacity: 1, transition: backdropTransition }}
+            exit={{ opacity: 0, transition: modalExitTransition }}
             onClick={() => {
               setIsFocused(false);
               setIsSearchFocused(false);
@@ -1733,9 +1789,9 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       >
         <motion.div
           className="w-full flex justify-center"
-          initial={{ opacity: 0, y: -20 }}
+          initial={{ opacity: 0, y: -14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3 }}
+          transition={{ duration: 0.28, ease: EASE_FLUENT }}
         >
           <form
             ref={searchBarRef}
@@ -1755,24 +1811,16 @@ function SearchBarComponent(props: SearchBarProps = {}) {
             <motion.div
               animate={{ width: (isHovered || isFocused) ? (isMobile ? 300 : 520) : isMobile ? 200 : 340 }}
               initial={{ width: isMobile ? 200 : 340 }}
-              transition={{
-                type: 'spring',
-                stiffness: animationStyle === 'dynamic' ? 200 : 280,
-                damping: animationStyle === 'dynamic' ? 5 : 20,
-                mass: animationStyle === 'dynamic' ? 0.6 : 0.5,
-              }}
+              transition={searchWidthTransition}
               style={{ display: 'flex', alignItems: 'center', position: 'relative' }}
-              onAnimationComplete={() => {
-                /* Animation complete */
-              }}
             >
               {/* 搜索引擎切换按钮和"搜索"字样 */}
               <div className="relative flex items-center">
                 <motion.button
                   type="button"
                   ref={engineButtonRef}
-                  whileTap={{ scale: 0.9, filter: 'brightness(0.8)' }}
-                  className="flex items-center gap-2 px-1.5 py-1 text-white/80 hover:text-white bg-transparent border-none outline-none text-lg select-none relative z-20"
+                  whileTap={{ scale: 0.92 }}
+                  className="flex items-center gap-2 px-1.5 py-1 text-white/80 hover:text-white bg-transparent border-none outline-none text-lg select-none relative z-20 transition-colors duration-150"
                   style={{
                     pointerEvents: 'auto',
                     height: 36,
@@ -1789,22 +1837,43 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                   onMouseEnter={() => setShowEngineTooltip(true)}
                   onMouseLeave={() => setShowEngineTooltip(false)}
                 >
-                  <SearchEngineIcon engine={currentEngine} size={20} />
-                  <span className="hidden sm:inline text-base font-semibold select-none">
-                    {currentEngine.name}
-                  </span>
+                  <div className="overflow-hidden flex items-center">
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      <motion.span
+                        key={currentEngine.id}
+                        initial={{ y: 8, opacity: 0 }}
+                        animate={{ y: 0, opacity: 1 }}
+                        exit={{ y: -8, opacity: 0 }}
+                        transition={{ duration: 0.16, ease: EASE_FLUENT }}
+                        className="inline-flex items-center gap-2"
+                      >
+                        <SearchEngineIcon engine={currentEngine} size={20} />
+                        <span className="hidden sm:inline text-base font-semibold select-none">
+                          {currentEngine.name}
+                        </span>
+                      </motion.span>
+                    </AnimatePresence>
+                  </div>
                 </motion.button>
 
                 {/* 自定义美观的 tooltip */}
-                {showEngineTooltip && (
-                  <div className="acrylic-tooltip absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1.5 text-xs rounded-xl whitespace-nowrap z-30 pointer-events-none">
-                    {(() => {
-                      const idx = enabledEngines.findIndex(e => e.id === currentEngine.id);
-                      const next = enabledEngines[(idx + 1) % enabledEngines.length];
-                      return `切换至 ${next?.name || currentEngine.name}`;
-                    })()}
-                  </div>
-                )}
+                <AnimatePresence>
+                  {showEngineTooltip && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 4, scale: 0.94, x: '-50%' }}
+                      animate={{ opacity: 1, y: 0, scale: 1, x: '-50%' }}
+                      exit={{ opacity: 0, y: 3, scale: 0.95, x: '-50%' }}
+                      transition={{ duration: 0.14, ease: EASE_FLUENT }}
+                      className="acrylic-tooltip absolute bottom-full left-1/2 mb-2 px-3 py-1.5 text-xs rounded-xl whitespace-nowrap z-30 pointer-events-none"
+                    >
+                      {(() => {
+                        const idx = enabledEngines.findIndex(e => e.id === currentEngine.id);
+                        const next = enabledEngines[(idx + 1) % enabledEngines.length];
+                        return `切换至 ${next?.name || currentEngine.name}`;
+                      })()}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
               {/* 分隔符 */}
               <span className="mx-2 text-white/30 select-none font-normal text-base z-10">|</span>
@@ -1815,7 +1884,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                   data-glass-surface="search"
                   data-snow-surface="search"
                   data-snow-radius={searchBarBorderRadius}
-                  className="relative acrylic-tinted w-full ml-3 transition-all duration-200"
+                  className="relative acrylic-tinted w-full ml-3 transition-[box-shadow,border-color,background-color] duration-200"
                   style={{
                     '--acrylic-tint-rgb': effectiveSearchBarColor,
                     '--acrylic-tint-alpha': searchBarOpacity,
@@ -1922,7 +1991,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                       }, 150);
                     }}
                     placeholder="🧸搜点啥捏..."
-                    className="relative z-[3] bg-transparent border-0 pl-4 py-2 text-white placeholder-white/60 outline-none text-base transition-all duration-200 pr-12 w-full"
+                    className="relative z-[3] bg-transparent border-0 pl-4 py-2 text-white placeholder-white/60 outline-none text-base transition-colors duration-200 pr-12 w-full"
                     style={{
                       borderRadius: `${searchBarBorderRadius}px`,
                     }}
@@ -1941,18 +2010,21 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                       data-glass-bevel="true"
                       className="acrylic-elevated absolute top-full left-3 right-0 mt-2 rounded-2xl z-30 overflow-hidden"
                       initial={{ opacity: 0, y: -6, scale: 0.985 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -4, scale: 0.985 }}
-                      transition={{
-                        duration: 0.16,
-                        ease: [0.22, 1, 0.36, 1],
+                      animate={{ opacity: 1, y: 0, scale: 1, transition: popoverTransition }}
+                      exit={{
+                        opacity: 0,
+                        y: -4,
+                        scale: 0.985,
+                        transition: { duration: 0.12, ease: EASE_EXIT },
                       }}
                       style={{
                         pointerEvents: 'auto',
                         transformOrigin: 'top center',
                       }}
                     >
-                      <div
+                      <LayoutGroup id="search-suggestions">
+                      <motion.div
+                        layoutScroll
                         ref={suggestionsScrollRef}
                         className={`relative z-[3] overflow-y-auto ws-scroll p-1.5 space-y-1.5 ${isMobile ? 'max-h-72' : 'max-h-96'}`}
                       >
@@ -1993,11 +2065,9 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                   <div
                                     key={cmd.id}
                                     data-suggestion-index={index}
-                                    className={`rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
+                                    className={`relative rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
                                       isSelected
-                                        ? darkMode
-                                          ? accent.rowDark
-                                          : accent.rowLight
+                                        ? ''
                                         : darkMode
                                           ? 'hover:bg-white/[0.07]'
                                           : 'hover:bg-slate-900/[0.045]'
@@ -2012,7 +2082,17 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                     }}
                                     onMouseDown={(e) => e.preventDefault()}
                                   >
-                                    <div className={`flex items-center ${isMobile ? 'gap-2' : 'gap-2.5'} min-w-0`}>
+                                    {isSelected && (
+                                      <motion.span
+                                        layoutId="search-suggestion-pill"
+                                        transition={indicatorTransition}
+                                        className={`absolute inset-0 rounded-xl pointer-events-none ${
+                                          darkMode ? accent.rowDark : accent.rowLight
+                                        }`}
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <div className={`relative z-[1] flex items-center ${isMobile ? 'gap-2' : 'gap-2.5'} min-w-0`}>
                                       <div
                                         className={`${isMobile ? 'w-7 h-7' : 'w-8 h-8'} rounded-lg border flex-shrink-0 flex items-center justify-center ${
                                           darkMode ? accent.iconDark : accent.iconLight
@@ -2255,11 +2335,9 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                   <div
                                     key={website.id}
                                     data-suggestion-index={adjustedIndex}
-                                    className={`rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
+                                    className={`relative rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
                                       isSelected
-                                        ? darkMode
-                                          ? 'bg-purple-400/[0.16] ring-1 ring-inset ring-purple-400/25'
-                                          : 'bg-purple-500/[0.12] ring-1 ring-inset ring-purple-500/20'
+                                        ? ''
                                         : darkMode
                                           ? 'hover:bg-white/[0.07]'
                                           : 'hover:bg-slate-900/[0.045]'
@@ -2274,7 +2352,19 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                     }}
                                     onMouseDown={(e) => e.preventDefault()}
                                   >
-                                    <div className={`flex items-center ${isMobile ? 'gap-2' : 'gap-2.5'} min-w-0`}>
+                                    {isSelected && (
+                                      <motion.span
+                                        layoutId="search-suggestion-pill"
+                                        transition={indicatorTransition}
+                                        className={`absolute inset-0 rounded-xl pointer-events-none ${
+                                          darkMode
+                                            ? 'bg-purple-400/[0.16] ring-1 ring-inset ring-purple-400/25'
+                                            : 'bg-purple-500/[0.12] ring-1 ring-inset ring-purple-500/20'
+                                        }`}
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <div className={`relative z-[1] flex items-center ${isMobile ? 'gap-2' : 'gap-2.5'} min-w-0`}>
                                       <div
                                         className={`${isMobile ? 'w-7 h-7' : 'w-8 h-8'} rounded-lg overflow-hidden ${darkMode ? 'bg-white/[0.08] border-white/[0.12]' : 'bg-white/85 border-slate-900/[0.08]'} border flex-shrink-0 flex items-center justify-center`}
                                       >
@@ -2391,11 +2481,9 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                   <div
                                     key={workspace.id}
                                     data-suggestion-index={adjustedIndex}
-                                    className={`rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
+                                    className={`relative rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
                                       isSelected
-                                        ? darkMode
-                                          ? 'bg-blue-400/[0.16] ring-1 ring-inset ring-blue-400/25'
-                                          : 'bg-blue-500/[0.12] ring-1 ring-inset ring-blue-500/20'
+                                        ? ''
                                         : darkMode
                                           ? 'hover:bg-white/[0.07]'
                                           : 'hover:bg-slate-900/[0.045]'
@@ -2414,7 +2502,19 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                     }}
                                     onMouseDown={(e) => e.preventDefault()}
                                   >
-                                    <div className={`flex items-center ${isMobile ? 'gap-2' : 'gap-2.5'} min-w-0`}>
+                                    {isSelected && (
+                                      <motion.span
+                                        layoutId="search-suggestion-pill"
+                                        transition={indicatorTransition}
+                                        className={`absolute inset-0 rounded-xl pointer-events-none ${
+                                          darkMode
+                                            ? 'bg-blue-400/[0.16] ring-1 ring-inset ring-blue-400/25'
+                                            : 'bg-blue-500/[0.12] ring-1 ring-inset ring-blue-500/20'
+                                        }`}
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <div className={`relative z-[1] flex items-center ${isMobile ? 'gap-2' : 'gap-2.5'} min-w-0`}>
                                       {workspace.icon ? (
                                         <div
                                           className={`${isMobile ? 'w-7 h-7' : 'w-8 h-8'} rounded-lg flex items-center justify-center flex-shrink-0 border ${
@@ -2527,11 +2627,9 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                   <div
                                     key={suggestion.id}
                                     data-suggestion-index={adjustedIndex}
-                                    className={`rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
+                                    className={`relative rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
                                       isSelected
-                                        ? darkMode
-                                          ? 'bg-emerald-400/[0.15] ring-1 ring-inset ring-emerald-400/25'
-                                          : 'bg-emerald-500/[0.12] ring-1 ring-inset ring-emerald-500/20'
+                                        ? ''
                                         : darkMode
                                           ? 'hover:bg-white/[0.07]'
                                           : 'hover:bg-slate-900/[0.045]'
@@ -2551,7 +2649,19 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                     }}
                                     onMouseDown={(e) => e.preventDefault()}
                                   >
-                                    <div className="flex items-center gap-2.5 min-w-0 select-none">
+                                    {isSelected && (
+                                      <motion.span
+                                        layoutId="search-suggestion-pill"
+                                        transition={indicatorTransition}
+                                        className={`absolute inset-0 rounded-xl pointer-events-none ${
+                                          darkMode
+                                            ? 'bg-emerald-400/[0.15] ring-1 ring-inset ring-emerald-400/25'
+                                            : 'bg-emerald-500/[0.12] ring-1 ring-inset ring-emerald-500/20'
+                                        }`}
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <div className="relative z-[1] flex items-center gap-2.5 min-w-0 select-none">
                                       {isDirectVisit ? (
                                         <div className="flex items-center gap-1.5 flex-shrink-0">
                                           <i className="fa-solid fa-external-link-alt text-emerald-500 text-xs w-4 text-center select-none"></i>
@@ -2597,7 +2707,8 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                             </div>
                           </section>
                         )}
-                      </div>
+                      </motion.div>
+                      </LayoutGroup>
 
                       {!isMobile && (
                         <div
@@ -2631,7 +2742,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
               <motion.button
                 ref={searchBtnRef}
                 type="submit"
-                whileTap={{ scale: 0.9, filter: 'brightness(0.8)' }}
+                whileTap={{ scale: 0.92 }}
                 className="absolute right-3 top-1/2 z-20 p-1 text-white/70 hover:text-white transition-colors bg-transparent border-none outline-none group select-none"
                 style={{ pointerEvents: 'auto', y: '-50%' }}
               >
@@ -2645,166 +2756,199 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                 />
 
                 {/* 悬停时显示的AI图标（以搜索图标为圆心）- 圆形布局模式 - 移动端隐藏 */}
-                {isHovered && !isMobile && aiIconDisplayMode === 'circular' && (
-                  <div
-                    className="absolute z-30"
-                    style={{
-                      left: '50%', // 按钮中心
-                      top: 'calc(50% - 20px)', // 向上调整20px
-                      width: 0,
-                      height: 0,
-                      pointerEvents: 'auto',
-                      transform: 'translate(-50%, -50%)',
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                  >
-                    <div style={{ position: 'absolute', left: 0, top: 0 }}>
-                      {emojiList.map((emoji, i) => {
-                        // 双层布局：前4个为内圈，后5个为外圈
-                        const isInnerCircle = i < 4; // 前4个是内圈
-                        const N = isInnerCircle ? 4 : 5; // 内圈4个，外圈5个
-                        const layerIndex = isInnerCircle ? i : i - 4; // 当前层的索引
+                <AnimatePresence>
+                  {isHovered && !isMobile && aiIconDisplayMode === 'circular' && (
+                    <motion.div
+                      key="ai-circular-ring"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0, transition: { duration: 0.14 } }}
+                      className="absolute z-30"
+                      style={{
+                        left: '50%', // 按钮中心
+                        top: 'calc(50% - 20px)', // 向上调整20px
+                        width: 0,
+                        height: 0,
+                        pointerEvents: 'auto',
+                        transform: 'translate(-50%, -50%)',
+                      }}
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div style={{ position: 'absolute', left: 0, top: 0 }}>
+                        {emojiList.map((emoji, i) => {
+                          // 双层布局：前4个为内圈，后5个为外圈
+                          const isInnerCircle = i < 4; // 前4个是内圈
+                          const N = isInnerCircle ? 4 : 5; // 内圈4个，外圈5个
+                          const layerIndex = isInnerCircle ? i : i - 4; // 当前层的索引
 
-                        // 内圈半径44px，外圈半径75px
-                        const r = isInnerCircle ? 44 : 75;
+                          // 内圈半径44px，外圈半径75px
+                          const r = isInnerCircle ? 44 : 75;
 
-                        // -60°到60°扇形分布（内圈40°间隔，外圈30°间隔）
-                        const angle = (-60 + (120 / (N - 1)) * layerIndex) * (Math.PI / 180);
-                        const x = r * Math.cos(angle);
-                        const y = r * Math.sin(angle);
-                        const rectHeight = 19;
-                        const rectWidth = rectHeight * 3.6;
-                        return (
-                          <motion.span
-                            key={i}
-                            role="img"
-                            aria-label={emojiNames[i]}
-                            initial={{ x: 0, y: 0, scale: 0.3, opacity: 0 }}
-                            animate={{ x, y, scale: 1.18, opacity: 1 }}
-                            whileHover={{
-                              scale: 1.38,
-                              transition: {
+                          // -60°到60°扇形分布（内圈40°间隔，外圈30°间隔）
+                          const angle = (-60 + (120 / (N - 1)) * layerIndex) * (Math.PI / 180);
+                          const x = r * Math.cos(angle);
+                          const y = r * Math.sin(angle);
+                          const rectHeight = 19;
+                          const rectWidth = rectHeight * 3.6;
+                          return (
+                            <motion.span
+                              key={i}
+                              role="img"
+                              aria-label={emojiNames[i]}
+                              initial={{ x: 0, y: 0, scale: 0.3, opacity: 0 }}
+                              animate={{ x, y, scale: 1.18, opacity: 1 }}
+                              exit={{
+                                x: 0,
+                                y: 0,
+                                scale: 0.3,
+                                opacity: 0,
+                                transition: { duration: 0.13, ease: EASE_EXIT },
+                              }}
+                              whileHover={{
+                                scale: 1.38,
+                                transition: {
+                                  type: 'spring',
+                                  stiffness: animationStyle === 'dynamic' ? 800 : 500,
+                                  damping: animationStyle === 'dynamic' ? 20 : 25,
+                                },
+                              }}
+                              transition={{
                                 type: 'spring',
-                                stiffness: animationStyle === 'dynamic' ? 800 : 500,
-                                damping: animationStyle === 'dynamic' ? 20 : 25,
-                              },
-                            }}
-                            transition={{
-                              type: 'spring',
-                              stiffness: animationStyle === 'dynamic' ? 400 : 300,
-                              damping: animationStyle === 'dynamic' ? 8 : 15,
-                              delay: 0.08 * i,
-                            }}
-                            style={{
-                              position: 'absolute',
-                              left: 0,
-                              top: 0,
-                              fontSize: 22,
-                              cursor: 'pointer',
-                              userSelect: 'none',
-                              zIndex: hoveredEmojiIdx === i ? 100 : 2,
-                              willChange: 'filter, transform',
-                            }}
-                            onClick={(e) => { e.stopPropagation(); e.preventDefault(); window.open(emojiLinks[i], '_blank'); }}
-                            onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); }}
-                            onMouseEnter={() => setHoveredEmojiIdx(i)}
-                            onMouseLeave={() => setHoveredEmojiIdx(null)}
-                          >
-                            {/* 圆形背景 - 动态着色磨砂玻璃 */}
-                            <div
-                              className="acrylic-tinted rounded-full"
+                                stiffness: animationStyle === 'dynamic' ? 400 : 300,
+                                damping: animationStyle === 'dynamic' ? 8 : 15,
+                                delay: 0.08 * i,
+                              }}
                               style={{
                                 position: 'absolute',
-                                left: '50%',
-                                top: '60%',
-                                transform: 'translate(-50%, -50%)',
-                                width: 25,
-                                height: 25,
-                                '--acrylic-tint-rgb': effectiveSearchBarColor,
-                                '--acrylic-tint-alpha': searchBarOpacity,
-                                zIndex: -1,
-                                pointerEvents: 'none',
-                              } as React.CSSProperties}
-                            />
-                            {emoji}
-                            {hoveredEmojiIdx === i && (
+                                left: 0,
+                                top: 0,
+                                fontSize: 22,
+                                cursor: 'pointer',
+                                userSelect: 'none',
+                                zIndex: hoveredEmojiIdx === i ? 100 : 2,
+                                willChange: 'transform, opacity',
+                              }}
+                              onClick={(e) => { e.stopPropagation(); e.preventDefault(); window.open(emojiLinks[i], '_blank'); }}
+                              onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); }}
+                              onMouseEnter={() => setHoveredEmojiIdx(i)}
+                              onMouseLeave={() => setHoveredEmojiIdx(null)}
+                            >
+                              {/* 圆形背景 - 动态着色磨砂玻璃 */}
                               <div
-                                className="acrylic-tooltip rounded-full flex items-center justify-center px-2.5 whitespace-nowrap"
+                                className="acrylic-tinted rounded-full"
                                 style={{
                                   position: 'absolute',
-                                  left: 28,
-                                  top: '50%',
-                                  transform: 'translateY(-50%)',
-                                  height: rectHeight,
-                                  minWidth: rectWidth,
-                                  fontSize: 12,
-                                  fontWeight: 500,
-                                  pointerEvents: 'auto',
-                                  zIndex: 10,
-                                }}
-                              >
-                                <span style={{ userSelect: 'none' }}>{emojiNames[i]}</span>
-                              </div>
-                            )}
-                          </motion.span>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                                  left: '50%',
+                                  top: '60%',
+                                  transform: 'translate(-50%, -50%)',
+                                  width: 25,
+                                  height: 25,
+                                  '--acrylic-tint-rgb': effectiveSearchBarColor,
+                                  '--acrylic-tint-alpha': searchBarOpacity,
+                                  zIndex: -1,
+                                  pointerEvents: 'none',
+                                } as React.CSSProperties}
+                              />
+                              {emoji}
+                              <AnimatePresence>
+                                {hoveredEmojiIdx === i && (
+                                  <motion.div
+                                    initial={{ opacity: 0, x: -4, scale: 0.94, y: '-50%' }}
+                                    animate={{ opacity: 1, x: 0, scale: 1, y: '-50%' }}
+                                    exit={{ opacity: 0, x: -3, scale: 0.95, y: '-50%' }}
+                                    transition={{ duration: 0.12, ease: EASE_FLUENT }}
+                                    className="acrylic-tooltip rounded-full flex items-center justify-center px-2.5 whitespace-nowrap"
+                                    style={{
+                                      position: 'absolute',
+                                      left: 28,
+                                      top: '50%',
+                                      height: rectHeight,
+                                      minWidth: rectWidth,
+                                      fontSize: 12,
+                                      fontWeight: 500,
+                                      pointerEvents: 'auto',
+                                      zIndex: 10,
+                                    }}
+                                  >
+                                    <span style={{ userSelect: 'none' }}>{emojiNames[i]}</span>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
+                            </motion.span>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </motion.button>
 
               {/* 下拉面板式AI图标 - 移动端隐藏 */}
-              {isHovered && !isMobile && aiIconDisplayMode === 'dropdown' && !searchQuery && (
-                <div
-                  className="absolute z-30 opacity-0"
-                  style={{
-                    top: 'calc(100% + 8px)',
-                    left: 0,
-                    right: 0,
-                    display: 'flex',
-                    justifyContent: 'center',
-                    pointerEvents: 'none',
-                    animation: 'fade-in-up 0.4s ease-out 0.45s forwards',
-                  }}
-                >
-                  <div
-                    data-acrylic-specular
-                    className="relative acrylic-tinted rounded-xl px-2 py-1"
+              <AnimatePresence>
+                {isHovered && !isMobile && aiIconDisplayMode === 'dropdown' && !searchQuery && (
+                  <motion.div
+                    key="ai-dropdown-bar"
+                    className="absolute z-30"
+                    initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      scale: 1,
+                      transition: { delay: 0.16, ...popoverTransition },
+                    }}
+                    exit={{
+                      opacity: 0,
+                      y: 4,
+                      scale: 0.97,
+                      transition: { duration: 0.12, ease: EASE_EXIT },
+                    }}
                     style={{
-                      '--acrylic-tint-rgb': effectiveSearchBarColor,
-                      '--acrylic-tint-alpha': searchBarOpacity,
-                      pointerEvents: 'auto',
-                      marginLeft: 120,
-                    } as React.CSSProperties}
+                      top: 'calc(100% + 8px)',
+                      left: 0,
+                      right: 0,
+                      display: 'flex',
+                      justifyContent: 'center',
+                      pointerEvents: 'none',
+                    }}
                   >
-                    <div className="relative z-[3] flex items-center gap-1.5">
-                      {emojiList.map((emoji, i) => (
-                        <div
-                          key={i}
-                          onClick={(e) => { e.stopPropagation(); e.preventDefault(); window.open(emojiLinks[i], '_blank'); }}
-                          className="flex items-center justify-center p-1.5 rounded-lg cursor-pointer transition-transform duration-150 hover:bg-white/20 hover:scale-110 active:scale-95"
-                          style={{ userSelect: 'none' }}
-                        >
+                    <div
+                      data-acrylic-specular
+                      className="relative acrylic-tinted rounded-xl px-2 py-1"
+                      style={{
+                        '--acrylic-tint-rgb': effectiveSearchBarColor,
+                        '--acrylic-tint-alpha': searchBarOpacity,
+                        pointerEvents: 'auto',
+                        marginLeft: 120,
+                      } as React.CSSProperties}
+                    >
+                      <div className="relative z-[3] flex items-center gap-1.5">
+                        {emojiList.map((emoji, i) => (
                           <div
-                            className="flex items-center justify-center"
-                            style={{ width: 26, height: 26 }}
+                            key={i}
+                            onClick={(e) => { e.stopPropagation(); e.preventDefault(); window.open(emojiLinks[i], '_blank'); }}
+                            className="flex items-center justify-center p-1.5 rounded-lg cursor-pointer transition-[background-color,transform] duration-150 hover:bg-white/20 hover:scale-110 active:scale-95"
+                            style={{ userSelect: 'none' }}
                           >
-                            {emoji}
+                            <div
+                              className="flex items-center justify-center"
+                              style={{ width: 26, height: 26 }}
+                            >
+                              {emoji}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </motion.div>
           </form>
         </motion.div>
       </div>
 
-      {/* TODO模态框 */}
-      {showTodoModal && (
+      {/* TODO模态框（首次打开后保留挂载以播放退出动画） */}
+      {todoEverOpened && (
         <Suspense fallback={null}>
           <TodoModal
             isOpen={showTodoModal}

@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useInView } from 'framer-motion';
 import { useUserStats } from '@/hooks/useUserStats';
 import TomatoIcon from '@/components/TomatoIcon';
+import { EASE_FLUENT, useCountUp } from '@/lib/motionPresets';
 
 interface WebsiteLite {
   id: string;
@@ -122,33 +123,7 @@ export default function AnnualReport({ isOpen, onClose, websites }: AnnualReport
           {/* 屏 4：最常访问 */}
           {topCard && (
             <ReportScreen>
-              <motion.div
-                initial={{ opacity: 0, scale: 0.92 }}
-                whileInView={{ opacity: 1, scale: 1 }}
-                viewport={{ once: true, amount: 0.4 }}
-                transition={{ duration: 0.7 }}
-                className="text-center"
-              >
-                <p className="text-gray-500 dark:text-gray-400 mb-6 text-base">最常想念的是</p>
-                {topCard.favicon ? (
-                  <img
-                    src={topCard.favicon}
-                    alt=""
-                    className="w-20 h-20 mx-auto rounded-2xl shadow-lg"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).style.display = 'none';
-                    }}
-                  />
-                ) : (
-                  <div className="relative w-20 h-20 mx-auto rounded-2xl acrylic-surface flex items-center justify-center">
-                    <i className="fa-solid fa-globe text-slate-400 text-3xl" />
-                  </div>
-                )}
-                <h2 className="text-3xl md:text-4xl font-bold mt-6 text-gray-800 dark:text-gray-100 break-all max-w-md mx-auto">
-                  {topCard.name}
-                </h2>
-                <p className="mt-4 text-rose-500 text-lg">去过 {topCard.visitCount || 0} 次</p>
-              </motion.div>
+              <TopCardHighlight topCard={topCard} />
             </ReportScreen>
           )}
 
@@ -213,6 +188,42 @@ function ReportScreen({ children }: { children: React.ReactNode }) {
   );
 }
 
+function TopCardHighlight({ topCard }: { topCard: WebsiteLite }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const isInView = useInView(ref, { once: true, amount: 0.4 });
+  const animatedVisits = useCountUp(topCard.visitCount || 0, 950, isInView);
+
+  return (
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0, scale: 0.94, y: 16 }}
+      animate={isInView ? { opacity: 1, scale: 1, y: 0 } : {}}
+      transition={{ duration: 0.6, ease: EASE_FLUENT }}
+      className="text-center"
+    >
+      <p className="text-gray-500 dark:text-gray-400 mb-6 text-base">最常想念的是</p>
+      {topCard.favicon ? (
+        <img
+          src={topCard.favicon}
+          alt=""
+          className="w-20 h-20 mx-auto rounded-2xl shadow-lg"
+          onError={(e) => {
+            (e.target as HTMLImageElement).style.display = 'none';
+          }}
+        />
+      ) : (
+        <div className="relative w-20 h-20 mx-auto rounded-2xl acrylic-surface flex items-center justify-center">
+          <i className="fa-solid fa-globe text-slate-400 text-3xl" />
+        </div>
+      )}
+      <h2 className="text-3xl md:text-4xl font-bold mt-6 text-gray-800 dark:text-gray-100 break-all max-w-md mx-auto">
+        {topCard.name}
+      </h2>
+      <p className="mt-4 text-rose-500 text-lg tabular-nums">去过 {animatedVisits} 次</p>
+    </motion.div>
+  );
+}
+
 interface ReportNumberCardProps {
   title: string;
   value: string;
@@ -221,18 +232,24 @@ interface ReportNumberCardProps {
 }
 
 function ReportNumberCard({ title, value, unit, subtitle }: ReportNumberCardProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const isInView = useInView(ref, { once: true, amount: 0.4 });
+  const isNumeric = /^\d+$/.test(value);
+  const numericTarget = isNumeric ? Number(value) : 0;
+  const animatedCount = useCountUp(numericTarget, 950, isInView && isNumeric);
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 30 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.4 }}
-      transition={{ duration: 0.7 }}
+      ref={ref}
+      initial={{ opacity: 0, y: 24 }}
+      animate={isInView ? { opacity: 1, y: 0 } : {}}
+      transition={{ duration: 0.6, ease: EASE_FLUENT }}
       className="text-center"
     >
       <p className="text-gray-500 dark:text-gray-400 text-base mb-4">{title}</p>
       <div className="flex items-baseline justify-center gap-2">
-        <span className="text-6xl md:text-8xl font-extrabold bg-gradient-to-r from-rose-500 to-orange-500 bg-clip-text text-transparent">
-          {value}
+        <span className="text-6xl md:text-8xl font-extrabold bg-gradient-to-r from-rose-500 to-orange-500 bg-clip-text text-transparent tabular-nums">
+          {isNumeric ? animatedCount : value}
         </span>
         {unit && <span className="text-2xl md:text-3xl text-gray-400">{unit}</span>}
       </div>

@@ -7,6 +7,7 @@ import { PoemDisplay } from '@/components/PoemDisplay';
 import { AnimatedCat } from '@/components/AnimatedCat';
 // 拖拽逻辑已迁移到 WebsiteCard
 import { motion, AnimatePresence } from 'framer-motion';
+import { EASE_FLUENT } from '@/lib/motionPresets';
 import { useTransparency } from '@/contexts/TransparencyContext';
 import { useAutoSync } from '@/hooks/useAutoSync';
 import EmailVerificationBanner from '@/components/EmailVerificationBanner';
@@ -82,7 +83,44 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
   const [bgOriginalUrl, setBgOriginalUrl] = useState<string | undefined>(); // 原始URL用于收藏检测
   const [bgType, setBgType] = useState<'image' | 'video'>('image'); // 壁纸类型
   const [wallpaperLoaded, setWallpaperLoaded] = useState(false); // 壁纸加载状态
+  const [prevBgLayer, setPrevBgLayer] = useState<{ url: string; type: 'image' | 'video' } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null); // 视频壁纸引用
+  const prevBgTimerRef = useRef<number | null>(null);
+  const bgStateRef = useRef<{ url: string; type: 'image' | 'video'; loaded: boolean }>({
+    url: '',
+    type: 'image',
+    loaded: false,
+  });
+  bgStateRef.current = { url: bgImage, type: bgType, loaded: wallpaperLoaded };
+
+  const preservePrevWallpaperForCrossfade = useCallback((nextUrl: string) => {
+    if (prevBgTimerRef.current !== null) {
+      window.clearTimeout(prevBgTimerRef.current);
+      prevBgTimerRef.current = null;
+    }
+    const cur = bgStateRef.current;
+    if (cur.loaded && cur.url && cur.url !== nextUrl) {
+      setPrevBgLayer({ url: cur.url, type: cur.type });
+    }
+  }, []);
+
+  const scheduleClearPrevWallpaper = useCallback(() => {
+    if (prevBgTimerRef.current !== null) {
+      window.clearTimeout(prevBgTimerRef.current);
+    }
+    prevBgTimerRef.current = window.setTimeout(() => {
+      setPrevBgLayer(null);
+      prevBgTimerRef.current = null;
+    }, 560);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (prevBgTimerRef.current !== null) {
+        window.clearTimeout(prevBgTimerRef.current);
+      }
+    };
+  }, []);
 
   // 视频壁纸可见性检测：不可见时暂停，节省资源
   useEffect(() => {
@@ -396,6 +434,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     const applyImageWallpaper = (url: string, originalUrl?: string, isColdStart = false) => {
       if (cancelled || !url) return;
 
+      preservePrevWallpaperForCrossfade(url);
       setWallpaperLoaded(false);
 
       const img = new Image();
@@ -449,6 +488,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         requestAnimationFrame(() => {
           if (!cancelled) {
             setWallpaperLoaded(true);
+            scheduleClearPrevWallpaper();
           }
         });
       };
@@ -461,6 +501,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         setBgImage(url);
         setBgOriginalUrl(originalUrl);
         setWallpaperLoaded(true);
+        scheduleClearPrevWallpaper();
       };
 
       img.src = url;
@@ -496,6 +537,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
 
           if (isVideo) {
             // 视频壁纸：直接设置，由 <video> 元素处理加载
+            preservePrevWallpaperForCrossfade(result.url);
             setWallpaperLoaded(false);
             setBgImage(result.url);
             setBgOriginalUrl(result.originalUrl);
@@ -544,7 +586,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       cancelled = true;
       unsubscribe();
     };
-  }, [wallpaperResolution, setMonetPalette]); // 分辨率变化时重新加载
+  }, [wallpaperResolution, setMonetPalette, preservePrevWallpaperForCrossfade, scheduleClearPrevWallpaper]); // 分辨率变化时重新加载
 
   // 智能遮罩模式切换时重新检测颜色（跳过刚刚在 img.onload 中已分析过的相同壁纸）
   useEffect(() => {
@@ -807,9 +849,32 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       {/* 邮箱验证横幅 */}
       <EmailVerificationBanner />
 
+      {/* 旧壁纸交叉溶解缓冲层 */}
+      {prevBgLayer && prevBgLayer.url && (
+        prevBgLayer.type === 'video' ? (
+          <video
+            className="fixed top-0 left-0 w-full h-full object-cover -z-[11] pointer-events-none"
+            src={prevBgLayer.url}
+            muted
+            playsInline
+          />
+        ) : (
+          <div
+            className="fixed top-0 left-0 w-full h-full -z-[11] pointer-events-none"
+            style={{
+              backgroundImage: `url(${prevBgLayer.url})`,
+              backgroundSize: 'cover',
+              backgroundPosition: isMobile ? 'center center' : 'center top',
+              backgroundRepeat: 'no-repeat',
+            }}
+          />
+        )
+      )}
+
       {/* 壁纸背景层 - 响应式优化 */}
       {bgType === 'video' && bgImage ? (
         <video
+          key={bgImage}
           ref={videoRef}
           className="fixed top-0 left-0 w-full h-full object-cover -z-10"
           src={bgImage}
@@ -825,22 +890,27 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
               );
               setMonetPalette(palette);
             }
-            requestAnimationFrame(() => setWallpaperLoaded(true));
+            requestAnimationFrame(() => {
+              setWallpaperLoaded(true);
+              scheduleClearPrevWallpaper();
+            });
           }}
           onError={() => {
             setWallpaperLoaded(true);
+            setPrevBgLayer(null);
             setBgImage(''); // 清空视频 URL，避免降级后被当作图片重复请求
             setMonetPalette(null);
             setBgType('image'); // 降级为图片模式
           }}
           style={{
             opacity: wallpaperLoaded ? 1 : 0,
-            transition: 'opacity 0.5s ease-out',
-            willChange: 'transform',
+            transition: 'opacity 0.52s ease-out',
+            willChange: parallaxActive ? 'transform' : 'auto',
           }}
         />
       ) : (
         <div
+          key={bgImage || 'bg-empty'}
           ref={bgDivRef}
           className="fixed top-0 left-0 w-full h-full -z-10"
           style={{
@@ -849,8 +919,8 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
             backgroundPosition: isMobile ? 'center center' : 'center top',
             backgroundRepeat: 'no-repeat',
             opacity: wallpaperLoaded ? 1 : 0,
-            transition: 'opacity 0.5s ease-out',
-            willChange: 'transform',
+            transition: 'opacity 0.52s ease-out',
+            willChange: parallaxActive ? 'transform' : 'auto',
           }}
         />
       )}
@@ -995,7 +1065,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
             className={classes.gridLayout}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.5 }}
+            transition={{ duration: 0.34, delay: 0.06, ease: EASE_FLUENT }}
           >
             {displayWebsites.map((website, idx) => {
               // 当启用自动排序时，从预构建的 Map O(1) 取原始索引；否则直接用渲染下标
@@ -1033,28 +1103,30 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         {/* 工作空间触发按钮 - 响应式调整 */}
         <motion.div
           className={classes.workspaceButton}
+          initial={{ opacity: 0, scale: 0.85 }}
           animate={{
             opacity: isSearchFocused ? 0 : 1,
-            scale: isSearchFocused ? 0.8 : 1
+            scale: isSearchFocused ? 0.85 : 1,
           }}
-          whileTap={{ scale: 0.9 }}
-          transition={{ duration: 0.3, ease: "easeInOut" }}
+          whileTap={{ scale: 0.92 }}
+          transition={{ duration: 0.24, delay: isSearchFocused ? 0 : 0.16, ease: EASE_FLUENT }}
+          style={{ pointerEvents: isSearchFocused ? 'none' : 'auto' }}
           onMouseEnter={preloadWorkspaceModal} // 鼠标悬停时预加载工作空间组件
           onFocus={preloadWorkspaceModal}
         >
           <div className="relative group">
             <button
               onClick={() => setIsWorkspaceOpen(true)}
-              className="flex items-center justify-center p-2 transition-all duration-200 cursor-pointer hover:scale-110 active:scale-95"
+              className="flex items-center justify-center p-2 transition-transform duration-150 ease-out cursor-pointer hover:scale-110 active:scale-95"
               aria-label="工作空间"
             >
               <i
-                className={`fa-solid fa-briefcase text-white/75 group-hover:text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-all duration-200 ${isMobile ? 'text-sm' : 'text-lg'}`}
+                className={`fa-solid fa-briefcase text-white/75 group-hover:text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-colors duration-150 ${isMobile ? 'text-sm' : 'text-lg'}`}
               ></i>
             </button>
 
             {/* 自定义悬停提示 */}
-            <div className="acrylic-tooltip absolute left-1/2 -translate-x-1/2 top-full mt-2 px-2.5 py-1 text-[0.7rem] rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
+            <div className="acrylic-tooltip absolute left-1/2 -translate-x-1/2 top-full mt-2 px-2.5 py-1 text-[0.7rem] rounded-lg whitespace-nowrap opacity-0 -translate-y-1 scale-95 group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 transition-[opacity,transform] duration-150 ease-out pointer-events-none z-50">
               工作空间
             </div>
           </div>
@@ -1064,13 +1136,14 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         {wallpaperResolution !== 'custom' && bgImage && (
           <motion.div
             className={isMobile ? 'fixed top-2 right-2 z-40 scale-90' : 'fixed top-4 right-4 z-40'}
-            initial={{ opacity: 0, scale: 0.8 }}
+            initial={{ opacity: 0, scale: 0.85 }}
             animate={{
               opacity: isSearchFocused ? 1 : 0,
-              scale: isSearchFocused ? 1 : 0.8
+              scale: isSearchFocused ? 1 : 0.85,
             }}
-            whileTap={{ scale: 0.9 }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
+            whileTap={{ scale: 0.92 }}
+            transition={{ duration: 0.22, ease: EASE_FLUENT }}
+            style={{ pointerEvents: isSearchFocused ? 'auto' : 'none' }}
           >
             <div className="relative group">
               <button
@@ -1078,14 +1151,14 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
                 onMouseDown={(e) => e.preventDefault()} // 阻止焦点转移，保持搜索框聚焦状态
                 disabled={isFavoriting}
                 data-acrylic-specular
-                className="relative acrylic-tinted rounded-full w-10 h-10 flex items-center justify-center transition-all duration-300 cursor-pointer hover:scale-110 active:scale-95 disabled:cursor-default"
+                className="relative acrylic-tinted rounded-full w-10 h-10 flex items-center justify-center transition-transform duration-200 cursor-pointer hover:scale-110 active:scale-95 disabled:cursor-default"
               >
                 {isFavoriting ? (
                   <i className="fa-solid fa-spinner fa-spin relative z-[3] text-white/85 text-lg drop-shadow-lg"></i>
                 ) : (
                   <i
-                    className={`fa-${isAlreadyFavorited || isFavorited ? 'solid' : 'regular'} fa-heart relative z-[3] transition-all duration-300 drop-shadow-lg ${isAlreadyFavorited || isFavorited
-                      ? 'text-red-500 text-xl'
+                    className={`fa-${isAlreadyFavorited || isFavorited ? 'solid' : 'regular'} fa-heart relative z-[3] transition-[color,transform] duration-200 drop-shadow-lg ${isAlreadyFavorited || isFavorited
+                      ? 'text-red-500 text-xl scale-105'
                       : 'text-white/80 hover:text-white text-lg'
                       }`}
                   ></i>
@@ -1094,7 +1167,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
 
               {/* hover提示文字 - 未收藏时 */}
               {!isFavoriting && !isFavorited && !isAlreadyFavorited && (
-                <div className="acrylic-tooltip absolute right-0 top-full mt-2 px-3.5 py-1.5 text-xs rounded-xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
+                <div className="acrylic-tooltip absolute right-0 top-full mt-2 px-3.5 py-1.5 text-xs rounded-xl whitespace-nowrap opacity-0 -translate-y-1 scale-95 group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 transition-[opacity,transform] duration-150 ease-out pointer-events-none z-50">
                   喜欢此壁纸？点击拿下
                 </div>
               )}
@@ -1102,7 +1175,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
               {/* hover提示文字 - 已收藏时 */}
               {!isFavoriting && isAlreadyFavorited && !isFavorited && (
                 <div
-                  className="acrylic-tooltip absolute right-0 top-full mt-2 px-3.5 py-1.5 text-xs rounded-xl whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50"
+                  className="acrylic-tooltip absolute right-0 top-full mt-2 px-3.5 py-1.5 text-xs rounded-xl whitespace-nowrap opacity-0 -translate-y-1 scale-95 group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 transition-[opacity,transform] duration-150 ease-out pointer-events-none z-50"
                   style={{ borderColor: 'rgba(248, 113, 113, 0.45)' }}
                 >
                   ❤️ 已收藏 · 点击取消
@@ -1110,14 +1183,20 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
               )}
 
               {/* 收藏成功提示 */}
-              {isFavorited && (
-                <div
-                  className="acrylic-tooltip absolute right-0 top-full mt-2 px-3.5 py-1.5 text-xs rounded-xl whitespace-nowrap z-50"
-                  style={{ borderColor: 'rgba(52, 211, 153, 0.45)' }}
-                >
-                  ✅ 已添加到壁纸库
-                </div>
-              )}
+              <AnimatePresence>
+                {isFavorited && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.95 }}
+                    transition={{ duration: 0.16, ease: EASE_FLUENT }}
+                    className="acrylic-tooltip absolute right-0 top-full mt-2 px-3.5 py-1.5 text-xs rounded-xl whitespace-nowrap z-50"
+                    style={{ borderColor: 'rgba(52, 211, 153, 0.45)' }}
+                  >
+                    ✅ 已添加到壁纸库
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </motion.div>
         )}
@@ -1125,26 +1204,28 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         {/* 设置触发按钮 - 右下角 */}
         <motion.div
           className={classes.settingsButton}
+          initial={{ opacity: 0, scale: 0.85 }}
           animate={{
             opacity: isSearchFocused ? 0 : 1,
-            scale: isSearchFocused ? 0.8 : 1
+            scale: isSearchFocused ? 0.85 : 1,
           }}
-          whileTap={{ scale: 0.9 }}
-          transition={{ duration: 0.3, ease: "easeInOut" }}
+          whileTap={{ scale: 0.92 }}
+          transition={{ duration: 0.24, delay: isSearchFocused ? 0 : 0.16, ease: EASE_FLUENT }}
+          style={{ pointerEvents: isSearchFocused ? 'none' : 'auto' }}
           onMouseEnter={preloadSettings} // 鼠标悬停时预加载设置组件
           onFocus={preloadSettings}
         >
           <div className="relative group">
             <button
               onClick={() => setShowSettings(true)}
-              className="p-2 text-white/75 hover:text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer"
+              className="p-2 text-white/75 hover:text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-[color,transform] duration-150 ease-out hover:scale-110 active:scale-95 cursor-pointer"
               aria-label="设置"
             >
               <i className={`fa-solid fa-sliders ${isMobile ? 'text-base' : 'text-lg'}`}></i>
             </button>
 
             {/* 自定义悬停提示 */}
-            <div className="acrylic-tooltip absolute right-1/2 translate-x-1/2 bottom-full mb-2 px-2.5 py-1 text-[0.7rem] rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none z-50">
+            <div className="acrylic-tooltip absolute right-1/2 translate-x-1/2 bottom-full mb-2 px-2.5 py-1 text-[0.7rem] rounded-lg whitespace-nowrap opacity-0 translate-y-1 scale-95 group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-100 transition-[opacity,transform] duration-150 ease-out pointer-events-none z-50">
               设置
             </div>
           </div>
@@ -1162,38 +1243,41 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         <PoemDisplay />
 
         {/* 动画猫 - 仅在非移动端显示 */}
-        {!isMobile && <AnimatedCat />}
+        {!isMobile && <AnimatedCat isPaused={isOverlayActive} isDimmed={isSearchFocused} />}
 
         {/* 工作空间模态框 */}
         <LazyWorkspaceModal isOpen={isWorkspaceOpen} onClose={() => setIsWorkspaceOpen(false)} />
 
         {/* 新增卡片模态框 */}
-        {showAddCardModal && (
-          <Suspense fallback={null}>
-            <CardEditModal
-              mode="create"
-              id=""
-              name=""
-              url=""
-              favicon=""
-              tags={[]}
-              note=""
-              onClose={() => setShowAddCardModal(false)}
-              onSave={(data) => {
-                // 创建新卡片
-                const newCard = {
-                  ...data,
-                  id: `card-${Date.now()}`,
-                  visitCount: 0,
-                  lastVisit: new Date().toISOString().split('T')[0],
-                };
-                setWebsites((prev) => [...prev, newCard]);
-                setShowAddCardModal(false);
-                triggerSync();
-              }}
-            />
-          </Suspense>
-        )}
+        <Suspense fallback={null}>
+          <AnimatePresence>
+            {showAddCardModal && (
+              <CardEditModal
+                key="home-create-card"
+                mode="create"
+                id=""
+                name=""
+                url=""
+                favicon=""
+                tags={[]}
+                note=""
+                onClose={() => setShowAddCardModal(false)}
+                onSave={(data) => {
+                  // 创建新卡片
+                  const newCard = {
+                    ...data,
+                    id: `card-${Date.now()}`,
+                    visitCount: 0,
+                    lastVisit: new Date().toISOString().split('T')[0],
+                  };
+                  setWebsites((prev) => [...prev, newCard]);
+                  setShowAddCardModal(false);
+                  triggerSync();
+                }}
+              />
+            )}
+          </AnimatePresence>
+        </Suspense>
       </div>
     </>
   );

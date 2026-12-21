@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { storageManager } from '@/lib/storageManager';
 import { useUserStats } from '@/hooks/useUserStats';
 import { supabase } from '@/lib/supabase';
+import { useMotionPresets } from '@/lib/motionPresets';
 
 interface PrivacySettingsProps {
   isOpen: boolean;
@@ -14,6 +15,7 @@ export default function PrivacySettings({ isOpen, onClose }: PrivacySettingsProp
   const [consentStatus, setConsentStatus] = useState(() => storageManager.getConsentStatus());
   const [clearingSearchLogs, setClearingSearchLogs] = useState(false);
   const { resetStats: resetUserStats } = useUserStats();
+  const { modalTransition, modalExitTransition, backdropTransition } = useMotionPresets();
 
   useEffect(() => {
     if (isOpen) {
@@ -108,20 +110,28 @@ export default function PrivacySettings({ isOpen, onClose }: PrivacySettingsProp
     }
   };
 
-  if (!isOpen) return null;
-
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center">
-        <div className="absolute inset-0 acrylic-backdrop" onClick={onClose} />
-        <motion.div
-          data-acrylic-specular=""
-          className="relative w-full max-w-2xl acrylic-surface rounded-2xl z-50 max-h-[90vh] flex flex-col mx-4"
-          initial={{ scale: 0.9, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          exit={{ scale: 0.9, opacity: 0 }}
-          transition={{ type: 'spring', damping: 20, stiffness: 300 }}
+      {isOpen && (
+        <div
+          key="privacy-settings-modal"
+          data-settings-submodal="true"
+          className="fixed inset-0 z-[10020] flex items-center justify-center"
         >
+          <motion.div
+            className="absolute inset-0 acrylic-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: backdropTransition }}
+            exit={{ opacity: 0, transition: modalExitTransition }}
+            onClick={onClose}
+          />
+          <motion.div
+            data-acrylic-specular=""
+            className="relative w-full max-w-2xl acrylic-surface rounded-2xl z-50 max-h-[90vh] flex flex-col mx-4"
+            initial={{ scale: 0.96, opacity: 0, y: 10 }}
+            animate={{ scale: 1, opacity: 1, y: 0, transition: modalTransition }}
+            exit={{ scale: 0.96, opacity: 0, y: 8, transition: modalExitTransition }}
+          >
           {/* 头部 */}
           <div className="p-6 pb-0">
             <div className="flex justify-between items-center mb-4">
@@ -355,8 +365,9 @@ export default function PrivacySettings({ isOpen, onClose }: PrivacySettingsProp
               </button>
             </div>
           </div>
-        </motion.div>
-      </div>
+          </motion.div>
+        </div>
+      )}
     </AnimatePresence>
   );
 }

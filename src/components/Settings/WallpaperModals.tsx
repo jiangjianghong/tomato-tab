@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import UserStatsDisplay from '@/components/UserStatsDisplay';
+import { useMotionPresets } from '@/lib/motionPresets';
 import type { WebsiteData } from '@/lib/supabaseSync';
 import type { WallpaperListItem } from './panels/WallpaperPanel';
 import {
@@ -32,6 +33,7 @@ export function WallpaperGalleryModal({
   onDownload,
   onDelete,
 }: WallpaperGalleryModalProps) {
+  const { modalTransition, modalExitTransition, backdropTransition } = useMotionPresets();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -48,17 +50,16 @@ export function WallpaperGalleryModal({
       <motion.div
         className="absolute inset-0 acrylic-backdrop"
         initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+        animate={{ opacity: 1, transition: backdropTransition }}
+        exit={{ opacity: 0, transition: modalExitTransition }}
         onClick={onClose}
       />
       <motion.div
         data-acrylic-specular=""
         className="relative acrylic-surface rounded-2xl max-w-4xl w-full max-h-[82vh] flex flex-col overflow-hidden"
         initial={{ scale: 0.96, opacity: 0, y: 10 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.96, opacity: 0, y: 10 }}
-        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        animate={{ scale: 1, opacity: 1, y: 0, transition: modalTransition }}
+        exit={{ scale: 0.96, opacity: 0, y: 8, transition: modalExitTransition }}
       >
         <div className="h-[60px] px-5 flex items-center justify-between border-b border-slate-900/[0.06] dark:border-white/[0.08] bg-white/25 dark:bg-white/[0.02] flex-shrink-0">
           <div className="flex items-center gap-3">
@@ -200,6 +201,7 @@ export function WallpaperPreviewModal({
   onSelect,
   onDownload,
 }: WallpaperPreviewModalProps) {
+  const { modalTransition, modalExitTransition, backdropTransition } = useMotionPresets();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -216,16 +218,15 @@ export function WallpaperPreviewModal({
       <motion.div
         className="absolute inset-0 acrylic-backdrop"
         initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+        animate={{ opacity: 1, transition: backdropTransition }}
+        exit={{ opacity: 0, transition: modalExitTransition }}
         onClick={onClose}
       />
       <motion.div
         className="relative max-w-5xl max-h-[90vh] w-full flex flex-col items-center"
         initial={{ scale: 0.94, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.94, opacity: 0 }}
-        transition={{ duration: 0.18 }}
+        animate={{ scale: 1, opacity: 1, transition: modalTransition }}
+        exit={{ scale: 0.95, opacity: 0, transition: modalExitTransition }}
       >
         <button
           type="button"
@@ -303,6 +304,7 @@ interface UserStatsModalProps {
 }
 
 export function UserStatsModal({ websites, onClose }: UserStatsModalProps) {
+  const { modalTransition, modalExitTransition, backdropTransition } = useMotionPresets();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -319,17 +321,16 @@ export function UserStatsModal({ websites, onClose }: UserStatsModalProps) {
       <motion.div
         className="absolute inset-0 acrylic-backdrop"
         initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+        animate={{ opacity: 1, transition: backdropTransition }}
+        exit={{ opacity: 0, transition: modalExitTransition }}
         onClick={onClose}
       />
       <motion.div
         data-acrylic-specular=""
         className="relative acrylic-surface rounded-2xl w-full max-w-2xl overflow-hidden"
         initial={{ scale: 0.96, opacity: 0, y: 10 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.96, opacity: 0, y: 10 }}
-        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        animate={{ scale: 1, opacity: 1, y: 0, transition: modalTransition }}
+        exit={{ scale: 0.96, opacity: 0, y: 8, transition: modalExitTransition }}
       >
         <div className="h-[56px] px-5 flex items-center justify-between border-b border-slate-900/[0.06] dark:border-white/[0.08] bg-white/25 dark:bg-white/[0.02]">
           <div className="flex items-center gap-2.5">

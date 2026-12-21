@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useTransparency } from '@/contexts/TransparencyContext';
+import { EASE_FLUENT } from '@/lib/motionPresets';
 
 const POEM_CACHE_KEY = 'poem_display_cache_v1';
 const POEM_CACHE_TTL_MS = 30 * 60 * 1000; // 30 分钟本地缓存，减少频繁请求一言接口
@@ -110,14 +111,19 @@ export function PoemDisplay() {
   }, [isSearchFocused]);
 
   return (
-    <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 z-50 pointer-events-none">
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 16, scale: 0.98 }}
         animate={{
           opacity: isSearchFocused ? 1 : 0,
-          y: isSearchFocused ? 0 : 20,
+          y: isSearchFocused ? 0 : 16,
+          scale: isSearchFocused ? 1 : 0.98,
         }}
-        transition={{ duration: 0.6, delay: isSearchFocused ? 0.6 : 0 }}
+        transition={{
+          duration: isSearchFocused ? 0.36 : 0.2,
+          delay: isSearchFocused ? 0.22 : 0,
+          ease: EASE_FLUENT,
+        }}
         className="relative"
       >
         <div
@@ -137,26 +143,30 @@ export function PoemDisplay() {
               ></div>
             </div>
           ) : (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.8 }}
-              className="relative z-[3] text-center"
-            >
+            <div className="relative z-[3] text-center">
               {/* 左引号 */}
               <span className="absolute left-0 top-0 text-white/35 text-2xl font-serif">"</span>
 
-              {/* 诗句内容 */}
-              <p className="text-white/95 text-sm font-medium tracking-wide leading-relaxed px-6 py-1 font-serif">
-                {poem}
-              </p>
+              {/* 诗句内容（切换新诗句时交叉淡入） */}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.p
+                  key={poem}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.24, ease: EASE_FLUENT }}
+                  className="text-white/95 text-sm font-medium tracking-wide leading-relaxed px-6 py-1 font-serif"
+                >
+                  {poem}
+                </motion.p>
+              </AnimatePresence>
 
               {/* 右引号 */}
               <span className="absolute right-0 bottom-0 text-white/35 text-2xl font-serif">"</span>
 
               {/* 装饰性分割线 */}
-              <div className="absolute left-1/2 transform -translate-x-1/2 -bottom-1 w-16 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent"></div>
-            </motion.div>
+              <div className="absolute left-1/2 -translate-x-1/2 -bottom-1 w-16 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent"></div>
+            </div>
           )}
         </div>
       </motion.div>
