@@ -35,6 +35,8 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
     monetPalette,
     glassQuality,
     setGlassQuality,
+    glassBlur,
+    setGlassBlur,
     darkMode,
   } = useTransparency();
 
@@ -85,7 +87,7 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
             实时玻璃预览
           </h3>
           <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums select-none">
-            搜索框 {Math.round(searchBarOpacity * 100)}% · 卡片 {Math.round(cardOpacity * 100)}% · {glassQuality === 'quality' ? '质量模式' : '性能模式'}
+            搜索框 {Math.round(searchBarOpacity * 100)}% · 卡片 {Math.round(cardOpacity * 100)}% · 模糊 {glassBlur}px · {glassQuality === 'quality' ? '质量模式' : '性能模式'}
           </span>
         </div>
 
@@ -189,8 +191,8 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
           title="渲染精度模式"
           description={
             glassQuality === 'quality'
-              ? '光学透镜边缘折射 + 棱镜倒角描边 + 液态追光，极致晶莹质感（更耗 GPU）'
-              : '晶莹通透液面 + 轻量水晶高光，兼顾水润质感与多卡片高帧率'
+              ? '渐变光泽倒角描边 + 超细物理像素微光 + 多层立体光学阴影与液态追光'
+              : '原生高清 blur + saturate(168%)，零离屏遮罩，兼顾通透质感与多卡片高帧率'
           }
         >
           <SegmentedControl
@@ -202,6 +204,24 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
             ]}
           />
         </SettingsRow>
+
+        <SliderControl
+          settingId="glassBlur"
+          highlighted={highlightedSettingId === 'glassBlur'}
+          title="背景模糊度"
+          description="统一调节搜索框与书签卡片的玻璃模糊程度，性能与质量模式均实时生效"
+          valueText={glassBlur === 0 ? '0px · 水晶清透' : `${glassBlur}px`}
+          min={0}
+          max={30}
+          step={1}
+          value={glassBlur}
+          onChange={setGlassBlur}
+          darkMode={darkMode}
+          leftLabel="0px 水晶"
+          midLabels={['12px 液态']}
+          rightLabel="30px 磨砂"
+          ariaLabel="液态玻璃背景模糊度"
+        />
       </SettingsGroup>
 
       {/* 莫奈动态取色 */}

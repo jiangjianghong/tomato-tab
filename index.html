@@ -131,6 +131,22 @@
   <!-- Service Worker 注册 -->
   <script>
     if ('serviceWorker' in navigator) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let swReloading = false;
+
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || swReloading) return;
+        try {
+          const lastReload = parseInt(sessionStorage.getItem('sw-reloaded-at') || '0', 10);
+          if (Date.now() - lastReload < 10000) return;
+          sessionStorage.setItem('sw-reloaded-at', String(Date.now()));
+        } catch {
+          // 忽略隐私模式下 sessionStorage 异常
+        }
+        swReloading = true;
+        window.location.reload();
+      });
+
       window.addEventListener('load', () => {
         const swPath = './sw.js';
 
@@ -157,7 +173,7 @@
               const path = fallbackPaths[index];
               console.log(`🧪 尝试路径 ${index + 1}:`, path);
 
-              navigator.serviceWorker.register(path)
+              navigator.serviceWorker.register(path, { updateViaCache: 'none' })
                 .then((registration) => {
                   console.log('✅ Service Worker 注册成功 (备用路径):', registration.scope);
                 })

@@ -175,6 +175,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['液态玻璃', '折射', 'liquid', '玻璃渲染', '柔光', '精度', '质量模式', '性能模式', '毛玻璃', '模糊', '粗糙', 'quality', 'performance'],
   },
   {
+    settingId: 'glassBlur',
+    tabId: 'appearance',
+    tabLabel: '玻璃与外观',
+    title: '背景模糊度',
+    description: '统一调节搜索框与书签卡片的液态玻璃模糊程度',
+    keywords: ['模糊度', '模糊程度', '清晰', '磨砂', '液态玻璃', '毛玻璃', 'blur', 'backdrop'],
+  },
+  {
     settingId: 'darkModePreference',
     tabId: 'theme',
     tabLabel: '主题与显示',

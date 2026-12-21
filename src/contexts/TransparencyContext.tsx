@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
 import { WallpaperResolution, GlassQuality, ColorOption } from '@/types/settings';
-import { ensureLiquidGlassFilters } from '@/lib/acrylicEngine';
+import { applyGlassBlur } from '@/lib/acrylicEngine';
 import type { MonetPalette } from '@/utils/imageColorAnalyzer';
 
 export type { WallpaperResolution, GlassQuality, ColorOption };
@@ -60,6 +60,7 @@ interface TransparencyContextType {
   effectiveCardColor: string; // 实际生效的卡片染色 RGB
   effectiveSearchBarColor: string; // 实际生效的搜索框染色 RGB
   glassQuality: GlassQuality; // 柔光玻璃渲染精度模式：性能或质量
+  glassBlur: number; // 液态玻璃统一背景模糊度（0-30px）
   setCardOpacity: (opacity: number) => void;
   setSearchBarOpacity: (opacity: number) => void;
   setParallaxEnabled: (enabled: boolean) => void;
@@ -99,6 +100,7 @@ interface TransparencyContextType {
   setMonetColorEnabled: (enabled: boolean) => void;
   setMonetPalette: (palette: MonetPalette | null) => void;
   setGlassQuality: (quality: GlassQuality) => void;
+  setGlassBlur: (blur: number) => void;
   setIsSlowMotion: (value: boolean) => void;
 }
 
@@ -341,6 +343,14 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     return saved === 'quality' ? 'quality' : 'performance';
   });
 
+  // 液态玻璃统一背景模糊度（默认 12px，范围 0-30px，按设备本地独立存储）
+  const [glassBlur, setGlassBlur] = useState<number>(() => {
+    const saved = localStorage.getItem('glassBlur');
+    const parsed = saved !== null ? parseInt(saved, 10) : 12;
+    if (Number.isNaN(parsed)) return 12;
+    return Math.max(0, Math.min(30, parsed));
+  });
+
   // 判断当前时间是否在定时范围内
   const isInScheduledTime = (start: string, end: string): boolean => {
     const now = new Date();
@@ -566,10 +576,13 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem('glassQuality', glassQuality);
     document.documentElement.setAttribute('data-glass-quality', glassQuality);
-    if (glassQuality === 'quality') {
-      ensureLiquidGlassFilters();
-    }
   }, [glassQuality]);
+
+  useEffect(() => {
+    const clamped = Math.max(0, Math.min(30, Math.round(glassBlur)));
+    localStorage.setItem('glassBlur', clamped.toString());
+    applyGlassBlur(clamped);
+  }, [glassBlur]);
 
   // 派生实际生效的玻璃染色色调
   const effectiveCardColor = useMemo(() => {
@@ -660,6 +673,7 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     effectiveCardColor,
     effectiveSearchBarColor,
     glassQuality,
+    glassBlur,
     isSlowMotion,
     setCardOpacity,
     setSearchBarOpacity,
@@ -700,11 +714,12 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     setMonetColorEnabled,
     setMonetPalette,
     setGlassQuality,
+    setGlassBlur,
     setIsSlowMotion,
   }), [
     cardOpacity, searchBarOpacity, parallaxEnabled, wallpaperResolution, isSettingsOpen, isSearchFocused, cardColor, searchBarColor,
     autoSyncEnabled, autoSyncInterval, searchInNewTab, autoSortEnabled, timeComponentEnabled, showFullDate, showSeconds, showWeekday,
-    showYear, showMonth, showDay, dateDisplayMode, searchBarBorderRadius, animationStyle, workCountdownEnabled, lunchTime, offWorkTime, aiIconDisplayMode, aiIconOrder, atmosphereMode, atmosphereParticleCount, atmosphereWindEnabled, snowParallaxEnabled, darkOverlayEnabled, darkOverlayMode, darkMode, darkModePreference, darkModeScheduleStart, darkModeScheduleEnd, monetColorEnabled, monetPalette, effectiveCardColor, effectiveSearchBarColor, glassQuality, isSlowMotion
+    showYear, showMonth, showDay, dateDisplayMode, searchBarBorderRadius, animationStyle, workCountdownEnabled, lunchTime, offWorkTime, aiIconDisplayMode, aiIconOrder, atmosphereMode, atmosphereParticleCount, atmosphereWindEnabled, snowParallaxEnabled, darkOverlayEnabled, darkOverlayMode, darkMode, darkModePreference, darkModeScheduleStart, darkModeScheduleEnd, monetColorEnabled, monetPalette, effectiveCardColor, effectiveSearchBarColor, glassQuality, glassBlur, isSlowMotion
   ]);
 
   return (

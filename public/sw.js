@@ -99,9 +99,18 @@ self.addEventListener('install', (event) => {
       .then(async (cache) => {
         console.log('Service Worker: 缓存核心资源');
 
-        // 先缓存核心资源（必须成功）
+        // 先缓存核心资源（强制绕过 HTTP 缓存，防止 GitHub Pages max-age 导致旧 index.html 混入新版本缓存）
         try {
-          await cache.addAll(STATIC_CACHE_URLS);
+          await Promise.all(
+            STATIC_CACHE_URLS.map(async (url) => {
+              const req = new Request(url, { cache: 'reload' });
+              const res = await fetch(req);
+              if (!res.ok) {
+                throw new Error(`预缓存失败 (${res.status}): ${url}`);
+              }
+              await cache.put(url, res);
+            })
+          );
           console.log('Service Worker: 核心资源缓存成功');
         } catch (error) {
           console.error('Service Worker: 核心资源缓存失败', error);
@@ -196,10 +205,36 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 对于HTML文件，采用 Stale-While-Revalidate：后续打开零等待直出缓存，同时后台静默刷新 HTML
+  // 对于HTML文件，采用 Network-First（带 3s 超时）：优先获取最新入口防止旧 HTML 引用已失效的哈希资源，离线再回退缓存
   if (event.request.destination === 'document') {
     event.respondWith((async () => {
       const staticCache = await caches.open(STATIC_CACHE_NAME);
+
+      try {
+        const freshRequest = new Request(event.request.url, {
+          cache: 'no-cache',
+          credentials: 'same-origin'
+        });
+        const networkResponse = await fetchWithTimeout(freshRequest, 3000);
+        if (networkResponse && networkResponse.status === 200) {
+          const cloneForRequest = networkResponse.clone();
+          const pathname = new URL(event.request.url).pathname;
+          const isRootEntry = pathname === `${basePath}/` || pathname === `${basePath}/index.html`;
+          event.waitUntil(
+            (async () => {
+              await staticCache.put(event.request, cloneForRequest);
+              if (isRootEntry) {
+                await staticCache.put(`${basePath}/`, networkResponse.clone());
+                await staticCache.put(`${basePath}/index.html`, networkResponse.clone());
+              }
+            })()
+          );
+          return networkResponse;
+        }
+      } catch {
+        // 网络超时或离线时回退到本地缓存
+      }
+
       let cachedResponse = await staticCache.match(event.request);
       if (!cachedResponse) {
         cachedResponse = await caches.match(event.request);
@@ -208,25 +243,8 @@ self.addEventListener('fetch', (event) => {
         cachedResponse = await staticCache.match(`${basePath}/index.html`) ||
           await caches.match(`${basePath}/index.html`);
       }
-
-      const revalidatePromise = fetchWithTimeout(event.request, 4000)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const clone = response.clone();
-            staticCache.put(event.request, clone);
-          }
-          return response;
-        })
-        .catch(() => null);
-
       if (cachedResponse) {
-        event.waitUntil(revalidatePromise);
         return cachedResponse;
-      }
-
-      const networkResponse = await revalidatePromise;
-      if (networkResponse && networkResponse.status === 200) {
-        return networkResponse;
       }
 
       const notFoundCache = await caches.match(`${basePath}/404.html`);
@@ -272,10 +290,16 @@ self.addEventListener('fetch', (event) => {
           // 无缓存或缓存无效，网络请求并缓存
           return fetch(event.request).then((response) => {
             if (response.status === 200) {
-              const responseClone = response.clone();
-              caches.open(CACHE_NAME).then((cache) => {
-                cache.put(event.request, responseClone);
-              });
+              const contentType = response.headers.get('content-type') || '';
+              const isScriptOrStyle =
+                event.request.destination === 'script' || event.request.destination === 'style';
+              // 防止 404 回退返回的 HTML 被误缓存为 JS/CSS
+              if (!isScriptOrStyle || !contentType.includes('text/html')) {
+                const responseClone = response.clone();
+                caches.open(CACHE_NAME).then((cache) => {
+                  cache.put(event.request, responseClone);
+                });
+              }
             }
             return response;
           });
