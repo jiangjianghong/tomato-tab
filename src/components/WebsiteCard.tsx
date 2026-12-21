@@ -252,15 +252,12 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
       <Tilt
         tiltEnable={!isMobile && !isDragging && !autoSortEnabled}
         tiltReverse={true} // 反转倾斜方向（按下效果）
-        tiltMaxAngleX={25} // 增加X轴倾斜角度
-        tiltMaxAngleY={25} // 增加Y轴倾斜角度
+        tiltMaxAngleX={20}
+        tiltMaxAngleY={20}
         perspective={1000}
         transitionSpeed={1000}
-        scale={1.02}
-        glareEnable={!isMobile && !autoSortEnabled}
-        glareMaxOpacity={0.18}
-        glareColor="lightblue"
-        glarePosition="all"
+        scale={1.015}
+        glareEnable={false}
       >
         {/* 简化的卡片容器 - 保留圆角 */}
         <motion.div
@@ -270,7 +267,7 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
           data-snow-id={id}
           data-snow-dragging={isDragging ? 'true' : undefined}
           data-snow-tilt-enabled={!isMobile && !isDragging && !autoSortEnabled ? 'true' : 'false'}
-          className={`${getCardClasses()} relative rounded-xl acrylic-tinted acrylic-card-perf ${!isMobile && !isDragging ? 'hover:ring-1 hover:ring-white/40 hover:shadow-[0_12px_28px_-8px_rgba(0,0,0,0.22)] transition-shadow duration-200' : ''}`}
+          className={`${getCardClasses()} relative rounded-xl acrylic-tinted acrylic-card-perf ${!isMobile && !isDragging ? 'acrylic-card-interactive' : ''}`}
           style={{
             '--acrylic-tint-rgb': effectiveCardColor,
             '--acrylic-tint-alpha': cardOpacity,

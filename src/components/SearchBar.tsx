@@ -1812,6 +1812,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
               <div className="relative flex-1">
                 <div
                   data-acrylic-specular
+                  data-glass-surface="search"
                   data-snow-surface="search"
                   data-snow-radius={searchBarBorderRadius}
                   className="relative acrylic-tinted w-full ml-3 transition-all duration-200"
@@ -1823,7 +1824,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                     borderRadius: `${searchBarBorderRadius}px`,
                     boxShadow:
                       isFocused && monetColorEnabled && monetPalette
-                        ? '0 0 0 1px rgba(var(--monet-accent-rgb), 0.45), 0 8px 28px -8px rgba(var(--monet-accent-rgb), 0.35)'
+                        ? 'var(--acrylic-shadow-tinted), 0 0 0 1px rgba(var(--monet-accent-rgb), 0.45), 0 8px 28px -8px rgba(var(--monet-accent-rgb), 0.35)'
                         : undefined,
                   } as React.CSSProperties}
                 >
@@ -1937,6 +1938,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                       workspaceSuggestions.length > 0 ||
                       suggestions.length > 0) && (
                     <motion.div
+                      data-glass-bevel="true"
                       className="acrylic-elevated absolute top-full left-3 right-0 mt-2 rounded-2xl z-30 overflow-hidden"
                       initial={{ opacity: 0, y: -6, scale: 0.985 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}

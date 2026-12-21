@@ -485,7 +485,7 @@ input[type='range']::-moz-range-thumb:hover {
 .glass-effect {
   background-image: var(--acrylic-noise-url), var(--acrylic-fill);
   background-repeat: repeat, no-repeat;
-  background-size: 128px 128px, 100% 100%;
+  background-size: var(--acrylic-noise-tile, 160px) var(--acrylic-noise-tile, 160px), 100% 100%;
   backdrop-filter: blur(var(--acrylic-blur, 34px)) saturate(var(--acrylic-sat, 190%)) brightness(var(--acrylic-bright, 1.04));
   -webkit-backdrop-filter: blur(var(--acrylic-blur, 34px)) saturate(var(--acrylic-sat, 190%)) brightness(var(--acrylic-bright, 1.04));
   border: 1px solid var(--acrylic-sub-border, rgb(255 255 255 / 45%));

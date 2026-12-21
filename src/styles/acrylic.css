@@ -1,20 +1,24 @@
 /* ==========================================================================
    Win 11 Soft Frosted Glass (Acrylic + Mica) Design System for Tomato Tab
-   Performance-tuned GPU compositing:
-   - Zero mask-composite offscreen passes (uses crisp border + multi-edge inset bevels)
-   - Zero per-frame CSS variable pointer recalcs
-   - Optimized blur radii + saturation boost for silky 60fps rendering
+   Dual rendering pipelines controlled by html[data-glass-quality]:
+   - "performance" (default): DPR 1:1 fine grain, balanced blur, zero mask-composite
+   - "quality": high-precision creamy blur, top specular arc, 1px masked gradient bevel
    ========================================================================== */
 
 :root {
   --acrylic-noise-light: none;
   --acrylic-noise-dark: none;
+  --acrylic-noise-tinted: none;
+  --acrylic-noise-tile: 160px;
   --acrylic-noise-url: var(--acrylic-noise-light);
 
-  --acrylic-blur: 18px;
-  --acrylic-blur-elevated: 20px;
-  --acrylic-blur-tinted: 12px;
-  --acrylic-sat: 168%;
+  /* Performance mode tokens (default) */
+  --acrylic-blur: 20px;
+  --acrylic-blur-elevated: 24px;
+  --acrylic-blur-tinted: 18px;
+  --acrylic-blur-search: 24px;
+  --acrylic-sat: 148%;
+  --acrylic-bright: 1.03;
 
   --acrylic-fill: linear-gradient(
     150deg,
@@ -35,6 +39,8 @@
   );
   --acrylic-border: rgba(255, 255, 255, 0.72);
   --acrylic-sub-border: rgba(255, 255, 255, 0.76);
+  --acrylic-tinted-border: rgba(255, 255, 255, 0.28);
+  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.42);
   --acrylic-specular: rgba(255, 255, 255, 0.34);
 
   --acrylic-shadow:
@@ -52,14 +58,19 @@
     inset 0 -1px 0 rgba(214, 228, 246, 0.72);
 
   --acrylic-shadow-tinted:
-    0 12px 30px -12px rgba(10, 22, 40, 0.20),
-    inset 0 1px 0 rgba(255, 255, 255, 0.74),
-    inset 1px 0 0 rgba(255, 255, 255, 0.34),
-    inset 0 -1px 0 rgba(205, 226, 252, 0.42);
+    0 10px 28px -10px rgba(10, 22, 40, 0.20),
+    inset 0 1px 1px rgba(255, 255, 255, 0.46),
+    inset 0 -1px 1px rgba(210, 228, 252, 0.18);
+
+  --acrylic-shadow-tinted-hover:
+    0 14px 32px -10px rgba(10, 22, 40, 0.26),
+    inset 0 1px 1px rgba(255, 255, 255, 0.58),
+    inset 0 -1px 1px rgba(210, 228, 252, 0.24);
 }
 
 html.dark {
   --acrylic-noise-url: var(--acrylic-noise-dark);
+  --acrylic-bright: 0.99;
 
   --acrylic-fill: linear-gradient(
     150deg,
@@ -80,6 +91,8 @@ html.dark {
   );
   --acrylic-border: rgba(255, 255, 255, 0.16);
   --acrylic-sub-border: rgba(255, 255, 255, 0.14);
+  --acrylic-tinted-border: rgba(255, 255, 255, 0.16);
+  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.26);
   --acrylic-specular: rgba(255, 255, 255, 0.14);
 
   --acrylic-shadow:
@@ -97,10 +110,62 @@ html.dark {
     inset 0 -1px 0 rgba(255, 255, 255, 0.10);
 
   --acrylic-shadow-tinted:
-    0 14px 32px -12px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    inset 1px 0 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.10);
+    0 12px 30px -10px rgba(0, 0, 0, 0.42),
+    inset 0 1px 1px rgba(255, 255, 255, 0.24),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.06);
+
+  --acrylic-shadow-tinted-hover:
+    0 16px 36px -10px rgba(0, 0, 0, 0.52),
+    inset 0 1px 1px rgba(255, 255, 255, 0.32),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.09);
+}
+
+/* Quality mode tokens (high-precision optical frosted glass) */
+html[data-glass-quality="quality"] {
+  --acrylic-blur: 30px;
+  --acrylic-blur-elevated: 34px;
+  --acrylic-blur-tinted: 28px;
+  --acrylic-blur-search: 36px;
+  --acrylic-sat: 168%;
+  --acrylic-bright: 1.06;
+
+  /* 收敛外框宽度保持 1px 零抖动，将光泽交给 ::before 渐变倒角描边 */
+  --acrylic-tinted-border: rgba(255, 255, 255, 0.16);
+  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.28);
+
+  --acrylic-shadow-tinted:
+    0 2px 6px rgba(10, 22, 40, 0.08),
+    0 14px 34px -10px rgba(10, 22, 40, 0.22),
+    inset 0 1px 1px rgba(255, 255, 255, 0.58),
+    inset 0 12px 24px -14px rgba(255, 255, 255, 0.22),
+    inset 0 -1px 1px rgba(205, 226, 252, 0.18);
+
+  --acrylic-shadow-tinted-hover:
+    0 4px 10px rgba(10, 22, 40, 0.10),
+    0 20px 44px -12px rgba(10, 22, 40, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.72),
+    inset 0 14px 28px -14px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 1px rgba(205, 226, 252, 0.26);
+}
+
+html.dark[data-glass-quality="quality"] {
+  --acrylic-bright: 1.02;
+  --acrylic-tinted-border: rgba(255, 255, 255, 0.10);
+  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.18);
+
+  --acrylic-shadow-tinted:
+    0 2px 8px rgba(0, 0, 0, 0.24),
+    0 16px 38px -10px rgba(0, 0, 0, 0.48),
+    inset 0 1px 1px rgba(255, 255, 255, 0.30),
+    inset 0 12px 24px -14px rgba(255, 255, 255, 0.10),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.06);
+
+  --acrylic-shadow-tinted-hover:
+    0 4px 12px rgba(0, 0, 0, 0.28),
+    0 22px 48px -12px rgba(0, 0, 0, 0.56),
+    inset 0 1px 1px rgba(255, 255, 255, 0.40),
+    inset 0 14px 28px -14px rgba(255, 255, 255, 0.14),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.10);
 }
 
 /* 莫奈壁纸动态取色：柔和染色玻璃与光晕 */
@@ -155,18 +220,18 @@ html.dark[data-monet="true"] {
 .acrylic-elevated {
   background-image: var(--acrylic-noise-url), var(--acrylic-fill);
   background-repeat: repeat, no-repeat;
-  background-size: 128px 128px, 100% 100%;
+  background-size: var(--acrylic-noise-tile, 160px) var(--acrylic-noise-tile, 160px), 100% 100%;
   border: 1px solid var(--acrylic-border);
   box-shadow: var(--acrylic-shadow);
-  backdrop-filter: blur(var(--acrylic-blur)) saturate(var(--acrylic-sat));
-  -webkit-backdrop-filter: blur(var(--acrylic-blur)) saturate(var(--acrylic-sat));
+  backdrop-filter: blur(var(--acrylic-blur)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
+  -webkit-backdrop-filter: blur(var(--acrylic-blur)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
 }
 
 .acrylic-elevated {
   background-image: var(--acrylic-noise-url), var(--acrylic-fill-elevated);
   box-shadow: var(--acrylic-shadow-elevated);
-  backdrop-filter: blur(var(--acrylic-blur-elevated)) saturate(var(--acrylic-sat));
-  -webkit-backdrop-filter: blur(var(--acrylic-blur-elevated)) saturate(var(--acrylic-sat));
+  backdrop-filter: blur(var(--acrylic-blur-elevated)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
+  -webkit-backdrop-filter: blur(var(--acrylic-blur-elevated)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
 }
 
 /* ==========================================================================
@@ -174,22 +239,133 @@ html.dark[data-monet="true"] {
    ========================================================================== */
 .acrylic-tinted {
   background-image:
-    var(--acrylic-noise-url),
+    var(--acrylic-noise-tinted),
     linear-gradient(
       148deg,
-      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.45 + 0.08)) 0%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.42 + 0.07)) 0%,
       rgba(var(--acrylic-tint-rgb, 255, 255, 255), var(--acrylic-tint-alpha, 0.16)) 52%,
-      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.2 + 0.04)) 100%
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.18 + 0.04)) 100%
     );
   background-repeat: repeat, no-repeat;
-  background-size: 128px 128px, 100% 100%;
-  border: 1px solid rgba(255, 255, 255, 0.34);
+  background-size: var(--acrylic-noise-tile, 160px) var(--acrylic-noise-tile, 160px), 100% 100%;
+  border: 1px solid var(--acrylic-tinted-border);
   box-shadow: var(--acrylic-shadow-tinted);
-  backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat));
-  -webkit-backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat));
+  backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
+  -webkit-backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
 }
 
-/* 实时鼠标液态追光高光层（仅对当前指针下方 [data-acrylic-lit="true"] 元素激活，零全局重排） */
+/* 搜索框单独享有更细腻的高模糊半径（全屏仅 1 个，开销极低） */
+.acrylic-tinted[data-glass-surface="search"] {
+  backdrop-filter: blur(var(--acrylic-blur-search)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
+  -webkit-backdrop-filter: blur(var(--acrylic-blur-search)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
+}
+
+/* 卡片悬停交互态：保留玻璃内高光不被 hover 阴影覆盖 */
+.acrylic-card-interactive {
+  transition: box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.acrylic-card-interactive:hover {
+  border-color: var(--acrylic-tinted-border-hover);
+  box-shadow: var(--acrylic-shadow-tinted-hover);
+}
+
+/* 质量模式：顶部柔光弧面漫反射层 */
+html[data-glass-quality="quality"] .acrylic-tinted {
+  background-image:
+    var(--acrylic-noise-tinted),
+    radial-gradient(
+      130% 68% at 50% -8%,
+      rgba(255, 255, 255, 0.26) 0%,
+      rgba(255, 255, 255, 0.10) 38%,
+      rgba(255, 255, 255, 0.02) 66%,
+      transparent 82%
+    ),
+    linear-gradient(
+      148deg,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.48 + 0.08)) 0%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), var(--acrylic-tint-alpha, 0.16)) 52%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.22 + 0.04)) 100%
+    );
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-size: var(--acrylic-noise-tile, 160px) var(--acrylic-noise-tile, 160px), 100% 100%, 100% 100%;
+}
+
+html.dark[data-glass-quality="quality"] .acrylic-tinted {
+  background-image:
+    var(--acrylic-noise-tinted),
+    radial-gradient(
+      130% 68% at 50% -8%,
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(255, 255, 255, 0.045) 40%,
+      rgba(255, 255, 255, 0.01) 68%,
+      transparent 84%
+    ),
+    linear-gradient(
+      148deg,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.42 + 0.06)) 0%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), var(--acrylic-tint-alpha, 0.16)) 52%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.18 + 0.03)) 100%
+    );
+}
+
+/* 质量模式：CSS mask-composite 1px 渐变光泽倒角描边（inset: 0 兼容 paint containment） */
+html[data-glass-quality="quality"] .acrylic-tinted::before,
+html[data-glass-quality="quality"] .acrylic-elevated[data-glass-bevel="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.30) 28%,
+    rgba(255, 255, 255, 0.08) 58%,
+    rgba(255, 255, 255, 0.24) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+html.dark[data-glass-quality="quality"] .acrylic-tinted::before,
+html.dark[data-glass-quality="quality"] .acrylic-elevated[data-glass-bevel="true"]::before {
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.16) 28%,
+    rgba(255, 255, 255, 0.04) 58%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+}
+
+html[data-monet="true"][data-glass-quality="quality"] .acrylic-tinted::before,
+html[data-monet="true"][data-glass-quality="quality"] .acrylic-elevated[data-glass-bevel="true"]::before {
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.80) 0%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.34) 30%,
+    rgba(255, 255, 255, 0.08) 60%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.26) 100%
+  );
+}
+
+html.dark[data-monet="true"][data-glass-quality="quality"] .acrylic-tinted::before,
+html.dark[data-monet="true"][data-glass-quality="quality"] .acrylic-elevated[data-glass-bevel="true"]::before {
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.28) 30%,
+    rgba(255, 255, 255, 0.04) 60%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.18) 100%
+  );
+}
+
+/* 实时鼠标液态追光高光层（多色标平滑缓出，消除 8-bit 环形色带，无硬内框双线） */
 .acrylic-tinted[data-acrylic-specular]::after {
   content: "";
   position: absolute;
@@ -197,45 +373,95 @@ html.dark[data-monet="true"] {
   border-radius: inherit;
   background: radial-gradient(
     220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.44) 0%,
-    rgba(255, 255, 255, 0.16) 40%,
-    transparent 74%
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.20) 22%,
+    rgba(255, 255, 255, 0.09) 46%,
+    rgba(255, 255, 255, 0.025) 68%,
+    transparent 82%
   );
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
   opacity: 0;
   pointer-events: none;
   z-index: 1;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.22s ease;
 }
 
 html.dark .acrylic-tinted[data-acrylic-specular]::after {
   background: radial-gradient(
     220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.28) 0%,
-    rgba(186, 230, 253, 0.10) 42%,
-    transparent 74%
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(210, 235, 255, 0.12) 22%,
+    rgba(186, 230, 253, 0.05) 46%,
+    rgba(186, 230, 253, 0.015) 68%,
+    transparent 82%
   );
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.20);
 }
 
 html[data-monet="true"] .acrylic-tinted[data-acrylic-specular]::after {
   background: radial-gradient(
     220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.46) 0%,
-    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.18) 42%,
-    transparent 74%
+    rgba(255, 255, 255, 0.38) 0%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.18) 22%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.08) 46%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.02) 68%,
+    transparent 82%
   );
-  box-shadow: inset 0 0 0 1px rgba(var(--monet-accent-rgb, 255, 255, 255), 0.28);
 }
 
 html.dark[data-monet="true"] .acrylic-tinted[data-acrylic-specular]::after {
   background: radial-gradient(
     220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.26) 0%,
-    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.16) 44%,
-    transparent 74%
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.14) 22%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.06) 46%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.018) 68%,
+    transparent 82%
   );
-  box-shadow: inset 0 0 0 1px rgba(var(--monet-accent-rgb, 255, 255, 255), 0.24);
+}
+
+/* 质量模式：更宽更舒展的光学追光光晕 */
+html[data-glass-quality="quality"] .acrylic-tinted[data-acrylic-specular]::after {
+  background: radial-gradient(
+    260px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.24) 22%,
+    rgba(255, 255, 255, 0.11) 46%,
+    rgba(255, 255, 255, 0.03) 68%,
+    transparent 84%
+  );
+  transition: opacity 0.26s ease;
+}
+
+html.dark[data-glass-quality="quality"] .acrylic-tinted[data-acrylic-specular]::after {
+  background: radial-gradient(
+    260px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(210, 235, 255, 0.14) 22%,
+    rgba(186, 230, 253, 0.065) 46%,
+    rgba(186, 230, 253, 0.02) 68%,
+    transparent 84%
+  );
+}
+
+html[data-monet="true"][data-glass-quality="quality"] .acrylic-tinted[data-acrylic-specular]::after {
+  background: radial-gradient(
+    260px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.22) 22%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.10) 46%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.028) 68%,
+    transparent 84%
+  );
+}
+
+html.dark[data-monet="true"][data-glass-quality="quality"] .acrylic-tinted[data-acrylic-specular]::after {
+  background: radial-gradient(
+    260px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.16) 22%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.075) 46%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.02) 68%,
+    transparent 84%
+  );
 }
 
 .acrylic-tinted[data-acrylic-specular][data-acrylic-lit="true"]::after {
@@ -286,7 +512,7 @@ html.dark .acrylic-elevated[data-acrylic-specular]::after {
 .acrylic-subpanel {
   background-image: var(--acrylic-noise-url), var(--acrylic-sub-fill);
   background-repeat: repeat, no-repeat;
-  background-size: 128px 128px, 100% 100%;
+  background-size: var(--acrylic-noise-tile, 160px) var(--acrylic-noise-tile, 160px), 100% 100%;
   border: 1px solid var(--acrylic-sub-border);
   box-shadow:
     0 6px 20px -12px rgba(14, 28, 48, 0.10),
@@ -361,7 +587,7 @@ html.dark .acrylic-btn:hover:not(:disabled) {
 .acrylic-tooltip {
   background-image: var(--acrylic-noise-url), linear-gradient(150deg, rgba(22, 29, 41, 0.84), rgba(14, 19, 28, 0.76));
   background-repeat: repeat, no-repeat;
-  background-size: 128px 128px, 100% 100%;
+  background-size: var(--acrylic-noise-tile, 160px) var(--acrylic-noise-tile, 160px), 100% 100%;
   backdrop-filter: blur(14px) saturate(160%);
   -webkit-backdrop-filter: blur(14px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -414,7 +640,7 @@ html.dark[data-monet="true"] .acrylic-mica-bg {
 [data-sonner-toast] {
   background-image: var(--acrylic-noise-url), var(--acrylic-fill-elevated) !important;
   background-repeat: repeat, no-repeat !important;
-  background-size: 128px 128px, 100% 100% !important;
+  background-size: var(--acrylic-noise-tile, 160px) var(--acrylic-noise-tile, 160px), 100% 100% !important;
   backdrop-filter: blur(var(--acrylic-blur)) saturate(var(--acrylic-sat)) !important;
   -webkit-backdrop-filter: blur(var(--acrylic-blur)) saturate(var(--acrylic-sat)) !important;
   border: 1px solid var(--acrylic-sub-border) !important;

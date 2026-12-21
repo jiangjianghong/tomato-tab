@@ -167,6 +167,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['莫奈', '莫奈取色', '壁纸取色', '动态取色', '主题色', 'monet', '跟随壁纸'],
   },
   {
+    settingId: 'glassQuality',
+    tabId: 'appearance',
+    tabLabel: '玻璃与外观',
+    title: '玻璃渲染模式',
+    description: '在流畅性能模式与高精度光学质量模式之间切换',
+    keywords: ['玻璃渲染', '柔光', '精度', '质量模式', '性能模式', '毛玻璃', '模糊', '粗糙', 'quality', 'performance'],
+  },
+  {
     settingId: 'darkModePreference',
     tabId: 'theme',
     tabLabel: '主题与显示',

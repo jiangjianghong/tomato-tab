@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
-import { WallpaperResolution, ColorOption } from '@/types/settings';
+import { WallpaperResolution, GlassQuality, ColorOption } from '@/types/settings';
 import type { MonetPalette } from '@/utils/imageColorAnalyzer';
 
-export type { WallpaperResolution, ColorOption };
+export type { WallpaperResolution, GlassQuality, ColorOption };
 
 export const colorOptions: ColorOption[] = [
   { name: '黑色', rgb: '0, 0, 0', preview: '#000000' },
@@ -58,6 +58,7 @@ interface TransparencyContextType {
   monetPalette: MonetPalette | null; // 当前壁纸提取的莫奈调色板
   effectiveCardColor: string; // 实际生效的卡片染色 RGB
   effectiveSearchBarColor: string; // 实际生效的搜索框染色 RGB
+  glassQuality: GlassQuality; // 柔光玻璃渲染精度模式：性能或质量
   setCardOpacity: (opacity: number) => void;
   setSearchBarOpacity: (opacity: number) => void;
   setParallaxEnabled: (enabled: boolean) => void;
@@ -96,6 +97,7 @@ interface TransparencyContextType {
   setDarkModeScheduleEnd: (time: string) => void;
   setMonetColorEnabled: (enabled: boolean) => void;
   setMonetPalette: (palette: MonetPalette | null) => void;
+  setGlassQuality: (quality: GlassQuality) => void;
   setIsSlowMotion: (value: boolean) => void;
 }
 
@@ -332,6 +334,12 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
   });
   const [monetPalette, setMonetPalette] = useState<MonetPalette | null>(null);
 
+  // 柔光玻璃渲染精度模式（默认性能模式，按设备本地独立存储）
+  const [glassQuality, setGlassQuality] = useState<GlassQuality>(() => {
+    const saved = localStorage.getItem('glassQuality');
+    return saved === 'quality' ? 'quality' : 'performance';
+  });
+
   // 判断当前时间是否在定时范围内
   const isInScheduledTime = (start: string, end: string): boolean => {
     const now = new Date();
@@ -553,6 +561,11 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('monetColorEnabled', monetColorEnabled.toString());
   }, [monetColorEnabled]);
 
+  useEffect(() => {
+    localStorage.setItem('glassQuality', glassQuality);
+    document.documentElement.setAttribute('data-glass-quality', glassQuality);
+  }, [glassQuality]);
+
   // 派生实际生效的玻璃染色色调
   const effectiveCardColor = useMemo(() => {
     if (monetColorEnabled && monetPalette) {
@@ -641,6 +654,7 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     monetPalette,
     effectiveCardColor,
     effectiveSearchBarColor,
+    glassQuality,
     isSlowMotion,
     setCardOpacity,
     setSearchBarOpacity,
@@ -680,11 +694,12 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     setDarkModeScheduleEnd,
     setMonetColorEnabled,
     setMonetPalette,
+    setGlassQuality,
     setIsSlowMotion,
   }), [
     cardOpacity, searchBarOpacity, parallaxEnabled, wallpaperResolution, isSettingsOpen, isSearchFocused, cardColor, searchBarColor,
     autoSyncEnabled, autoSyncInterval, searchInNewTab, autoSortEnabled, timeComponentEnabled, showFullDate, showSeconds, showWeekday,
-    showYear, showMonth, showDay, dateDisplayMode, searchBarBorderRadius, animationStyle, workCountdownEnabled, lunchTime, offWorkTime, aiIconDisplayMode, aiIconOrder, atmosphereMode, atmosphereParticleCount, atmosphereWindEnabled, snowParallaxEnabled, darkOverlayEnabled, darkOverlayMode, darkMode, darkModePreference, darkModeScheduleStart, darkModeScheduleEnd, monetColorEnabled, monetPalette, effectiveCardColor, effectiveSearchBarColor, isSlowMotion
+    showYear, showMonth, showDay, dateDisplayMode, searchBarBorderRadius, animationStyle, workCountdownEnabled, lunchTime, offWorkTime, aiIconDisplayMode, aiIconOrder, atmosphereMode, atmosphereParticleCount, atmosphereWindEnabled, snowParallaxEnabled, darkOverlayEnabled, darkOverlayMode, darkMode, darkModePreference, darkModeScheduleStart, darkModeScheduleEnd, monetColorEnabled, monetPalette, effectiveCardColor, effectiveSearchBarColor, glassQuality, isSlowMotion
   ]);
 
   return (

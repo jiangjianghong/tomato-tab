@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
 import { useTransparency } from '@/contexts/TransparencyContext';
 import { ColorPicker } from '@/components/ColorPicker';
-import { FluentToggle, SettingsGroup, SettingsRow, SliderControl } from '../SettingsControls';
-import { LayersIcon, PaletteIcon, SearchIcon } from '../SettingsIcons';
+import { FluentToggle, SegmentedControl, SettingsGroup, SettingsRow, SliderControl } from '../SettingsControls';
+import { CpuIcon, LayersIcon, PaletteIcon, SearchIcon, SparklesIcon } from '../SettingsIcons';
 
 interface AppearancePanelProps {
   highlightedSettingId?: string | null;
@@ -31,6 +31,8 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
     monetColorEnabled,
     setMonetColorEnabled,
     monetPalette,
+    glassQuality,
+    setGlassQuality,
     darkMode,
   } = useTransparency();
 
@@ -81,7 +83,7 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
             实时玻璃预览
           </h3>
           <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums select-none">
-            搜索框 {Math.round(searchBarOpacity * 100)}% · 卡片 {Math.round(cardOpacity * 100)}%
+            搜索框 {Math.round(searchBarOpacity * 100)}% · 卡片 {Math.round(cardOpacity * 100)}% · {glassQuality === 'quality' ? '质量模式' : '性能模式'}
           </span>
         </div>
 
@@ -97,11 +99,13 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
           {/* 迷你实时搜索栏预览 */}
           <div
             data-testid="appearance-preview-searchbar"
+            data-glass-surface="search"
+            data-acrylic-specular
             className="relative z-10 w-full max-w-[300px] h-9 px-3.5 acrylic-tinted flex items-center gap-2 transition-[border-radius] duration-150"
             style={searchPreviewStyle}
           >
-            <SearchIcon className="w-3.5 h-3.5 text-slate-700/80 dark:text-white/80 flex-shrink-0" />
-            <span className="text-xs text-slate-700/75 dark:text-white/75 truncate">
+            <SearchIcon className="relative z-[3] w-3.5 h-3.5 text-slate-700/80 dark:text-white/80 flex-shrink-0" />
+            <span className="relative z-[3] text-xs text-slate-700/75 dark:text-white/75 truncate">
               搜索网页或快捷指令...
             </span>
           </div>
@@ -112,16 +116,17 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
               <div
                 key={card.name}
                 data-testid="appearance-preview-card"
+                data-acrylic-specular
                 className="relative h-12 px-2.5 rounded-xl acrylic-tinted flex items-center gap-2"
                 style={cardPreviewStyle}
               >
                 <span
-                  className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-semibold text-white flex-shrink-0 shadow-sm"
+                  className="relative z-[3] w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-semibold text-white flex-shrink-0 shadow-sm"
                   style={{ backgroundColor: card.dot }}
                 >
                   {card.name.charAt(0)}
                 </span>
-                <span className="text-[11px] font-medium text-slate-800 dark:text-white/90 truncate">
+                <span className="relative z-[3] text-[11px] font-medium text-slate-800 dark:text-white/90 truncate">
                   {card.name}
                 </span>
               </div>
@@ -129,6 +134,36 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
           </div>
         </div>
       </section>
+
+      {/* 柔光玻璃渲染精度 */}
+      <SettingsGroup title="柔光玻璃渲染">
+        <SettingsRow
+          settingId="glassQuality"
+          highlighted={highlightedSettingId === 'glassQuality'}
+          icon={
+            glassQuality === 'quality' ? (
+              <SparklesIcon className="w-4 h-4" />
+            ) : (
+              <CpuIcon className="w-4 h-4" />
+            )
+          }
+          title="渲染精度模式"
+          description={
+            glassQuality === 'quality'
+              ? '高精奶油柔光 + 渐变光泽倒角描边 + 双层光学漫反射，更高精度但更耗 GPU'
+              : '物理像素微粒 + 轻量柔光，兼顾细腻观感与多卡片高帧率'
+          }
+        >
+          <SegmentedControl
+            value={glassQuality}
+            onChange={setGlassQuality}
+            options={[
+              { value: 'performance', label: '性能', icon: <CpuIcon className="w-3.5 h-3.5" /> },
+              { value: 'quality', label: '质量', icon: <SparklesIcon className="w-3.5 h-3.5" /> },
+            ]}
+          />
+        </SettingsRow>
+      </SettingsGroup>
 
       {/* 莫奈动态取色 */}
       <SettingsGroup title="莫奈动态取色">

@@ -13,8 +13,8 @@ function renderGrainToCanvas(
   ctx: CanvasRenderingContext2D,
   img: ImageData,
   maxAlpha: number,
-  brightMin: number,
-  brightMax: number,
+  toneMin: number,
+  toneMax: number,
   seedInit: number
 ): Promise<string> {
   const data = img.data;
@@ -25,15 +25,17 @@ function renderGrainToCanvas(
     return seed / 4294967296;
   };
 
+  const toneSpan = toneMax - toneMin;
+
   for (let i = 0; i < data.length; i += 4) {
-    const isLightPixel = rand() > 0.48;
-    const tone = isLightPixel
-      ? Math.round(brightMin + rand() * (255 - brightMin))
-      : Math.round(rand() * brightMax);
+    // 柔和三角分布微光颗粒（无纯黑椒盐脏点）
+    const tone = Math.round(toneMin + ((rand() + rand()) * 0.5) * toneSpan);
+    // 平方分布偏向稀疏透明，避免满屏噪点发灰
+    const alpha = Math.round(rand() * rand() * maxAlpha);
     data[i] = tone;
     data[i + 1] = tone;
     data[i + 2] = tone;
-    data[i + 3] = Math.round(rand() * maxAlpha);
+    data[i + 3] = alpha;
   }
 
   ctx.putImageData(img, 0, 0);
@@ -60,22 +62,29 @@ function scheduleGrainGeneration(): void {
 
   const run = () => {
     try {
-      const size = 128;
+      const cssTileSize = 160; // 160px 在 100%/125%/150%/175%/200% 缩放下均为精确整数物理像素
+      const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+      const physicalSize = Math.round(cssTileSize * dpr);
+
       const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
+      canvas.width = physicalSize;
+      canvas.height = physicalSize;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      const img = ctx.createImageData(size, size);
+      const img = ctx.createImageData(physicalSize, physicalSize);
       const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--acrylic-noise-tile', `${cssTileSize}px`);
 
       // 先后复用同一 canvas 异步编码，避免首屏同步卡顿主线程
-      renderGrainToCanvas(canvas, ctx, img, 12, 210, 48, 133742).then((lightGrain) => {
+      renderGrainToCanvas(canvas, ctx, img, 7, 205, 255, 133742).then((lightGrain) => {
         rootStyle.setProperty('--acrylic-noise-light', lightGrain);
-        return renderGrainToCanvas(canvas, ctx, img, 10, 220, 32, 918273);
+        return renderGrainToCanvas(canvas, ctx, img, 6, 185, 245, 918273);
       }).then((darkGrain) => {
         rootStyle.setProperty('--acrylic-noise-dark', darkGrain);
+        return renderGrainToCanvas(canvas, ctx, img, 5, 220, 255, 514273);
+      }).then((tintedGrain) => {
+        rootStyle.setProperty('--acrylic-noise-tinted', tintedGrain);
       }).catch(() => {
         // 忽略无 Canvas 环境异常，CSS 自动保持优雅降级
       });
@@ -167,6 +176,19 @@ function initPointerSpecular(): void {
 export function initWin11Acrylic(): void {
   if (typeof window === 'undefined' || initialized) return;
   initialized = true;
+
+  // 同步初始化玻璃渲染模式属性，避免 React 挂载前闪烁
+  if (typeof document !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem('glassQuality');
+      document.documentElement.setAttribute(
+        'data-glass-quality',
+        saved === 'quality' ? 'quality' : 'performance'
+      );
+    } catch {
+      document.documentElement.setAttribute('data-glass-quality', 'performance');
+    }
+  }
 
   window.addEventListener('beforeunload', () => {
     for (const url of grainBlobUrls) {
