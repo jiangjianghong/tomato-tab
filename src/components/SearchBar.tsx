@@ -1920,7 +1920,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                         setIsHovered(false);
                       }, 150);
                     }}
-                    placeholder={isMobile ? '🧸搜点啥捏...' : '🧸搜点啥捏... 输入 / 唤起指令'}
+                    placeholder="🧸搜点啥捏..."
                     className="relative z-[3] bg-transparent border-0 pl-4 py-2 text-white placeholder-white/60 outline-none text-base transition-all duration-200 pr-12 w-full"
                     style={{
                       borderRadius: `${searchBarBorderRadius}px`,
