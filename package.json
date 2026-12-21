@@ -10,7 +10,7 @@
     "build:client": "vite build",
     "build": "rimraf dist && pnpm update-sw-version && pnpm build:client && shx cp package.json dist/ && shx touch dist/build.flag",
     "deploy": "pnpm run build && gh-pages -d dist",
-    "lint": "cross-env ESLINT_USE_FLAT_CONFIG=false eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
+    "lint": "node scripts/run-lint.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.52.0",
@@ -23,17 +23,13 @@
     "react-dom": "^18.3.1",
     "react-parallax-tilt": "^1.7.304",
     "react-router-dom": "^7.3.0",
-    "recharts": "^2.15.1",
     "sonner": "^2.0.2",
-    "tailwind-merge": "^3.0.2",
-    "validator": "^13.15.15",
-    "zod": "^3.24.2"
+    "tailwind-merge": "^3.0.2"
   },
   "devDependencies": {
     "@types/node": "^24.0.4",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
-    "@types/validator": "^13.15.3",
     "@typescript-eslint/eslint-plugin": "^8.48.1",
     "@typescript-eslint/parser": "^8.48.1",
     "@vitejs/plugin-react": "^4.3.4",
