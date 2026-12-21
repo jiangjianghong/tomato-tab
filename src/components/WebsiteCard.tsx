@@ -252,12 +252,15 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
       <Tilt
         tiltEnable={!isMobile && !isDragging && !autoSortEnabled}
         tiltReverse={true} // 反转倾斜方向（按下效果）
-        tiltMaxAngleX={20}
-        tiltMaxAngleY={20}
+        tiltMaxAngleX={22}
+        tiltMaxAngleY={22}
         perspective={1000}
         transitionSpeed={1000}
-        scale={1.015}
-        glareEnable={false}
+        scale={1.02}
+        glareEnable={!isMobile && !autoSortEnabled}
+        glareMaxOpacity={0.14}
+        glareColor="rgba(224, 244, 255, 0.9)"
+        glarePosition="all"
       >
         {/* 简化的卡片容器 - 保留圆角 */}
         <motion.div

@@ -96,6 +96,43 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
             }}
           />
 
+          {/* 柔和光斑与斜向彩带，便于直观对比液态玻璃边缘折射弯曲效果 */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 overflow-hidden pointer-events-none"
+          >
+            <div
+              className="absolute -left-6 top-3 w-36 h-36 rounded-full opacity-75 blur-[1px]"
+              style={{
+                background:
+                  'radial-gradient(circle at 35% 35%, rgba(56, 189, 248, 0.85), rgba(59, 130, 246, 0.35) 62%, transparent 74%)',
+              }}
+            />
+            <div
+              className="absolute right-4 -bottom-5 w-40 h-40 rounded-full opacity-70 blur-[1px]"
+              style={{
+                background:
+                  'radial-gradient(circle at 45% 45%, rgba(244, 114, 182, 0.78), rgba(168, 85, 247, 0.36) 62%, transparent 74%)',
+              }}
+            />
+            <div
+              className="absolute left-1/2 -top-10 -translate-x-1/2 w-[130%] h-12 rotate-[-14deg] opacity-60"
+              style={{
+                background: darkMode
+                  ? 'linear-gradient(90deg, transparent 5%, rgba(96, 165, 250, 0.55) 35%, rgba(192, 132, 252, 0.50) 65%, transparent 95%)'
+                  : 'linear-gradient(90deg, transparent 5%, rgba(255, 255, 255, 0.78) 38%, rgba(186, 230, 253, 0.68) 68%, transparent 95%)',
+              }}
+            />
+            <div
+              className="absolute left-1/2 top-[58%] -translate-x-1/2 w-[130%] h-6 rotate-[12deg] opacity-55"
+              style={{
+                background: darkMode
+                  ? 'linear-gradient(90deg, transparent 10%, rgba(52, 211, 153, 0.48) 45%, rgba(56, 189, 248, 0.52) 72%, transparent 95%)'
+                  : 'linear-gradient(90deg, transparent 10%, rgba(56, 189, 248, 0.46) 45%, rgba(244, 114, 182, 0.42) 72%, transparent 95%)',
+              }}
+            />
+          </div>
+
           {/* 迷你实时搜索栏预览 */}
           <div
             data-testid="appearance-preview-searchbar"
@@ -135,8 +172,8 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
         </div>
       </section>
 
-      {/* 柔光玻璃渲染精度 */}
-      <SettingsGroup title="柔光玻璃渲染">
+      {/* 液态玻璃渲染精度 */}
+      <SettingsGroup title="液态玻璃渲染">
         <SettingsRow
           settingId="glassQuality"
           highlighted={highlightedSettingId === 'glassQuality'}
@@ -150,8 +187,8 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
           title="渲染精度模式"
           description={
             glassQuality === 'quality'
-              ? '高精奶油柔光 + 渐变光泽倒角描边 + 双层光学漫反射，更高精度但更耗 GPU'
-              : '物理像素微粒 + 轻量柔光，兼顾细腻观感与多卡片高帧率'
+              ? '光学透镜边缘折射 + 棱镜倒角描边 + 液态追光，极致晶莹质感（更耗 GPU）'
+              : '晶莹通透液面 + 轻量水晶高光，兼顾水润质感与多卡片高帧率'
           }
         >
           <SegmentedControl

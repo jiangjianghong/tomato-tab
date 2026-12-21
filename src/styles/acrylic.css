@@ -1,8 +1,9 @@
 /* ==========================================================================
-   Win 11 Soft Frosted Glass (Acrylic + Mica) Design System for Tomato Tab
+   Liquid Glass (Optically Refracted) + Win 11 Acrylic Design System
    Dual rendering pipelines controlled by html[data-glass-quality]:
-   - "performance" (default): DPR 1:1 fine grain, balanced blur, zero mask-composite
-   - "quality": high-precision creamy blur, top specular arc, 1px masked gradient bevel
+   - "performance" (default): crystal-clear liquid surface (zero grain), crisp 3-edge rim
+   - "quality": Chromium SDF lens refraction (+ RGB prism on search), meniscus glint,
+     masked chromatic bevel rim, luminous liquid specular tracking
    ========================================================================== */
 
 :root {
@@ -12,13 +13,14 @@
   --acrylic-noise-tile: 160px;
   --acrylic-noise-url: var(--acrylic-noise-light);
 
-  /* Performance mode tokens (default) */
+  /* Performance mode tokens (default: crystal-clear liquid glass) */
   --acrylic-blur: 20px;
   --acrylic-blur-elevated: 24px;
-  --acrylic-blur-tinted: 18px;
-  --acrylic-blur-search: 24px;
-  --acrylic-sat: 148%;
-  --acrylic-bright: 1.03;
+  --acrylic-blur-tinted: 12px;
+  --acrylic-blur-search: 14px;
+  --acrylic-sat: 180%;
+  --acrylic-bright: 1.05;
+  --acrylic-contrast: 1.02;
 
   --acrylic-fill: linear-gradient(
     150deg,
@@ -39,8 +41,8 @@
   );
   --acrylic-border: rgba(255, 255, 255, 0.72);
   --acrylic-sub-border: rgba(255, 255, 255, 0.76);
-  --acrylic-tinted-border: rgba(255, 255, 255, 0.28);
-  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.42);
+  --acrylic-tinted-border: rgba(255, 255, 255, 0.36);
+  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.56);
   --acrylic-specular: rgba(255, 255, 255, 0.34);
 
   --acrylic-shadow:
@@ -57,20 +59,26 @@
     inset 1px 0 0 rgba(255, 255, 255, 0.62),
     inset 0 -1px 0 rgba(214, 228, 246, 0.72);
 
+  /* 清脆 3 边水晶切面高光 */
   --acrylic-shadow-tinted:
-    0 10px 28px -10px rgba(10, 22, 40, 0.20),
-    inset 0 1px 1px rgba(255, 255, 255, 0.46),
-    inset 0 -1px 1px rgba(210, 228, 252, 0.18);
+    0 10px 28px -10px rgba(8, 20, 42, 0.22),
+    0 2px 6px rgba(8, 20, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    inset 1px 0 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(196, 224, 255, 0.40);
 
   --acrylic-shadow-tinted-hover:
-    0 14px 32px -10px rgba(10, 22, 40, 0.26),
-    inset 0 1px 1px rgba(255, 255, 255, 0.58),
-    inset 0 -1px 1px rgba(210, 228, 252, 0.24);
+    0 14px 34px -10px rgba(8, 20, 42, 0.28),
+    0 4px 10px rgba(8, 20, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    inset 1px 0 0 rgba(255, 255, 255, 0.48),
+    inset 0 -1px 0 rgba(196, 224, 255, 0.50);
 }
 
 html.dark {
   --acrylic-noise-url: var(--acrylic-noise-dark);
-  --acrylic-bright: 0.99;
+  --acrylic-bright: 0.98;
+  --acrylic-contrast: 1.04;
 
   --acrylic-fill: linear-gradient(
     150deg,
@@ -91,8 +99,8 @@ html.dark {
   );
   --acrylic-border: rgba(255, 255, 255, 0.16);
   --acrylic-sub-border: rgba(255, 255, 255, 0.14);
-  --acrylic-tinted-border: rgba(255, 255, 255, 0.16);
-  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.26);
+  --acrylic-tinted-border: rgba(255, 255, 255, 0.20);
+  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.34);
   --acrylic-specular: rgba(255, 255, 255, 0.14);
 
   --acrylic-shadow:
@@ -110,62 +118,71 @@ html.dark {
     inset 0 -1px 0 rgba(255, 255, 255, 0.10);
 
   --acrylic-shadow-tinted:
-    0 12px 30px -10px rgba(0, 0, 0, 0.42),
-    inset 0 1px 1px rgba(255, 255, 255, 0.24),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.06);
+    0 12px 32px -10px rgba(0, 0, 0, 0.48),
+    0 2px 8px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(165, 216, 255, 0.18);
 
   --acrylic-shadow-tinted-hover:
-    0 16px 36px -10px rgba(0, 0, 0, 0.52),
-    inset 0 1px 1px rgba(255, 255, 255, 0.32),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.09);
+    0 16px 38px -10px rgba(0, 0, 0, 0.56),
+    0 4px 12px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.54),
+    inset 1px 0 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(165, 216, 255, 0.26);
 }
 
-/* Quality mode tokens (high-precision optical frosted glass) */
+/* Quality mode tokens (true optical Liquid Glass — clear, refractive, crisp) */
 html[data-glass-quality="quality"] {
-  --acrylic-blur: 30px;
-  --acrylic-blur-elevated: 34px;
-  --acrylic-blur-tinted: 28px;
-  --acrylic-blur-search: 36px;
-  --acrylic-sat: 168%;
+  --acrylic-blur: 28px;
+  --acrylic-blur-elevated: 32px;
+  --acrylic-blur-tinted: 11px;
+  --acrylic-blur-search: 13px;
+  --acrylic-sat: 195%;
   --acrylic-bright: 1.06;
+  --acrylic-contrast: 1.04;
 
-  /* 收敛外框宽度保持 1px 零抖动，将光泽交给 ::before 渐变倒角描边 */
-  --acrylic-tinted-border: rgba(255, 255, 255, 0.16);
-  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.28);
+  --acrylic-tinted-border: rgba(255, 255, 255, 0.22);
+  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.38);
 
   --acrylic-shadow-tinted:
-    0 2px 6px rgba(10, 22, 40, 0.08),
-    0 14px 34px -10px rgba(10, 22, 40, 0.22),
-    inset 0 1px 1px rgba(255, 255, 255, 0.58),
-    inset 0 12px 24px -14px rgba(255, 255, 255, 0.22),
-    inset 0 -1px 1px rgba(205, 226, 252, 0.18);
+    0 2px 8px rgba(8, 20, 42, 0.10),
+    0 16px 38px -10px rgba(8, 20, 42, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    inset 0 2px 6px rgba(255, 255, 255, 0.22),
+    inset 1px 0 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1.5px 2px rgba(186, 230, 253, 0.38);
 
   --acrylic-shadow-tinted-hover:
-    0 4px 10px rgba(10, 22, 40, 0.10),
-    0 20px 44px -12px rgba(10, 22, 40, 0.28),
-    inset 0 1px 1px rgba(255, 255, 255, 0.72),
-    inset 0 14px 28px -14px rgba(255, 255, 255, 0.28),
-    inset 0 -1px 1px rgba(205, 226, 252, 0.26);
+    0 4px 12px rgba(8, 20, 42, 0.14),
+    0 22px 46px -12px rgba(8, 20, 42, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 3px 8px rgba(255, 255, 255, 0.28),
+    inset 1px 0 0 rgba(255, 255, 255, 0.48),
+    inset 0 -1.5px 3px rgba(186, 230, 253, 0.48);
 }
 
 html.dark[data-glass-quality="quality"] {
-  --acrylic-bright: 1.02;
-  --acrylic-tinted-border: rgba(255, 255, 255, 0.10);
-  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.18);
+  --acrylic-bright: 1.01;
+  --acrylic-contrast: 1.06;
+  --acrylic-tinted-border: rgba(255, 255, 255, 0.14);
+  --acrylic-tinted-border-hover: rgba(255, 255, 255, 0.26);
 
   --acrylic-shadow-tinted:
-    0 2px 8px rgba(0, 0, 0, 0.24),
-    0 16px 38px -10px rgba(0, 0, 0, 0.48),
-    inset 0 1px 1px rgba(255, 255, 255, 0.30),
-    inset 0 12px 24px -14px rgba(255, 255, 255, 0.10),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.06);
+    0 2px 10px rgba(0, 0, 0, 0.28),
+    0 18px 42px -10px rgba(0, 0, 0, 0.54),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    inset 0 2px 6px rgba(255, 255, 255, 0.10),
+    inset 1px 0 0 rgba(255, 255, 255, 0.20),
+    inset 0 -1.5px 2px rgba(165, 216, 255, 0.22);
 
   --acrylic-shadow-tinted-hover:
-    0 4px 12px rgba(0, 0, 0, 0.28),
-    0 22px 48px -12px rgba(0, 0, 0, 0.56),
-    inset 0 1px 1px rgba(255, 255, 255, 0.40),
-    inset 0 14px 28px -14px rgba(255, 255, 255, 0.14),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.10);
+    0 4px 14px rgba(0, 0, 0, 0.34),
+    0 24px 52px -12px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.60),
+    inset 0 3px 8px rgba(255, 255, 255, 0.15),
+    inset 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1.5px 3px rgba(165, 216, 255, 0.32);
 }
 
 /* 莫奈壁纸动态取色：柔和染色玻璃与光晕 */
@@ -235,32 +252,67 @@ html.dark[data-monet="true"] {
 }
 
 /* ==========================================================================
-   2. DYNAMICALLY TINTED ACRYLIC (WebsiteCard, SearchBar, Poem, Floating Pills)
+   2. LIQUID GLASS SURFACE (WebsiteCard, SearchBar, Poem, Floating Pills)
+   光滑通透液面（去除磨砂噪点，突出水透感与边缘折射高光）
    ========================================================================== */
 .acrylic-tinted {
   background-image:
-    var(--acrylic-noise-tinted),
+    linear-gradient(
+      138deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.03) 34%,
+      transparent 58%,
+      rgba(196, 232, 255, 0.06) 100%
+    ),
     linear-gradient(
       148deg,
-      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.42 + 0.07)) 0%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.38 + 0.06)) 0%,
       rgba(var(--acrylic-tint-rgb, 255, 255, 255), var(--acrylic-tint-alpha, 0.16)) 52%,
-      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.18 + 0.04)) 100%
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.16 + 0.03)) 100%
     );
-  background-repeat: repeat, no-repeat;
-  background-size: var(--acrylic-noise-tile, 160px) var(--acrylic-noise-tile, 160px), 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-size: 100% 100%, 100% 100%;
   border: 1px solid var(--acrylic-tinted-border);
   box-shadow: var(--acrylic-shadow-tinted);
-  backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
-  -webkit-backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
+  backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright)) contrast(var(--acrylic-contrast));
+  -webkit-backdrop-filter: blur(var(--acrylic-blur-tinted)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright)) contrast(var(--acrylic-contrast));
 }
 
-/* 搜索框单独享有更细腻的高模糊半径（全屏仅 1 个，开销极低） */
+html.dark .acrylic-tinted {
+  background-image:
+    linear-gradient(
+      138deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0.018) 34%,
+      transparent 58%,
+      rgba(165, 216, 255, 0.04) 100%
+    ),
+    linear-gradient(
+      148deg,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.32 + 0.04)) 0%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), var(--acrylic-tint-alpha, 0.16)) 52%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.12 + 0.02)) 100%
+    );
+}
+
+/* 搜索框单独享有更透亮鲜活的高清液面 */
 .acrylic-tinted[data-glass-surface="search"] {
-  backdrop-filter: blur(var(--acrylic-blur-search)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
-  -webkit-backdrop-filter: blur(var(--acrylic-blur-search)) saturate(var(--acrylic-sat)) brightness(var(--acrylic-bright));
+  backdrop-filter: blur(var(--acrylic-blur-search)) saturate(calc(var(--acrylic-sat) + 8%)) brightness(var(--acrylic-bright)) contrast(var(--acrylic-contrast));
+  -webkit-backdrop-filter: blur(var(--acrylic-blur-search)) saturate(calc(var(--acrylic-sat) + 8%)) brightness(var(--acrylic-bright)) contrast(var(--acrylic-contrast));
 }
 
-/* 卡片悬停交互态：保留玻璃内高光不被 hover 阴影覆盖 */
+/* 质量模式 + Chromium 内核：挂载精确圆角矩形 SDF 凸透镜光学折射 */
+html[data-glass-quality="quality"][data-liquid-refract="true"] .acrylic-tinted {
+  backdrop-filter: url(#liquid-glass-card) saturate(195%) brightness(var(--acrylic-bright)) contrast(var(--acrylic-contrast));
+  -webkit-backdrop-filter: url(#liquid-glass-card) saturate(195%) brightness(var(--acrylic-bright)) contrast(var(--acrylic-contrast));
+}
+
+html[data-glass-quality="quality"][data-liquid-refract="true"] .acrylic-tinted[data-glass-surface="search"] {
+  backdrop-filter: url(#liquid-glass-pill) saturate(202%) brightness(var(--acrylic-bright)) contrast(var(--acrylic-contrast));
+  -webkit-backdrop-filter: url(#liquid-glass-pill) saturate(202%) brightness(var(--acrylic-bright)) contrast(var(--acrylic-contrast));
+}
+
+/* 卡片悬停交互态：保留水晶 3 边内高光不被 hover 阴影覆盖 */
 .acrylic-card-interactive {
   transition: box-shadow 0.22s ease, border-color 0.22s ease;
 }
@@ -270,59 +322,57 @@ html.dark[data-monet="true"] {
   box-shadow: var(--acrylic-shadow-tinted-hover);
 }
 
-/* 质量模式：顶部柔光弧面漫反射层 */
+/* 质量模式：清澈顶部窄弯月高光条 + 底部微焦散回光（无白雾遮罩） */
 html[data-glass-quality="quality"] .acrylic-tinted {
   background-image:
-    var(--acrylic-noise-tinted),
-    radial-gradient(
-      130% 68% at 50% -8%,
-      rgba(255, 255, 255, 0.26) 0%,
-      rgba(255, 255, 255, 0.10) 38%,
-      rgba(255, 255, 255, 0.02) 66%,
-      transparent 82%
+    linear-gradient(
+      168deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.05) 18%,
+      transparent 46%,
+      rgba(186, 230, 253, 0.09) 100%
     ),
     linear-gradient(
       148deg,
-      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.48 + 0.08)) 0%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.35 + 0.05)) 0%,
       rgba(var(--acrylic-tint-rgb, 255, 255, 255), var(--acrylic-tint-alpha, 0.16)) 52%,
-      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.22 + 0.04)) 100%
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.15 + 0.03)) 100%
     );
-  background-repeat: repeat, no-repeat, no-repeat;
-  background-size: var(--acrylic-noise-tile, 160px) var(--acrylic-noise-tile, 160px), 100% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-size: 100% 100%, 100% 100%;
 }
 
 html.dark[data-glass-quality="quality"] .acrylic-tinted {
   background-image:
-    var(--acrylic-noise-tinted),
-    radial-gradient(
-      130% 68% at 50% -8%,
-      rgba(255, 255, 255, 0.13) 0%,
-      rgba(255, 255, 255, 0.045) 40%,
-      rgba(255, 255, 255, 0.01) 68%,
-      transparent 84%
+    linear-gradient(
+      168deg,
+      rgba(255, 255, 255, 0.12) 0%,
+      rgba(255, 255, 255, 0.03) 18%,
+      transparent 46%,
+      rgba(165, 216, 255, 0.05) 100%
     ),
     linear-gradient(
       148deg,
-      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.42 + 0.06)) 0%,
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.30 + 0.04)) 0%,
       rgba(var(--acrylic-tint-rgb, 255, 255, 255), var(--acrylic-tint-alpha, 0.16)) 52%,
-      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.18 + 0.03)) 100%
+      rgba(var(--acrylic-tint-rgb, 255, 255, 255), calc(var(--acrylic-tint-alpha, 0.16) * 1.12 + 0.02)) 100%
     );
 }
 
-/* 质量模式：CSS mask-composite 1px 渐变光泽倒角描边（inset: 0 兼容 paint containment） */
+/* 质量模式：CSS mask-composite 棱镜水晶倒角描边（inset: 0 兼容 paint containment） */
 html[data-glass-quality="quality"] .acrylic-tinted::before,
 html[data-glass-quality="quality"] .acrylic-elevated[data-glass-bevel="true"]::before {
   content: "";
   position: absolute;
   inset: 0;
-  padding: 1px;
+  padding: 1.25px;
   border-radius: inherit;
   background: linear-gradient(
-    148deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.30) 28%,
-    rgba(255, 255, 255, 0.08) 58%,
-    rgba(255, 255, 255, 0.24) 100%
+    145deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(204, 240, 255, 0.48) 24%,
+    rgba(255, 255, 255, 0.16) 52%,
+    rgba(224, 242, 255, 0.58) 100%
   );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
@@ -335,37 +385,37 @@ html[data-glass-quality="quality"] .acrylic-elevated[data-glass-bevel="true"]::b
 html.dark[data-glass-quality="quality"] .acrylic-tinted::before,
 html.dark[data-glass-quality="quality"] .acrylic-elevated[data-glass-bevel="true"]::before {
   background: linear-gradient(
-    148deg,
-    rgba(255, 255, 255, 0.42) 0%,
-    rgba(255, 255, 255, 0.16) 28%,
-    rgba(255, 255, 255, 0.04) 58%,
-    rgba(255, 255, 255, 0.14) 100%
+    145deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(165, 224, 255, 0.30) 24%,
+    rgba(255, 255, 255, 0.08) 52%,
+    rgba(186, 230, 253, 0.32) 100%
   );
 }
 
 html[data-monet="true"][data-glass-quality="quality"] .acrylic-tinted::before,
 html[data-monet="true"][data-glass-quality="quality"] .acrylic-elevated[data-glass-bevel="true"]::before {
   background: linear-gradient(
-    148deg,
-    rgba(255, 255, 255, 0.80) 0%,
-    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.34) 30%,
-    rgba(255, 255, 255, 0.08) 60%,
-    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.26) 100%
+    145deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(var(--monet-accent-rgb, 204, 240, 255), 0.52) 26%,
+    rgba(255, 255, 255, 0.16) 54%,
+    rgba(var(--monet-accent-rgb, 224, 242, 255), 0.44) 100%
   );
 }
 
 html.dark[data-monet="true"][data-glass-quality="quality"] .acrylic-tinted::before,
 html.dark[data-monet="true"][data-glass-quality="quality"] .acrylic-elevated[data-glass-bevel="true"]::before {
   background: linear-gradient(
-    148deg,
-    rgba(255, 255, 255, 0.44) 0%,
-    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.28) 30%,
-    rgba(255, 255, 255, 0.04) 60%,
-    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.18) 100%
+    145deg,
+    rgba(255, 255, 255, 0.60) 0%,
+    rgba(var(--monet-accent-rgb, 165, 224, 255), 0.38) 26%,
+    rgba(255, 255, 255, 0.08) 54%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.28) 100%
   );
 }
 
-/* 实时鼠标液态追光高光层（多色标平滑缓出，消除 8-bit 环形色带，无硬内框双线） */
+/* 实时鼠标液态追光高光层（多色标平滑缓出，无 8-bit 环形色带） */
 .acrylic-tinted[data-acrylic-specular]::after {
   content: "";
   position: absolute;
@@ -373,24 +423,24 @@ html.dark[data-monet="true"][data-glass-quality="quality"] .acrylic-elevated[dat
   border-radius: inherit;
   background: radial-gradient(
     220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.36) 0%,
-    rgba(255, 255, 255, 0.20) 22%,
-    rgba(255, 255, 255, 0.09) 46%,
-    rgba(255, 255, 255, 0.025) 68%,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(255, 255, 255, 0.22) 22%,
+    rgba(220, 242, 255, 0.08) 46%,
+    rgba(200, 234, 255, 0.02) 68%,
     transparent 82%
   );
   opacity: 0;
   pointer-events: none;
   z-index: 1;
-  transition: opacity 0.22s ease;
+  transition: opacity 0.2s ease;
 }
 
 html.dark .acrylic-tinted[data-acrylic-specular]::after {
   background: radial-gradient(
     220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(210, 235, 255, 0.12) 22%,
-    rgba(186, 230, 253, 0.05) 46%,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(210, 238, 255, 0.14) 22%,
+    rgba(186, 230, 253, 0.055) 46%,
     rgba(186, 230, 253, 0.015) 68%,
     transparent 82%
   );
@@ -399,8 +449,8 @@ html.dark .acrylic-tinted[data-acrylic-specular]::after {
 html[data-monet="true"] .acrylic-tinted[data-acrylic-specular]::after {
   background: radial-gradient(
     220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.38) 0%,
-    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.18) 22%,
+    rgba(255, 255, 255, 0.46) 0%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.20) 22%,
     rgba(var(--monet-accent-rgb, 255, 255, 255), 0.08) 46%,
     rgba(var(--monet-accent-rgb, 255, 255, 255), 0.02) 68%,
     transparent 82%
@@ -410,58 +460,62 @@ html[data-monet="true"] .acrylic-tinted[data-acrylic-specular]::after {
 html.dark[data-monet="true"] .acrylic-tinted[data-acrylic-specular]::after {
   background: radial-gradient(
     220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.14) 22%,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.16) 22%,
     rgba(var(--monet-accent-rgb, 186, 230, 253), 0.06) 46%,
     rgba(var(--monet-accent-rgb, 186, 230, 253), 0.018) 68%,
     transparent 82%
   );
 }
 
-/* 质量模式：更宽更舒展的光学追光光晕 */
+/* 质量模式：清亮饱满的液态水滴折射追光 + 边缘点亮反馈 */
 html[data-glass-quality="quality"] .acrylic-tinted[data-acrylic-specular]::after {
   background: radial-gradient(
     260px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.42) 0%,
-    rgba(255, 255, 255, 0.24) 22%,
-    rgba(255, 255, 255, 0.11) 46%,
-    rgba(255, 255, 255, 0.03) 68%,
+    rgba(255, 255, 255, 0.52) 0%,
+    rgba(255, 255, 255, 0.28) 22%,
+    rgba(216, 240, 255, 0.11) 46%,
+    rgba(200, 234, 255, 0.03) 68%,
     transparent 84%
   );
-  transition: opacity 0.26s ease;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+  transition: opacity 0.22s ease;
 }
 
 html.dark[data-glass-quality="quality"] .acrylic-tinted[data-acrylic-specular]::after {
   background: radial-gradient(
     260px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.26) 0%,
-    rgba(210, 235, 255, 0.14) 22%,
-    rgba(186, 230, 253, 0.065) 46%,
-    rgba(186, 230, 253, 0.02) 68%,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(210, 238, 255, 0.17) 22%,
+    rgba(186, 230, 253, 0.075) 46%,
+    rgba(186, 230, 253, 0.022) 68%,
     transparent 84%
   );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
 
 html[data-monet="true"][data-glass-quality="quality"] .acrylic-tinted[data-acrylic-specular]::after {
   background: radial-gradient(
     260px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.44) 0%,
-    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.22) 22%,
-    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.10) 46%,
-    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.028) 68%,
+    rgba(255, 255, 255, 0.54) 0%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.26) 22%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.11) 46%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.03) 68%,
     transparent 84%
   );
+  box-shadow: inset 0 0 0 1px rgba(var(--monet-accent-rgb, 255, 255, 255), 0.26);
 }
 
 html.dark[data-monet="true"][data-glass-quality="quality"] .acrylic-tinted[data-acrylic-specular]::after {
   background: radial-gradient(
     260px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
-    rgba(255, 255, 255, 0.26) 0%,
-    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.16) 22%,
-    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.075) 46%,
-    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.02) 68%,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.20) 22%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.085) 46%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.024) 68%,
     transparent 84%
   );
+  box-shadow: inset 0 0 0 1px rgba(var(--monet-accent-rgb, 255, 255, 255), 0.18);
 }
 
 .acrylic-tinted[data-acrylic-specular][data-acrylic-lit="true"]::after {

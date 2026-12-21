@@ -170,9 +170,9 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     settingId: 'glassQuality',
     tabId: 'appearance',
     tabLabel: '玻璃与外观',
-    title: '玻璃渲染模式',
-    description: '在流畅性能模式与高精度光学质量模式之间切换',
-    keywords: ['玻璃渲染', '柔光', '精度', '质量模式', '性能模式', '毛玻璃', '模糊', '粗糙', 'quality', 'performance'],
+    title: '液态玻璃渲染模式',
+    description: '在流畅性能模式与光学折射质量模式之间切换',
+    keywords: ['液态玻璃', '折射', 'liquid', '玻璃渲染', '柔光', '精度', '质量模式', '性能模式', '毛玻璃', '模糊', '粗糙', 'quality', 'performance'],
   },
   {
     settingId: 'darkModePreference',

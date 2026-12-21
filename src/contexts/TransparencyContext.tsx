@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
 import { WallpaperResolution, GlassQuality, ColorOption } from '@/types/settings';
+import { ensureLiquidGlassFilters } from '@/lib/acrylicEngine';
 import type { MonetPalette } from '@/utils/imageColorAnalyzer';
 
 export type { WallpaperResolution, GlassQuality, ColorOption };
@@ -564,6 +565,9 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem('glassQuality', glassQuality);
     document.documentElement.setAttribute('data-glass-quality', glassQuality);
+    if (glassQuality === 'quality') {
+      ensureLiquidGlassFilters();
+    }
   }, [glassQuality]);
 
   // 派生实际生效的玻璃染色色调
