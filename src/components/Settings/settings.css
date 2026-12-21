@@ -26,13 +26,13 @@ html.dark .st-card {
 }
 
 .st-row-highlight {
-  background: rgba(59, 130, 246, 0.09);
-  box-shadow: inset 3px 0 0 #2563eb;
+  background: rgba(var(--monet-accent-rgb, 59, 130, 246), 0.10);
+  box-shadow: inset 3px 0 0 var(--monet-accent, #2563eb);
 }
 
 html.dark .st-row-highlight {
-  background: rgba(96, 165, 250, 0.12);
-  box-shadow: inset 3px 0 0 #60a5fa;
+  background: rgba(var(--monet-accent-rgb, 96, 165, 250), 0.13);
+  box-shadow: inset 3px 0 0 var(--monet-accent, #60a5fa);
 }
 
 /* Win 11 Fluent 极简滑轨（覆盖 index.css 全局粗滑轨） */
@@ -56,7 +56,7 @@ input[type='range'].st-slider::-webkit-slider-thumb {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #2563eb;
+  background: var(--monet-accent, #2563eb);
   border: 2.5px solid #ffffff;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
   margin-top: -6px;
@@ -65,7 +65,7 @@ input[type='range'].st-slider::-webkit-slider-thumb {
 
 input[type='range'].st-slider::-webkit-slider-thumb:hover {
   transform: scale(1.1);
-  background: #1d4ed8;
+  background: var(--monet-accent, #1d4ed8);
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
 }
 
@@ -80,7 +80,7 @@ input[type='range'].st-slider::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #2563eb;
+  background: var(--monet-accent, #2563eb);
   border: 2.5px solid #ffffff;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
   transition: transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
@@ -91,13 +91,13 @@ html.dark input[type='range'].st-slider::-webkit-slider-runnable-track {
 }
 
 html.dark input[type='range'].st-slider::-webkit-slider-thumb {
-  background: #60a5fa;
+  background: var(--monet-accent, #60a5fa);
   border: 2.5px solid #1e293b;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
 
 html.dark input[type='range'].st-slider::-webkit-slider-thumb:hover {
-  background: #93c5fd;
+  background: var(--monet-accent, #93c5fd);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 
@@ -106,7 +106,7 @@ html.dark input[type='range'].st-slider::-moz-range-track {
 }
 
 html.dark input[type='range'].st-slider::-moz-range-thumb {
-  background: #60a5fa;
+  background: var(--monet-accent, #60a5fa);
   border: 2.5px solid #1e293b;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }

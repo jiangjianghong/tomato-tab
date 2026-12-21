@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
 import { WallpaperResolution, ColorOption } from '@/types/settings';
+import type { MonetPalette } from '@/utils/imageColorAnalyzer';
 
 export type { WallpaperResolution, ColorOption };
 
@@ -53,6 +54,10 @@ interface TransparencyContextType {
   darkModePreference: 'system' | 'on' | 'off' | 'scheduled'; // 夜间模式偏好
   darkModeScheduleStart: string; // 定时开始时间 HH:mm
   darkModeScheduleEnd: string; // 定时结束时间 HH:mm
+  monetColorEnabled: boolean; // 莫奈壁纸动态取色开关
+  monetPalette: MonetPalette | null; // 当前壁纸提取的莫奈调色板
+  effectiveCardColor: string; // 实际生效的卡片染色 RGB
+  effectiveSearchBarColor: string; // 实际生效的搜索框染色 RGB
   setCardOpacity: (opacity: number) => void;
   setSearchBarOpacity: (opacity: number) => void;
   setParallaxEnabled: (enabled: boolean) => void;
@@ -89,6 +94,8 @@ interface TransparencyContextType {
   setDarkModePreference: (preference: 'system' | 'on' | 'off' | 'scheduled') => void;
   setDarkModeScheduleStart: (time: string) => void;
   setDarkModeScheduleEnd: (time: string) => void;
+  setMonetColorEnabled: (enabled: boolean) => void;
+  setMonetPalette: (palette: MonetPalette | null) => void;
   setIsSlowMotion: (value: boolean) => void;
 }
 
@@ -318,6 +325,13 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     return saved || '06:00'; // 默认早上6点
   });
 
+  // 莫奈壁纸动态取色开关与当前调色板
+  const [monetColorEnabled, setMonetColorEnabled] = useState(() => {
+    const saved = localStorage.getItem('monetColorEnabled');
+    return saved === 'true';
+  });
+  const [monetPalette, setMonetPalette] = useState<MonetPalette | null>(null);
+
   // 判断当前时间是否在定时范围内
   const isInScheduledTime = (start: string, end: string): boolean => {
     const now = new Date();
@@ -535,6 +549,49 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('darkModeScheduleEnd', darkModeScheduleEnd);
   }, [darkModeScheduleEnd]);
 
+  useEffect(() => {
+    localStorage.setItem('monetColorEnabled', monetColorEnabled.toString());
+  }, [monetColorEnabled]);
+
+  // 派生实际生效的玻璃染色色调
+  const effectiveCardColor = useMemo(() => {
+    if (monetColorEnabled && monetPalette) {
+      return darkMode ? monetPalette.tintDarkRgb : monetPalette.tintLightRgb;
+    }
+    return cardColor;
+  }, [monetColorEnabled, monetPalette, darkMode, cardColor]);
+
+  const effectiveSearchBarColor = useMemo(() => {
+    if (monetColorEnabled && monetPalette) {
+      return darkMode ? monetPalette.tintDarkRgb : monetPalette.tintLightRgb;
+    }
+    return searchBarColor;
+  }, [monetColorEnabled, monetPalette, darkMode, searchBarColor]);
+
+  // 莫奈动态取色 CSS 变量注入
+  useEffect(() => {
+    const root = document.documentElement;
+    if (monetColorEnabled && monetPalette) {
+      const accentRgb = darkMode ? monetPalette.accentDarkRgb : monetPalette.accentLightRgb;
+      const secondaryRgb = darkMode
+        ? monetPalette.secondaryDarkRgb
+        : monetPalette.secondaryLightRgb;
+      const tintRgb = darkMode ? monetPalette.tintDarkRgb : monetPalette.tintLightRgb;
+
+      root.setAttribute('data-monet', 'true');
+      root.style.setProperty('--monet-accent-rgb', accentRgb);
+      root.style.setProperty('--monet-accent', `rgb(${accentRgb})`);
+      root.style.setProperty('--monet-secondary-rgb', secondaryRgb);
+      root.style.setProperty('--monet-tint-rgb', tintRgb);
+    } else {
+      root.removeAttribute('data-monet');
+      root.style.removeProperty('--monet-accent-rgb');
+      root.style.removeProperty('--monet-accent');
+      root.style.removeProperty('--monet-secondary-rgb');
+      root.style.removeProperty('--monet-tint-rgb');
+    }
+  }, [monetColorEnabled, monetPalette, darkMode]);
+
   // 夜间模式主题应用
   useEffect(() => {
     const theme = darkMode ? 'dark' : 'light';
@@ -580,6 +637,10 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     darkModePreference,
     darkModeScheduleStart,
     darkModeScheduleEnd,
+    monetColorEnabled,
+    monetPalette,
+    effectiveCardColor,
+    effectiveSearchBarColor,
     isSlowMotion,
     setCardOpacity,
     setSearchBarOpacity,
@@ -617,11 +678,13 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     setDarkModePreference,
     setDarkModeScheduleStart,
     setDarkModeScheduleEnd,
+    setMonetColorEnabled,
+    setMonetPalette,
     setIsSlowMotion,
   }), [
     cardOpacity, searchBarOpacity, parallaxEnabled, wallpaperResolution, isSettingsOpen, isSearchFocused, cardColor, searchBarColor,
     autoSyncEnabled, autoSyncInterval, searchInNewTab, autoSortEnabled, timeComponentEnabled, showFullDate, showSeconds, showWeekday,
-    showYear, showMonth, showDay, dateDisplayMode, searchBarBorderRadius, animationStyle, workCountdownEnabled, lunchTime, offWorkTime, aiIconDisplayMode, aiIconOrder, atmosphereMode, atmosphereParticleCount, atmosphereWindEnabled, snowParallaxEnabled, darkOverlayEnabled, darkOverlayMode, darkMode, darkModePreference, darkModeScheduleStart, darkModeScheduleEnd, isSlowMotion
+    showYear, showMonth, showDay, dateDisplayMode, searchBarBorderRadius, animationStyle, workCountdownEnabled, lunchTime, offWorkTime, aiIconDisplayMode, aiIconOrder, atmosphereMode, atmosphereParticleCount, atmosphereWindEnabled, snowParallaxEnabled, darkOverlayEnabled, darkOverlayMode, darkMode, darkModePreference, darkModeScheduleStart, darkModeScheduleEnd, monetColorEnabled, monetPalette, effectiveCardColor, effectiveSearchBarColor, isSlowMotion
   ]);
 
   return (

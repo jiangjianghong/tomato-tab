@@ -159,6 +159,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     keywords: ['卡片颜色', '卡片色调', '配色'],
   },
   {
+    settingId: 'monetColorEnabled',
+    tabId: 'appearance',
+    tabLabel: '玻璃与外观',
+    title: '跟随壁纸莫奈取色',
+    description: '自动提取当前壁纸主色，动态渲染亚克力玻璃、控件与光晕',
+    keywords: ['莫奈', '莫奈取色', '壁纸取色', '动态取色', '主题色', 'monet', '跟随壁纸'],
+  },
+  {
     settingId: 'darkModePreference',
     tabId: 'theme',
     tabLabel: '主题与显示',

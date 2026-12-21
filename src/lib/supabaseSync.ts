@@ -49,6 +49,7 @@ export interface UserSettings {
   darkModePreference?: 'system' | 'on' | 'off' | 'scheduled';
   darkModeScheduleStart?: string; // HH:mm
   darkModeScheduleEnd?: string; // HH:mm
+  monetColorEnabled?: boolean;
   lastSync: string;
 }
 
@@ -219,35 +220,51 @@ export const saveUserSettings = async (
         dark_mode_preference: validatedSettings.darkModePreference ?? 'system',
         dark_mode_schedule_start: validatedSettings.darkModeScheduleStart ?? '22:00',
         dark_mode_schedule_end: validatedSettings.darkModeScheduleEnd ?? '06:00',
+        monet_color_enabled: validatedSettings.monetColorEnabled ?? false,
         last_sync: syncTimestamp,
       };
+
+      const isMissingColumnError = (err: { code?: string; message?: string }) =>
+        err.code === '42703' ||
+        Boolean(err.message?.includes('column')) ||
+        Boolean(err.message?.includes('does not exist'));
 
       const { error } = await supabase.from(TABLES.USER_SETTINGS).upsert(fullData);
 
       if (error) {
-        // 如果新字段导致错误，回退到基本字段
-        if (
-          error.code === '42703' ||
-          error.message?.includes('column') ||
-          error.message?.includes('does not exist')
-        ) {
-          logger.sync.warn('新字段暂不可用，使用基本字段同步', { error: error.message });
+        // 如果新列 monet_color_enabled 尚未迁移，先剔除该列重试其余全部字段
+        if (isMissingColumnError(error)) {
+          logger.sync.warn('尝试兼容旧表结构（剔除 monet_color_enabled 后重试）', {
+            error: error.message,
+          });
+          const { monet_color_enabled: _omitMonet, ...withoutMonetData } = fullData;
+          const { error: retryError } = await supabase
+            .from(TABLES.USER_SETTINGS)
+            .upsert(withoutMonetData);
 
-          const basicData = {
-            id: user.id,
-            card_opacity: settings.cardOpacity,
-            search_bar_opacity: settings.searchBarOpacity,
-            parallax_enabled: settings.parallaxEnabled,
-            wallpaper_resolution: settings.wallpaperResolution,
-            theme: settings.theme,
-            last_sync: syncTimestamp,
-          };
+          if (!retryError) {
+            logger.sync.info('兼容同步成功（不含 monet_color_enabled）');
+          } else if (isMissingColumnError(retryError)) {
+            logger.sync.warn('新字段暂不可用，使用基本字段同步', { error: retryError.message });
 
-          const { error: basicError } = await supabase.from(TABLES.USER_SETTINGS).upsert(basicData);
+            const basicData = {
+              id: user.id,
+              card_opacity: settings.cardOpacity,
+              search_bar_opacity: settings.searchBarOpacity,
+              parallax_enabled: settings.parallaxEnabled,
+              wallpaper_resolution: settings.wallpaperResolution,
+              theme: settings.theme,
+              last_sync: syncTimestamp,
+            };
 
-          if (basicError) throw basicError;
+            const { error: basicError } = await supabase.from(TABLES.USER_SETTINGS).upsert(basicData);
 
-          logger.sync.info('基本字段同步成功，新字段将在数据库迁移后可用');
+            if (basicError) throw basicError;
+
+            logger.sync.info('基本字段同步成功，新字段将在数据库迁移后可用');
+          } else {
+            throw retryError;
+          }
         } else {
           throw error;
         }
@@ -334,6 +351,8 @@ export const getUserSettings = async (user: User): Promise<UserSettings | null> 
         darkModePreference: data.dark_mode_preference ?? 'system',
         darkModeScheduleStart: data.dark_mode_schedule_start ?? '22:00',
         darkModeScheduleEnd: data.dark_mode_schedule_end ?? '06:00',
+        monetColorEnabled:
+          data.monet_color_enabled !== undefined ? Boolean(data.monet_color_enabled) : false,
         lastSync: data.last_sync,
       };
     } else {

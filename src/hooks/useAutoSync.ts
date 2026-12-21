@@ -38,6 +38,7 @@ export function useAutoSync(websites: WebsiteData[], dataInitialized: boolean = 
     darkModePreference,
     darkModeScheduleStart,
     darkModeScheduleEnd,
+    monetColorEnabled,
   } = useTransparency();
 
   // 用于存储上次同步的数据指纹，避免重复同步
@@ -140,6 +141,7 @@ export function useAutoSync(websites: WebsiteData[], dataInitialized: boolean = 
         darkModePreference,
         darkModeScheduleStart,
         darkModeScheduleEnd,
+        monetColorEnabled,
         lastSync: new Date().toISOString(),
       };
 
@@ -199,6 +201,7 @@ export function useAutoSync(websites: WebsiteData[], dataInitialized: boolean = 
               darkModePreference,
               darkModeScheduleStart,
               darkModeScheduleEnd,
+              monetColorEnabled,
             },
           });
           lastSyncDataRef.current = currentDataFingerprint;
@@ -254,6 +257,7 @@ export function useAutoSync(websites: WebsiteData[], dataInitialized: boolean = 
       darkModePreference,
       darkModeScheduleStart,
       darkModeScheduleEnd,
+      monetColorEnabled,
       updateSyncStatus,
     ]
   );
@@ -320,6 +324,7 @@ export function useAutoSync(websites: WebsiteData[], dataInitialized: boolean = 
         darkModePreference,
         darkModeScheduleStart,
         darkModeScheduleEnd,
+        monetColorEnabled,
       },
     });
 
@@ -407,6 +412,7 @@ export function useAutoSync(websites: WebsiteData[], dataInitialized: boolean = 
     darkModePreference,
     darkModeScheduleStart,
     darkModeScheduleEnd,
+    monetColorEnabled,
     performSync,
     dataInitialized,
   ]);

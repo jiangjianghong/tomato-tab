@@ -135,7 +135,7 @@ export function FluentToggle({
       onClick={() => onChange(!checked)}
       className={`relative inline-flex w-10 h-[22px] items-center rounded-full p-[3px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex-shrink-0 ${
         checked
-          ? 'bg-blue-600 dark:bg-blue-500'
+          ? 'bg-[var(--monet-accent,#2563eb)] dark:bg-[var(--monet-accent,#3b82f6)]'
           : 'bg-slate-900/[0.18] dark:bg-white/20 hover:bg-slate-900/25 dark:hover:bg-white/28'
       }`}
     >
@@ -275,7 +275,7 @@ export function SliderControl({
           value={value}
           onChange={onChange}
           darkMode={darkMode}
-          fillColor={darkMode ? '#60a5fa' : '#2563eb'}
+          fillColor={darkMode ? 'var(--monet-accent, #60a5fa)' : 'var(--monet-accent, #2563eb)'}
           trackColor="rgba(15, 23, 42, 0.12)"
           darkTrackColor="rgba(255, 255, 255, 0.14)"
           className="w-full st-slider"

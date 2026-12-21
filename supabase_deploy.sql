@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS user_settings (
   dark_mode_preference TEXT DEFAULT 'system',
   dark_mode_schedule_start TEXT DEFAULT '22:00',
   dark_mode_schedule_end TEXT DEFAULT '06:00',
+  monet_color_enabled BOOLEAN DEFAULT false,
   -- Meta
   last_sync TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),

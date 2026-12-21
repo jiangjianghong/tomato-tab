@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 import { useTransparency } from '@/contexts/TransparencyContext';
+import { getCurrentSeasonInfo } from '@/utils/solarTerms';
 import {
   FluentToggle,
   SegmentedControl,
@@ -126,6 +127,8 @@ export default function GeneralInteractionPanel({
     darkMode,
   } = useTransparency();
 
+  const seasonInfo = getCurrentSeasonInfo();
+
   return (
     <div className="space-y-6">
       {/* 常规行为 */}
@@ -188,7 +191,7 @@ export default function GeneralInteractionPanel({
           title="粒子氛围模式"
           description={
             atmosphereMode === 'auto'
-              ? '根据当前季节自动匹配飘落效果'
+              ? `当前为${seasonInfo.seasonName}，已自动匹配「${seasonInfo.atmosphereName}」效果（春樱 · 夏萤 · 秋叶 · 冬雪）`
               : atmosphereMode === 'off'
                 ? '已关闭背景氛围粒子，节省 GPU 资源'
                 : '在空白背景区域渲染柔和的动态粒子氛围'

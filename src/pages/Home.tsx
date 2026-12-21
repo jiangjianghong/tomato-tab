@@ -18,8 +18,13 @@ import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { logger } from '@/utils/logger';
 import { customWallpaperManager } from '@/lib/customWallpaperManager';
 import OfflineBanner from '@/components/OfflineBanner';
-import { isWinterSeason, isAutumnSeason } from '@/utils/solarTerms';
-import { shouldApplyOverlay, clearAllColorCache } from '@/utils/imageColorAnalyzer';
+import { getSeasonAtmosphere } from '@/utils/solarTerms';
+import {
+  shouldApplyOverlay,
+  clearAllColorCache,
+  extractMonetPalette,
+  extractMonetPaletteFromVideo,
+} from '@/utils/imageColorAnalyzer';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 
 const SnowEffect = lazy(() => import('@/components/effects/SnowEffect'));
@@ -54,6 +59,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     darkOverlayMode,
     isSlowMotion,
     setIsSlowMotion,
+    setMonetPalette,
   } = useTransparency();
   const { isWorkspaceOpen, setIsWorkspaceOpen } = useWorkspace();
   const { isMobile, getGridClasses, getSearchBarLayout } = useResponsiveLayout();
@@ -103,22 +109,48 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
   const [isFavorited, setIsFavorited] = useState(false);
   const [isAlreadyFavorited, setIsAlreadyFavorited] = useState(false);
   const [smartOverlayNeeded, setSmartOverlayNeeded] = useState(false); // 智能模式下是否需要遮罩
+  const currentCustomIdRef = useRef<string | undefined>(undefined);
+  const [todayKey, setTodayKey] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  });
+
+  // 跨天检测：长时间开启标签页时自动刷新节气季节氛围
+  useEffect(() => {
+    const refreshTodayKey = () => {
+      const now = new Date();
+      const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      setTodayKey((prev) => (prev === key ? prev : key));
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshTodayKey();
+      }
+    };
+
+    const timer = window.setInterval(refreshTodayKey, 30 * 60 * 1000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
 
   // 氛围模式过渡：维护当前正在显示的效果列表（包含正在退场的）
   type AtmosphereKind = 'snow' | 'leaf' | 'cherry' | 'firefly';
   type MountedEffect = { id: string; kind: AtmosphereKind; isExiting: boolean };
   const [mountedEffects, setMountedEffects] = useState<MountedEffect[]>([]);
 
-  // 解析 auto 模式到具体的氛围类型
+  // 解析 auto 模式到具体的氛围类型（四季自动：春樱 · 夏萤 · 秋叶 · 冬雪）
   const resolvedAtmosphere = useMemo<AtmosphereKind | 'off'>(() => {
     if (atmosphereMode === 'auto') {
-      if (isWinterSeason()) return 'snow';
-      if (isAutumnSeason()) return 'leaf';
-      return 'off';
+      return getSeasonAtmosphere();
     }
     if (atmosphereMode === 'off') return 'off';
     return atmosphereMode as AtmosphereKind;
-  }, [atmosphereMode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- todayKey 用于跨天触发季节重新计算
+  }, [atmosphereMode, todayKey]);
 
   // 当解析后的氛围变化时，更新挂载列表：旧的标记退场、新的加入
   useEffect(() => {
@@ -380,9 +412,12 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         }
 
         // 智能遮罩模式：直接复用已解码的 img 元素采样颜色，避免二次创建 Image
+        const wallpaperId =
+          wallpaperResolution === 'custom'
+            ? currentCustomIdRef.current || 'current-custom'
+            : undefined;
         if (darkOverlayModeRef.current === 'smart') {
           try {
-            const wallpaperId = wallpaperResolution === 'custom' ? 'current-custom' : undefined;
             const needsOverlay = await shouldApplyOverlay(url, wallpaperId, img);
             lastColorCheckedUrlRef.current = url;
             if (!cancelled) {
@@ -395,6 +430,16 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
               setSmartOverlayNeeded(false);
             }
           }
+        }
+
+        // 莫奈动态取色：直接复用已解码的 img 元素轻量采样（命中缓存时零开销）
+        try {
+          const palette = await extractMonetPalette(url, wallpaperId, img);
+          if (!cancelled) {
+            setMonetPalette(palette);
+          }
+        } catch (error) {
+          logger.warn('莫奈调色板提取失败:', error);
         }
 
         setBgImage(url);
@@ -429,8 +474,11 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         let isVideo = false;
         if (wallpaperResolution === 'custom') {
           const currentId = await customWallpaperManager.getCurrentWallpaperId();
+          currentCustomIdRef.current = currentId || 'current-custom';
           const currentMeta = customWallpaperManager.getWallpaperMetadataById(currentId);
           isVideo = currentMeta?.type === 'video';
+        } else {
+          currentCustomIdRef.current = undefined;
         }
         if (cancelled) return;
         setBgType(isVideo ? 'video' : 'image');
@@ -464,6 +512,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           logger.warn('❌ 无法获取壁纸，等待后台重试');
           setBgImage('');
           setBgOriginalUrl(undefined);
+          setMonetPalette(null);
           setWallpaperLoaded(true); // 确保不会一直透明
         }
       } catch (error) {
@@ -471,6 +520,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         if (!cancelled) {
           setBgImage('');
           setBgOriginalUrl(undefined);
+          setMonetPalette(null);
           setWallpaperLoaded(true); // 确保不会一直透明
         }
       }
@@ -494,7 +544,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       cancelled = true;
       unsubscribe();
     };
-  }, [wallpaperResolution]); // 分辨率变化时重新加载
+  }, [wallpaperResolution, setMonetPalette]); // 分辨率变化时重新加载
 
   // 智能遮罩模式切换时重新检测颜色（跳过刚刚在 img.onload 中已分析过的相同壁纸）
   useEffect(() => {
@@ -504,7 +554,10 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       }
       const checkColor = async () => {
         try {
-          const wallpaperId = wallpaperResolution === 'custom' ? 'current-custom' : undefined;
+          const wallpaperId =
+            wallpaperResolution === 'custom'
+              ? currentCustomIdRef.current || 'current-custom'
+              : undefined;
           const needsOverlay = await shouldApplyOverlay(bgImage, wallpaperId);
           lastColorCheckedUrlRef.current = bgImage;
           setSmartOverlayNeeded(needsOverlay);
@@ -566,8 +619,9 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     setWebsites((prev) => prev.filter((card) => card.id !== id));
   }, [setWebsites]);
 
-  // 打开新增卡片弹窗（稳定引用，避免内联函数击穿 WebsiteCard 的 memo）
+  // 打开新增卡片弹窗 / 设置弹窗（稳定引用，避免内联函数击穿子组件 memo）
   const handleAddCard = useCallback(() => setShowAddCardModal(true), []);
+  const handleOpenSettings = useCallback(() => setShowSettings(true), []);
 
   // 页面空闲时仅对尚未本地缓存的自动图标做一次轻量补全（避免与视口懒加载重复抢并发）
   useEffect(() => {
@@ -764,11 +818,19 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           muted
           playsInline
           onLoadedData={() => {
+            if (videoRef.current) {
+              const palette = extractMonetPaletteFromVideo(
+                videoRef.current,
+                currentCustomIdRef.current || 'current-custom'
+              );
+              setMonetPalette(palette);
+            }
             requestAnimationFrame(() => setWallpaperLoaded(true));
           }}
           onError={() => {
             setWallpaperLoaded(true);
             setBgImage(''); // 清空视频 URL，避免降级后被当作图片重复请求
+            setMonetPalette(null);
             setBgType('image'); // 降级为图片模式
           }}
           style={{
@@ -921,7 +983,11 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           </p>
           {/* 时间组件始终渲染，通过透明度控制显示，避免影响布局 */}
           <TimeDisplay />
-          <SearchBar websites={websites} onOpenSettings={() => setShowSettings(true)} />
+          <SearchBar
+            websites={websites}
+            onOpenSettings={handleOpenSettings}
+            onTriggerSync={triggerSync}
+          />
         </div>
 
         <div className={classes.cardContainer}>

@@ -198,6 +198,8 @@ function SettingsComponent({
     setDarkModeScheduleStart,
     darkModeScheduleEnd,
     setDarkModeScheduleEnd,
+    monetColorEnabled,
+    setMonetColorEnabled,
   } = useTransparency();
 
   const { currentUser } = useAuth();
@@ -686,6 +688,7 @@ function SettingsComponent({
         darkModePreference,
         darkModeScheduleStart,
         darkModeScheduleEnd,
+        monetColorEnabled,
         lastSync: new Date().toISOString(),
       };
 
@@ -754,6 +757,7 @@ function SettingsComponent({
         setDarkModePreference(cloudSettings.darkModePreference ?? 'system');
         setDarkModeScheduleStart(cloudSettings.darkModeScheduleStart ?? '22:00');
         setDarkModeScheduleEnd(cloudSettings.darkModeScheduleEnd ?? '06:00');
+        setMonetColorEnabled(cloudSettings.monetColorEnabled ?? false);
 
         localStorage.setItem('theme', cloudSettings.theme || 'light');
       }

@@ -54,6 +54,7 @@ function AppContent() {
     setAutoSyncEnabled,
     setAutoSyncInterval,
     setAutoSortEnabled,
+    setMonetColorEnabled,
   } = useTransparency();
 
   // 云端数据管理
@@ -174,6 +175,9 @@ function AppContent() {
       setAutoSyncEnabled(cloudSettings.autoSyncEnabled);
       setAutoSyncInterval(cloudSettings.autoSyncInterval);
       setAutoSortEnabled(cloudSettings.autoSortEnabled ?? false);
+      if (typeof cloudSettings.monetColorEnabled === 'boolean') {
+        setMonetColorEnabled(cloudSettings.monetColorEnabled);
+      }
 
       if (cloudSettings.theme) {
         localStorage.setItem('theme', cloudSettings.theme);
@@ -203,6 +207,7 @@ function AppContent() {
     setAutoSyncEnabled,
     setAutoSyncInterval,
     setAutoSortEnabled,
+    setMonetColorEnabled,
   ]);
 
   // 持久化到存储管理器（仅在数据初始化完成后）

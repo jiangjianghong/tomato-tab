@@ -20,7 +20,29 @@ interface ColorCache {
     [key: string]: CachedColorResult;
 }
 
+export interface MonetPalette {
+  sourceHex: string; // 壁纸提取的主色 HEX
+  accentLightRgb: string; // 浅色模式 UI 强调色 "r, g, b"
+  accentLightHex: string;
+  accentDarkRgb: string; // 深色模式 UI 强调色 "r, g, b"
+  accentDarkHex: string;
+  secondaryLightRgb: string; // 浅色辅助色 "r, g, b"
+  secondaryDarkRgb: string; // 深色辅助色 "r, g, b"
+  tintLightRgb: string; // 浅色模式玻璃染色基色
+  tintDarkRgb: string; // 深色模式玻璃染色基色
+  swatches: string[]; // 4 个代表性 HEX 色块
+}
+
+interface CachedMonetResult extends MonetPalette {
+  timestamp: number;
+}
+
+interface MonetCache {
+  [key: string]: CachedMonetResult;
+}
+
 const CACHE_KEY = 'wallpaper-color-cache';
+const MONET_CACHE_KEY = 'wallpaper-monet-cache-v1';
 const CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000; // 缓存有效期7天
 
 /**
@@ -120,22 +142,73 @@ export function deleteCachedColorResult(cacheKey: string): void {
     }
 }
 
+function getMonetCache(): MonetCache {
+  try {
+    const cached = localStorage.getItem(MONET_CACHE_KEY);
+    return cached ? JSON.parse(cached) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveMonetCache(cache: MonetCache): void {
+  try {
+    localStorage.setItem(MONET_CACHE_KEY, JSON.stringify(cache));
+  } catch (error) {
+    console.warn('保存莫奈颜色缓存失败:', error);
+  }
+}
+
+function getCachedMonetResult(cacheKey: string): MonetPalette | null {
+  const cache = getMonetCache();
+  const cached = cache[cacheKey];
+  if (!cached) return null;
+
+  if (Date.now() - cached.timestamp > CACHE_MAX_AGE) {
+    delete cache[cacheKey];
+    saveMonetCache(cache);
+    return null;
+  }
+
+  const { timestamp: _timestamp, ...palette } = cached;
+  return palette;
+}
+
+function cacheMonetResult(cacheKey: string, palette: MonetPalette): void {
+  const cache = getMonetCache();
+  const now = Date.now();
+  Object.keys(cache).forEach((key) => {
+    if (now - cache[key].timestamp > CACHE_MAX_AGE) {
+      delete cache[key];
+    }
+  });
+  cache[cacheKey] = { ...palette, timestamp: now };
+  saveMonetCache(cache);
+}
+
 /**
  * 清除所有颜色缓存
  */
 export function clearAllColorCache(): void {
-    try {
-        localStorage.removeItem(CACHE_KEY);
-    } catch (error) {
-        console.warn('清除颜色缓存失败:', error);
-    }
+  try {
+    localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem(MONET_CACHE_KEY);
+  } catch (error) {
+    console.warn('清除颜色缓存失败:', error);
+  }
 }
 
 /**
  * 清除自定义壁纸的颜色缓存
  */
 export function clearCustomWallpaperColorCache(wallpaperId: string): void {
-    deleteCachedColorResult(`custom:${wallpaperId}`);
+  deleteCachedColorResult(`custom:${wallpaperId}`);
+  const cache = getMonetCache();
+  const key = `custom:${wallpaperId}`;
+  if (cache[key]) {
+    delete cache[key];
+    saveMonetCache(cache);
+  }
 }
 
 /**
@@ -295,4 +368,375 @@ export async function shouldApplyOverlay(
     });
 
     return result.isLight;
+}
+
+// ========================= 莫奈壁纸取色 =========================
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function rgbToHsl(r: number, g: number, b: number): { h: number; s: number; l: number } {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+
+  if (max === min) {
+    return { h: 0, s: 0, l };
+  }
+
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+
+  switch (max) {
+    case rn:
+      h = (gn - bn) / d + (gn < bn ? 6 : 0);
+      break;
+    case gn:
+      h = (bn - rn) / d + 2;
+      break;
+    default:
+      h = (rn - gn) / d + 4;
+      break;
+  }
+
+  return { h: h * 60, s, l };
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const hn = ((h % 360) + 360) % 360;
+  const sn = clamp01(s);
+  const ln = clamp01(l);
+
+  const c = (1 - Math.abs(2 * ln - 1)) * sn;
+  const x = c * (1 - Math.abs(((hn / 60) % 2) - 1));
+  const m = ln - c / 2;
+
+  let rn = 0;
+  let gn = 0;
+  let bn = 0;
+
+  if (hn < 60) {
+    rn = c;
+    gn = x;
+  } else if (hn < 120) {
+    rn = x;
+    gn = c;
+  } else if (hn < 180) {
+    gn = c;
+    bn = x;
+  } else if (hn < 240) {
+    gn = x;
+    bn = c;
+  } else if (hn < 300) {
+    rn = x;
+    bn = c;
+  } else {
+    rn = c;
+    bn = x;
+  }
+
+  return [
+    Math.round((rn + m) * 255),
+    Math.round((gn + m) * 255),
+    Math.round((bn + m) * 255),
+  ];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function rgbTupleToString(rgb: [number, number, number]): string {
+  return `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`;
+}
+
+function hueDistance(a: number, b: number): number {
+  const diff = Math.abs(a - b) % 360;
+  return diff > 180 ? 360 - diff : diff;
+}
+
+function buildMonetPalette(
+  primaryHue: number,
+  primarySat: number,
+  primaryLight: number,
+  secondaryHue: number,
+  secondarySat: number,
+  sourceRgb: [number, number, number]
+): MonetPalette {
+  const isNeutral = primarySat < 0.12;
+
+  const accentLightS = isNeutral ? 0.18 : Math.min(0.68, Math.max(0.42, primarySat * 1.05));
+  const accentLightL = Math.min(0.48, Math.max(0.36, primaryLight * 0.85));
+  const accentLightTuple = hslToRgb(primaryHue, accentLightS, accentLightL);
+
+  const accentDarkS = isNeutral ? 0.22 : Math.min(0.76, Math.max(0.48, primarySat * 1.08));
+  const accentDarkL = Math.min(0.76, Math.max(0.64, primaryLight + 0.18));
+  const accentDarkTuple = hslToRgb(primaryHue, accentDarkS, accentDarkL);
+
+  const secLightS = isNeutral ? 0.16 : Math.min(0.62, Math.max(0.34, secondarySat * 0.95));
+  const secLightTuple = hslToRgb(secondaryHue, secLightS, 0.52);
+
+  const secDarkS = isNeutral ? 0.2 : Math.min(0.7, Math.max(0.4, secondarySat));
+  const secDarkTuple = hslToRgb(secondaryHue, secDarkS, 0.68);
+
+  const tintLightS = isNeutral ? 0.12 : Math.min(0.46, Math.max(0.22, primarySat * 0.72));
+  const tintLightTuple = hslToRgb(primaryHue, tintLightS, 0.74);
+
+  const tintDarkS = isNeutral ? 0.14 : Math.min(0.48, Math.max(0.24, primarySat * 0.74));
+  const tintDarkTuple = hslToRgb(primaryHue, tintDarkS, 0.28);
+
+  const sourceHex = rgbToHex(sourceRgb[0], sourceRgb[1], sourceRgb[2]);
+  const accentLightHex = rgbToHex(...accentLightTuple);
+  const accentDarkHex = rgbToHex(...accentDarkTuple);
+  const secondaryHex = rgbToHex(...secDarkTuple);
+  const tintLightHex = rgbToHex(...tintLightTuple);
+  const tintDarkHex = rgbToHex(...tintDarkTuple);
+
+  // 4 个代表性展示色块（去重后补齐）
+  const candidates = [sourceHex, secondaryHex, tintLightHex, tintDarkHex, accentLightHex, accentDarkHex];
+  const swatches: string[] = [];
+  for (const hex of candidates) {
+    if (!swatches.includes(hex)) {
+      swatches.push(hex);
+    }
+    if (swatches.length === 4) break;
+  }
+
+  return {
+    sourceHex,
+    accentLightRgb: rgbTupleToString(accentLightTuple),
+    accentLightHex,
+    accentDarkRgb: rgbTupleToString(accentDarkTuple),
+    accentDarkHex,
+    secondaryLightRgb: rgbTupleToString(secLightTuple),
+    secondaryDarkRgb: rgbTupleToString(secDarkTuple),
+    tintLightRgb: rgbTupleToString(tintLightTuple),
+    tintDarkRgb: rgbTupleToString(tintDarkTuple),
+    swatches,
+  };
+}
+
+/**
+ * 从已加载的图片或视频元素采样并生成莫奈动态调色板
+ */
+function sampleMonetPaletteFromSource(
+  source: HTMLImageElement | HTMLVideoElement
+): MonetPalette | null {
+  try {
+    const isVideo = typeof HTMLVideoElement !== 'undefined' && source instanceof HTMLVideoElement;
+    const width = isVideo ? source.videoWidth : (source as HTMLImageElement).naturalWidth;
+    const height = isVideo ? source.videoHeight : (source as HTMLImageElement).naturalHeight;
+    if (!width || !height) {
+      return null;
+    }
+
+    const sampleSize = 36;
+    const canvas = document.createElement('canvas');
+    canvas.width = sampleSize;
+    canvas.height = sampleSize;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return null;
+    }
+
+    ctx.drawImage(source, 0, 0, sampleSize, sampleSize);
+    const pixels = ctx.getImageData(0, 0, sampleSize, sampleSize).data;
+
+    const BUCKETS = 24;
+    const buckets = Array.from({ length: BUCKETS }, () => ({
+      count: 0,
+      sumR: 0,
+      sumG: 0,
+      sumB: 0,
+      sumS: 0,
+      sumL: 0,
+      sumSinH: 0,
+      sumCosH: 0,
+    }));
+
+    let totalR = 0;
+    let totalB = 0;
+    let totalPixels = 0;
+    let totalChromatic = 0;
+
+    for (let i = 0; i < pixels.length; i += 4) {
+      const a = pixels[i + 3];
+      if (a < 128) continue;
+
+      const r = pixels[i];
+      const g = pixels[i + 1];
+      const b = pixels[i + 2];
+
+      totalR += r;
+      totalB += b;
+      totalPixels++;
+
+      const { h, s, l } = rgbToHsl(r, g, b);
+      // 过滤极暗、极亮和近灰像素
+      if (l < 0.08 || l > 0.94 || s < 0.1) continue;
+
+      const bucketIdx = Math.min(BUCKETS - 1, Math.floor(h / 15));
+      const bucket = buckets[bucketIdx];
+      const rad = (h * Math.PI) / 180;
+      bucket.count++;
+      bucket.sumR += r;
+      bucket.sumG += g;
+      bucket.sumB += b;
+      bucket.sumS += s;
+      bucket.sumL += l;
+      bucket.sumSinH += Math.sin(rad);
+      bucket.sumCosH += Math.cos(rad);
+      totalChromatic++;
+    }
+
+    if (totalPixels === 0) {
+      return null;
+    }
+
+    // 黑白或低饱和度壁纸：回退为优雅的蓝灰 / 暖灰中性莫奈色
+    if (totalChromatic < 6) {
+      const avgR = Math.round(totalR / totalPixels);
+      const avgB = Math.round(totalB / totalPixels);
+      const isWarm = avgR >= avgB + 4;
+      const fallbackHue = isWarm ? 30 : 215;
+      const fallbackRgb = hslToRgb(fallbackHue, 0.14, isWarm ? 0.56 : 0.52);
+      return buildMonetPalette(fallbackHue, 0.1, 0.5, (fallbackHue + 28) % 360, 0.1, fallbackRgb);
+    }
+
+    const lightnessBell = (avgL: number): number => {
+      if (avgL >= 0.3 && avgL <= 0.72) return 1;
+      const dist = avgL < 0.3 ? 0.3 - avgL : avgL - 0.72;
+      return Math.max(0.25, 1 - dist * 2.2);
+    };
+
+    const scored = buckets
+      .map((bucket) => {
+        if (bucket.count === 0) return null;
+        const avgS = bucket.sumS / bucket.count;
+        const avgL = bucket.sumL / bucket.count;
+        const avgH =
+          (((Math.atan2(bucket.sumSinH, bucket.sumCosH) * 180) / Math.PI) % 360 + 360) % 360;
+        const score = (bucket.count / totalChromatic) * (0.35 + avgS * 1.15) * lightnessBell(avgL);
+        return {
+          hue: avgH,
+          sat: avgS,
+          light: avgL,
+          rgb: [
+            Math.round(bucket.sumR / bucket.count),
+            Math.round(bucket.sumG / bucket.count),
+            Math.round(bucket.sumB / bucket.count),
+          ] as [number, number, number],
+          score,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => b.score - a.score);
+
+    const primary = scored[0];
+    if (!primary) {
+      return null;
+    }
+
+    // 挑选色相距离 ≥ 35° 的最高分桶作为辅助色，否则取主色相 +30°
+    const secondary = scored.find((item) => hueDistance(item.hue, primary.hue) >= 35);
+    const secondaryHue = secondary ? secondary.hue : (primary.hue + 30) % 360;
+    const secondarySat = secondary ? secondary.sat : primary.sat * 0.9;
+
+    return buildMonetPalette(
+      primary.hue,
+      primary.sat,
+      primary.light,
+      secondaryHue,
+      secondarySat,
+      primary.rgb
+    );
+  } catch (error) {
+    console.warn('莫奈壁纸取色失败:', error);
+    return null;
+  }
+}
+
+/**
+ * 提取图片壁纸的莫奈调色板（支持本地缓存与复用已加载的 img 元素）
+ */
+export async function extractMonetPalette(
+  imageUrl: string,
+  wallpaperId?: string,
+  preloadedImage?: HTMLImageElement
+): Promise<MonetPalette | null> {
+  const cacheKey = generateCacheKey(wallpaperId);
+  const cached = getCachedMonetResult(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  if (preloadedImage && preloadedImage.complete && preloadedImage.naturalWidth > 0) {
+    const palette = sampleMonetPaletteFromSource(preloadedImage);
+    if (palette) {
+      cacheMonetResult(cacheKey, palette);
+      return palette;
+    }
+    return null;
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const img = new Image();
+    if (!imageUrl.startsWith('blob:') && !imageUrl.startsWith('/')) {
+      img.crossOrigin = 'anonymous';
+    }
+
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(null);
+      }
+    }, 5000);
+
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const palette = sampleMonetPaletteFromSource(img);
+      if (palette) {
+        cacheMonetResult(cacheKey, palette);
+      }
+      resolve(palette);
+    };
+
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(null);
+    };
+
+    img.src = imageUrl;
+  });
+}
+
+/**
+ * 从视频壁纸当前帧提取莫奈调色板
+ */
+export function extractMonetPaletteFromVideo(
+  video: HTMLVideoElement,
+  wallpaperId?: string
+): MonetPalette | null {
+  const cacheKey = generateCacheKey(wallpaperId);
+  const cached = getCachedMonetResult(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const palette = sampleMonetPaletteFromSource(video);
+  if (palette) {
+    cacheMonetResult(cacheKey, palette);
+  }
+  return palette;
 }

@@ -287,6 +287,22 @@ html[data-outside-drag='true'] [contenteditable='true'] {
   background: linear-gradient(to bottom, rgb(59 130 246 / 60%), rgb(99 102 241 / 60%));
 }
 
+html[data-monet="true"] .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--monet-accent-rgb, 59, 130, 246), 0.35),
+    rgba(var(--monet-secondary-rgb, 99, 102, 241), 0.35)
+  );
+}
+
+html[data-monet="true"] .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--monet-accent-rgb, 59, 130, 246), 0.65),
+    rgba(var(--monet-secondary-rgb, 99, 102, 241), 0.65)
+  );
+}
+
 /* 现代化滑块样式 —— track 8px / thumb 18px，thumb 通过负 margin-top 居中到 track 中线 */
 input[type='range'] {
   -webkit-appearance: none;

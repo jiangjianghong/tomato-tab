@@ -212,6 +212,8 @@ export const sanitizeUserSettings = (settings: any): UserSettings => {
     ),
     darkModeScheduleStart: sanitizeTime(settings.darkModeScheduleStart, '22:00'),
     darkModeScheduleEnd: sanitizeTime(settings.darkModeScheduleEnd, '06:00'),
+    monetColorEnabled:
+      typeof settings.monetColorEnabled === 'boolean' ? settings.monetColorEnabled : false,
     searchInNewTab:
       typeof settings.searchInNewTab === 'boolean' ? settings.searchInNewTab : true,
     searchBarBorderRadius:

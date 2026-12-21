@@ -715,7 +715,7 @@
                                 <h4 class="font-medium text-gray-700 mb-2">氛围粒子效果 <span class="text-xs text-gray-400 font-normal">默认自动</span></h4>
                                 <ul class="text-sm text-gray-600 space-y-2">
                                     <li class="flex items-center gap-2"><i class="fa-solid fa-wand-magic-sparkles text-violet-400"></i>
-                                        <strong>自动模式</strong>：根据季节智能切换（冬季→雪花、秋季→落叶，其他季节关闭）
+                                        <strong>自动模式</strong>：根据二十四节气四季智能切换（春→樱花、夏→萤火、秋→落叶、冬→雪花）
                                     </li>
                                     <li class="flex items-center gap-2"><i class="fa-solid fa-snowflake text-blue-400"></i>
                                         <strong>雪花飘落</strong>：冬季专属，双层 Canvas 实现远近景深度
@@ -827,69 +827,84 @@
                     <div class="mb-8">
                         <h3 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
                             <i class="fa-solid fa-terminal text-orange-500"></i>
-                            系统级指令 (Commands)
+                            系统级斜杠指令 (Slash Commands)
                         </h3>
+                        <p class="text-xs text-gray-500 mb-3">
+                            普通搜索（例如输入「工作空间」「设置」「番茄」）将直接进行网页搜索，不再被误拦截；在搜索框输入 <code class="bg-gray-100 px-1 py-0.5 rounded">/</code> 即可唤起实时指令联想菜单，支持拼音/中英文模糊筛选、<kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded text-xs">Tab</kbd> 补全与 <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded text-xs">Enter</kbd> 执行。
+                        </p>
                         <div class="overflow-hidden border border-gray-200 rounded-xl">
                             <table class="w-full text-sm text-left">
                                 <thead class="bg-gray-50 text-gray-700 font-semibold">
                                     <tr>
-                                        <th class="px-4 py-3 border-b">指令 (支持中英文)</th>
+                                        <th class="px-4 py-3 border-b">指令</th>
                                         <th class="px-4 py-3 border-b">功能</th>
                                         <th class="px-4 py-3 border-b">示例</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-gray-100">
                                     <tr class="hover:bg-gray-50">
-                                        <td class="px-4 py-2"><code class="bg-gray-100 px-1 py-0.5 rounded">/todo</code>
-                                            或 <code>待办</code></td>
+                                        <td class="px-4 py-2"><code class="bg-gray-100 px-1 py-0.5 rounded">/todo</code></td>
                                         <td class="px-4 py-2">打开待办事项清单</td>
-                                        <td class="px-4 py-2 text-gray-500">todo</td>
+                                        <td class="px-4 py-2 text-gray-500">/todo 或 /待办</td>
                                     </tr>
                                     <tr class="hover:bg-gray-50">
                                         <td class="px-4 py-2"><code
-                                                class="bg-gray-100 px-1 py-0.5 rounded">todo: [内容]</code></td>
-                                        <td class="px-4 py-2"><strong>直接添加</strong>一条待办事项，无需打开弹窗。添加成功后底部显示绿色 Toast 提示</td>
-                                        <td class="px-4 py-2 text-gray-500">todo: 买牛奶</td>
+                                                class="bg-gray-100 px-1 py-0.5 rounded">/todo [内容]</code></td>
+                                        <td class="px-4 py-2"><strong>直接添加</strong>一条待办事项，无需打开弹窗。添加成功后显示绿色提示条</td>
+                                        <td class="px-4 py-2 text-gray-500">/todo 买牛奶</td>
                                     </tr>
                                     <tr class="hover:bg-gray-50">
                                         <td class="px-4 py-2"><code
-                                                class="bg-gray-100 px-1 py-0.5 rounded">workspace</code> 或
-                                            <code>工作</code>
-                                        </td>
+                                                class="bg-gray-100 px-1 py-0.5 rounded">/workspace</code></td>
                                         <td class="px-4 py-2">打开 Notion 工作空间</td>
-                                        <td class="px-4 py-2 text-gray-500">work / 办公 / 工作空间</td>
+                                        <td class="px-4 py-2 text-gray-500">/ws 或 /工作空间</td>
                                     </tr>
                                     <tr class="hover:bg-gray-50">
                                         <td class="px-4 py-2"><code
-                                                class="bg-gray-100 px-1 py-0.5 rounded">settings</code> 或
-                                            <code>设置</code>
-                                        </td>
+                                                class="bg-gray-100 px-1 py-0.5 rounded">/settings</code></td>
                                         <td class="px-4 py-2">打开系统设置面板</td>
-                                        <td class="px-4 py-2 text-gray-500">setting / config / 配置</td>
-                                    </tr>
-                                    <tr class="hover:bg-gray-50">
-                                        <td class="px-4 py-2"><code class="bg-gray-100 px-1 py-0.5 rounded">help</code>
-                                            或
-                                            <code>帮助</code>
-                                        </td>
-                                        <td class="px-4 py-2">打开本帮助文档</td>
-                                        <td class="px-4 py-2 text-gray-500">指南 / 帮助页面</td>
+                                        <td class="px-4 py-2 text-gray-500">/set 或 /设置</td>
                                     </tr>
                                     <tr class="hover:bg-gray-50">
                                         <td class="px-4 py-2"><code
-                                                class="bg-gray-100 px-1 py-0.5 rounded">author</code> 或
-                                            <code>作者</code>
-                                        </td>
-                                        <td class="px-4 py-2">查看开发者信息 ("About Me")</td>
-                                        <td class="px-4 py-2 text-gray-500">developer / me / 开发者</td>
+                                                class="bg-gray-100 px-1 py-0.5 rounded">/theme</code></td>
+                                        <td class="px-4 py-2">切换深浅模式（支持 <code>dark</code> / <code>light</code> / <code>system</code> 子指令）</td>
+                                        <td class="px-4 py-2 text-gray-500">/theme dark</td>
                                     </tr>
                                     <tr class="hover:bg-gray-50">
                                         <td class="px-4 py-2"><code
-                                                class="bg-gray-100 px-1 py-0.5 rounded">tomato</code> 或
-                                            <code>番茄</code>
-                                        </td>
+                                                class="bg-gray-100 px-1 py-0.5 rounded">/monet</code></td>
+                                        <td class="px-4 py-2">开关壁纸莫奈动态取色</td>
+                                        <td class="px-4 py-2 text-gray-500">/monet 或 /莫奈</td>
+                                    </tr>
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="px-4 py-2"><code
+                                                class="bg-gray-100 px-1 py-0.5 rounded">/atmosphere</code></td>
+                                        <td class="px-4 py-2">切换四季氛围特效（<code>auto</code> / <code>snow</code> / <code>cherry</code> / <code>leaf</code> / <code>firefly</code> / <code>off</code>）</td>
+                                        <td class="px-4 py-2 text-gray-500">/atmosphere cherry</td>
+                                    </tr>
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="px-4 py-2"><code
+                                                class="bg-gray-100 px-1 py-0.5 rounded">/sync</code></td>
+                                        <td class="px-4 py-2">立即触发云端数据同步</td>
+                                        <td class="px-4 py-2 text-gray-500">/sync 或 /同步</td>
+                                    </tr>
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="px-4 py-2"><code
+                                                class="bg-gray-100 px-1 py-0.5 rounded">/rain</code></td>
                                         <td class="px-4 py-2">触发番茄雨彩蛋 <span class="text-xs text-violet-500 bg-violet-50 px-1.5 py-0.5 rounded ml-1">彩蛋</span></td>
-                                        <td class="px-4 py-2 text-gray-500">西红柿</td>
+                                        <td class="px-4 py-2 text-gray-500">/tomato 或 /番茄雨</td>
+                                    </tr>
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="px-4 py-2"><code class="bg-gray-100 px-1 py-0.5 rounded">/help</code></td>
+                                        <td class="px-4 py-2">打开本帮助文档</td>
+                                        <td class="px-4 py-2 text-gray-500">/doc 或 /帮助</td>
+                                    </tr>
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="px-4 py-2"><code
+                                                class="bg-gray-100 px-1 py-0.5 rounded">/me</code></td>
+                                        <td class="px-4 py-2">查看开发者信息 ("About Me")</td>
+                                        <td class="px-4 py-2 text-gray-500">/author 或 /作者</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -1184,7 +1199,7 @@
                 </p>
                 <div
                     className="bg-orange-50 rounded-lg p-3 text-sm text-orange-800 border border-orange-100 relative z-10">
-                    <strong>触发方式：</strong> 直接点击主页面的 <span class="bg-white px-1.5 py-0.5 rounded shadow-sm">时间数字</span>，或输入命令 <code>/todo</code>、<code>待办</code>
+                    <strong>触发方式：</strong> 直接点击主页面的 <span class="bg-white px-1.5 py-0.5 rounded shadow-sm">时间数字</span>，或输入斜杠指令 <code>/todo</code>、<code>/待办</code>
                 </div>
                 <div class="mt-4 grid grid-cols-2 gap-3 text-xs text-gray-600 relative z-10">
                     <div class="space-y-1">
@@ -1195,7 +1210,7 @@
                             <li>• 点击文字进入全屏编辑（记事本风格横线背景，楷体字体）</li>
                             <li>• 最大 <strong>400 字符</strong>，实时显示字符计数</li>
                             <li>• <kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded text-xs">Enter</kbd> 保存，<kbd class="px-1 py-0.5 bg-gray-100 border border-gray-300 rounded text-xs">Esc</kbd> 取消，点击外部自动保存</li>
-                            <li>• <code>todo: 买牛奶</code> 命令可直接添加</li>
+                            <li>• <code>/todo 买牛奶</code> 指令可直接添加</li>
                         </ul>
                     </div>
                     <div class="space-y-1">
@@ -1491,7 +1506,7 @@
                         <li><strong>庆祝特效：</strong>每当你勾选完成一个任务时，鼠标位置会触发 20 个彩色粒子抛射动画（5 种随机颜色，受重力影响下落，2 秒消散）。</li>
                         <li><strong>记事本模式：</strong>点击任务文字进入全屏编辑，界面变成横线记事本风格（楷体字体），支持多行文本（最大 400 字符），实时显示字符计数。</li>
                         <li><strong>智能排序：</strong>未完成的任务可拖拽排序，已完成的任务自动按时间沉底。</li>
-                        <li><strong>快捷添加：</strong>在搜索框输入 <code>todo: 买牛奶</code> 可直接添加一条待办，无需打开弹窗。添加成功后底部显示绿色提示条。</li>
+                        <li><strong>快捷添加：</strong>在搜索框输入 <code>/todo 买牛奶</code> 可直接添加一条待办，无需打开弹窗。添加成功后显示绿色提示条。</li>
                         <li><strong>点击时间打开：</strong>直接点击主页上的时间数字即可打开 Todo 弹窗，无需输入命令。</li>
                     </ul>
                 </div>

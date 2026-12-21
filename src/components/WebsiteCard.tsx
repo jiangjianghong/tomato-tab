@@ -61,7 +61,7 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
-  const { cardOpacity, cardColor, autoSortEnabled, searchInNewTab } = useTransparency();
+  const { cardOpacity, effectiveCardColor, autoSortEnabled, searchInNewTab } = useTransparency();
   const { faviconUrl, isLoading, error, handleImgError } = useLazyFavicon(url, favicon, cardRef);
   const { isMobile, getCardClasses } = useResponsiveLayout();
 
@@ -272,7 +272,7 @@ export const WebsiteCard = memo(function WebsiteCardComponent({
           data-snow-tilt-enabled={!isMobile && !isDragging && !autoSortEnabled ? 'true' : 'false'}
           className={`${getCardClasses()} relative rounded-xl acrylic-tinted acrylic-card-perf ${!isMobile && !isDragging ? 'hover:ring-1 hover:ring-white/40 hover:shadow-[0_12px_28px_-8px_rgba(0,0,0,0.22)] transition-shadow duration-200' : ''}`}
           style={{
-            '--acrylic-tint-rgb': cardColor,
+            '--acrylic-tint-rgb': effectiveCardColor,
             '--acrylic-tint-alpha': cardOpacity,
             boxShadow: isDragging ? '0 20px 40px rgba(0,0,0,0.3)' : undefined, // 拖拽时添加阴影
           } as React.CSSProperties}

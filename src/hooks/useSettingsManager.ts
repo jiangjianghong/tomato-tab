@@ -36,6 +36,7 @@ interface SettingsData {
   darkModePreference: 'system' | 'on' | 'off' | 'scheduled';
   darkModeScheduleStart: string;
   darkModeScheduleEnd: string;
+  monetColorEnabled?: boolean;
 }
 
 interface UseSettingsManagerReturn {
@@ -107,6 +108,7 @@ export function useSettingsManager(): UseSettingsManagerReturn {
           | 'scheduled',
         darkModeScheduleStart: localStorage.getItem('darkModeScheduleStart') || '22:00',
         darkModeScheduleEnd: localStorage.getItem('darkModeScheduleEnd') || '06:00',
+        monetColorEnabled: localStorage.getItem('monetColorEnabled') === 'true',
       };
     } catch (error) {
       console.warn('导出设置失败，使用默认值:', error);
@@ -145,6 +147,7 @@ export function useSettingsManager(): UseSettingsManagerReturn {
         darkModePreference: 'system',
         darkModeScheduleStart: '22:00',
         darkModeScheduleEnd: '06:00',
+        monetColorEnabled: false,
       };
     }
   }, []);
@@ -356,6 +359,13 @@ export function useSettingsManager(): UseSettingsManagerReturn {
     }
     if (settings.darkModeScheduleEnd !== undefined && !TIME_RE.test(settings.darkModeScheduleEnd)) {
       errors.push('夜间模式结束时间格式无效');
+    }
+
+    if (
+      settings.monetColorEnabled !== undefined &&
+      typeof settings.monetColorEnabled !== 'boolean'
+    ) {
+      errors.push('莫奈壁纸取色设置无效');
     }
 
     return {
@@ -642,6 +652,14 @@ export function useSettingsManager(): UseSettingsManagerReturn {
           key: 'darkModeScheduleEnd',
           value: settings.darkModeScheduleEnd,
           label: '夜间模式结束时间',
+        });
+      }
+
+      if (typeof settings.monetColorEnabled === 'boolean') {
+        settingsToApply.push({
+          key: 'monetColorEnabled',
+          value: settings.monetColorEnabled.toString(),
+          label: '莫奈壁纸取色',
         });
       }
 

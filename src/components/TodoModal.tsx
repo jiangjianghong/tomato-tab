@@ -413,7 +413,7 @@ export function TodoModal({ isOpen, onClose }: TodoModalProps) {
                   </div>
                   <div>
                     <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">TODO</h2>
-                    <p className="text-xs text-slate-600 dark:text-slate-300">{activeTodos.length} 条代办</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">{activeTodos.length} 条待办</p>
                   </div>
                 </div>
                 <button

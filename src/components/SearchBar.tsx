@@ -12,6 +12,12 @@ import { SearchEngineIcon } from '@/components/SearchEngineIcon';
 import { buildSearchUrl } from '@/types/searchEngine';
 import { WorkspaceFavicon, extractHostname } from '@/components/Workspace/WorkspaceFavicon';
 import { highlightMatch, getCategoryDisplayName } from '@/components/Workspace/WorkspaceIcons';
+import {
+  isSlashCommandQuery,
+  resolveSlashCommands,
+  SlashCommandAccent,
+  SlashCommandItem,
+} from '@/lib/searchCommands';
 
 const TodoModal = lazy(() =>
   import('./TodoModal').then((m) => ({ default: m.TodoModal }))
@@ -248,9 +254,81 @@ const AI_TOOL_CATALOG: Record<string, AiToolMeta> = {
   },
 };
 
+const COMMAND_ACCENT_STYLES: Record<
+  SlashCommandAccent,
+  { iconLight: string; iconDark: string; rowLight: string; rowDark: string; badgeLight: string; badgeDark: string }
+> = {
+  blue: {
+    iconLight: 'bg-blue-500/12 text-blue-600 border-blue-500/20',
+    iconDark: 'bg-blue-400/15 text-blue-300 border-blue-400/25',
+    rowLight: 'bg-blue-500/[0.11] ring-1 ring-inset ring-blue-500/20',
+    rowDark: 'bg-blue-400/[0.15] ring-1 ring-inset ring-blue-400/25',
+    badgeLight: 'bg-blue-500/12 text-blue-700 border-blue-500/20',
+    badgeDark: 'bg-blue-400/15 text-blue-300 border-blue-400/25',
+  },
+  emerald: {
+    iconLight: 'bg-emerald-500/12 text-emerald-600 border-emerald-500/20',
+    iconDark: 'bg-emerald-400/15 text-emerald-300 border-emerald-400/25',
+    rowLight: 'bg-emerald-500/[0.11] ring-1 ring-inset ring-emerald-500/20',
+    rowDark: 'bg-emerald-400/[0.15] ring-1 ring-inset ring-emerald-400/25',
+    badgeLight: 'bg-emerald-500/12 text-emerald-700 border-emerald-500/20',
+    badgeDark: 'bg-emerald-400/15 text-emerald-300 border-emerald-400/25',
+  },
+  purple: {
+    iconLight: 'bg-purple-500/12 text-purple-600 border-purple-500/20',
+    iconDark: 'bg-purple-400/15 text-purple-300 border-purple-400/25',
+    rowLight: 'bg-purple-500/[0.11] ring-1 ring-inset ring-purple-500/20',
+    rowDark: 'bg-purple-400/[0.15] ring-1 ring-inset ring-purple-400/25',
+    badgeLight: 'bg-purple-500/12 text-purple-700 border-purple-500/20',
+    badgeDark: 'bg-purple-400/15 text-purple-300 border-purple-400/25',
+  },
+  amber: {
+    iconLight: 'bg-amber-500/12 text-amber-600 border-amber-500/20',
+    iconDark: 'bg-amber-400/15 text-amber-300 border-amber-400/25',
+    rowLight: 'bg-amber-500/[0.11] ring-1 ring-inset ring-amber-500/20',
+    rowDark: 'bg-amber-400/[0.15] ring-1 ring-inset ring-amber-400/25',
+    badgeLight: 'bg-amber-500/12 text-amber-700 border-amber-500/20',
+    badgeDark: 'bg-amber-400/15 text-amber-300 border-amber-400/25',
+  },
+  rose: {
+    iconLight: 'bg-rose-500/12 text-rose-600 border-rose-500/20',
+    iconDark: 'bg-rose-400/15 text-rose-300 border-rose-400/25',
+    rowLight: 'bg-rose-500/[0.11] ring-1 ring-inset ring-rose-500/20',
+    rowDark: 'bg-rose-400/[0.15] ring-1 ring-inset ring-rose-400/25',
+    badgeLight: 'bg-rose-500/12 text-rose-700 border-rose-500/20',
+    badgeDark: 'bg-rose-400/15 text-rose-300 border-rose-400/25',
+  },
+  indigo: {
+    iconLight: 'bg-indigo-500/12 text-indigo-600 border-indigo-500/20',
+    iconDark: 'bg-indigo-400/15 text-indigo-300 border-indigo-400/25',
+    rowLight: 'bg-indigo-500/[0.11] ring-1 ring-inset ring-indigo-500/20',
+    rowDark: 'bg-indigo-400/[0.15] ring-1 ring-inset ring-indigo-400/25',
+    badgeLight: 'bg-indigo-500/12 text-indigo-700 border-indigo-500/20',
+    badgeDark: 'bg-indigo-400/15 text-indigo-300 border-indigo-400/25',
+  },
+  teal: {
+    iconLight: 'bg-teal-500/12 text-teal-600 border-teal-500/20',
+    iconDark: 'bg-teal-400/15 text-teal-300 border-teal-400/25',
+    rowLight: 'bg-teal-500/[0.11] ring-1 ring-inset ring-teal-500/20',
+    rowDark: 'bg-teal-400/[0.15] ring-1 ring-inset ring-teal-400/25',
+    badgeLight: 'bg-teal-500/12 text-teal-700 border-teal-500/20',
+    badgeDark: 'bg-teal-400/15 text-teal-300 border-teal-400/25',
+  },
+};
+
+const ATMOSPHERE_FEEDBACK_LABELS: Record<string, string> = {
+  auto: '四季自动',
+  snow: '雪花飘落',
+  cherry: '樱花飘落',
+  leaf: '落叶纷飞',
+  firefly: '萤火微光',
+  off: '已关闭氛围',
+};
+
 interface SearchBarProps {
   websites?: WebsiteData[];
   onOpenSettings?: () => void;
+  onTriggerSync?: () => void;
 }
 
 // 模块级拼音索引缓存：以原文为 key，跨组件重挂载复用，避免重复计算
@@ -276,12 +354,29 @@ function getPinyinIndex(text: string) {
 }
 
 function SearchBarComponent(props: SearchBarProps = {}) {
-  const { websites = [], onOpenSettings } = props;
+  const { websites = [], onOpenSettings, onTriggerSync } = props;
   const inputRef = useRef<HTMLInputElement>(null);
   const engineButtonRef = useRef<HTMLButtonElement>(null);
   const [isFocused, setIsFocused] = useState(false);
-  const { searchBarOpacity, searchBarColor, setIsSearchFocused, searchInNewTab, isSettingsOpen, searchBarBorderRadius, animationStyle, aiIconDisplayMode, aiIconOrder, darkMode } =
-    useTransparency();
+  const {
+    searchBarOpacity,
+    effectiveSearchBarColor,
+    monetColorEnabled,
+    monetPalette,
+    setMonetColorEnabled,
+    atmosphereMode,
+    setAtmosphereMode,
+    darkModePreference,
+    setDarkModePreference,
+    setIsSearchFocused,
+    searchInNewTab,
+    isSettingsOpen,
+    searchBarBorderRadius,
+    animationStyle,
+    aiIconDisplayMode,
+    aiIconOrder,
+    darkMode,
+  } = useTransparency();
   const { isMobile } = useResponsiveLayout();
   const { isWorkspaceOpen, setIsWorkspaceOpen, workspaceItems } = useWorkspace();
   const { currentEngine, enabledEngines, cycleToNext } = useSearchEngine();
@@ -289,6 +384,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
   // 状态变量声明移到useEffect之前
   const [searchQuery, setSearchQuery] = useState('');
   const [isHovered, setIsHovered] = useState(false);
+  const [commandSuggestions, setCommandSuggestions] = useState<SlashCommandItem[]>([]);
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [aiSuggestions, setAiSuggestions] = useState<AiSuggestionData[]>([]);
   const [websiteSuggestions, setWebsiteSuggestions] = useState<WebsiteData[]>([]);
@@ -298,6 +394,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
   const searchBtnRef = useRef<HTMLButtonElement>(null);
   const suggestionsScrollRef = useRef<HTMLDivElement>(null);
   const selectionSourceRef = useRef<'keyboard' | 'pointer'>('keyboard');
+  const isCommandMode = isSlashCommandQuery(searchQuery);
 
   // 键盘上下导航时自动滚动建议列表，保持选中项始终处于可视边界内
   useEffect(() => {
@@ -373,12 +470,32 @@ function SearchBarComponent(props: SearchBarProps = {}) {
   const [showEngineTooltip, setShowEngineTooltip] = useState(false);
   const searchBarRef = useRef<HTMLFormElement>(null);
 
-  // TODO功能相关状态
+  // TODO / 指令反馈相关状态
   const [showTodoModal, setShowTodoModal] = useState(false);
   const [todoFeedback, setTodoFeedback] = useState<string | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  const showFeedback = useCallback((message: string) => {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    setTodoFeedback(message);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setTodoFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   // 添加TODO到存储
-  const addTodoToStorage = (todoText: string) => {
+  const addTodoToStorage = useCallback((todoText: string) => {
     const STORAGE_KEY = 'time-display-todos';
     const stored = localStorage.getItem(STORAGE_KEY);
     let todos = [];
@@ -402,10 +519,8 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     todos = [newTodo, ...todos].slice(0, 1000); // 限制为1000条
     localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
 
-    // 显示反馈
-    setTodoFeedback(`已添加到TODO：${todoText}`);
-    setTimeout(() => setTodoFeedback(null), 3000);
-  };
+    showFeedback(`已添加到 TODO：${todoText}`);
+  }, [showFeedback]);
 
   // 创建彩带动画效果 - 使用真正多样的SVG形状
   const createFireworkEffect = useCallback((centerX: number, centerY: number) => {
@@ -533,7 +648,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
         return; // 有阻止性模态框打开时，不处理快捷键
       }
 
-      // 处理Tab键切换搜索引擎
+      // 处理Tab键：指令模式下优先补全指令，否则切换搜索引擎
       if (isTabSwitch) {
         // 判断当前聚焦元素是否是输入框/textarea/可编辑内容
         const active = document.activeElement;
@@ -543,8 +658,24 @@ function SearchBarComponent(props: SearchBarProps = {}) {
             active.tagName === 'TEXTAREA' ||
             (active as HTMLElement).isContentEditable);
 
-        // 如果是我们的搜索框或者不在任何输入框中，则切换搜索引擎
         const isOurSearchInput = active === inputRef.current;
+
+        // 指令模式下 Tab 补全当前选中指令，不切换搜索引擎
+        if (isOurSearchInput && isSlashCommandQuery(searchQuery) && commandSuggestions.length > 0) {
+          e.preventDefault();
+          const idx =
+            selectedSuggestionIndex >= 0 && selectedSuggestionIndex < commandSuggestions.length
+              ? selectedSuggestionIndex
+              : 0;
+          const cmd = commandSuggestions[idx];
+          if (cmd && cmd.actionType !== 'fallback-search') {
+            const nextText = cmd.autocompleteText || cmd.command;
+            setSearchQuery(nextText);
+          }
+          return;
+        }
+
+        // 如果是我们的搜索框或者不在任何输入框中，则切换搜索引擎
         if (!isInput || isOurSearchInput) {
           e.preventDefault();
           // 切换引擎并触发彩带动画
@@ -601,7 +732,19 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     window.addEventListener('keydown', handleGlobalKeyDown, { capture: true });
     return () =>
       window.removeEventListener('keydown', handleGlobalKeyDown, { capture: true } as any);
-  }, [setIsSearchFocused, searchQuery, isFocused, createFireworkEffect, isSettingsOpen, isWorkspaceOpen, showTodoModal, cycleToNext, ensurePinyinLoaded]);
+  }, [
+    setIsSearchFocused,
+    searchQuery,
+    commandSuggestions,
+    selectedSuggestionIndex,
+    isFocused,
+    createFireworkEffect,
+    isSettingsOpen,
+    isWorkspaceOpen,
+    showTodoModal,
+    cycleToNext,
+    ensurePinyinLoaded,
+  ]);
 
   // 切换搜索引擎并触发动画
   const switchEngine = () => {
@@ -1170,178 +1313,158 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     [orderedIcons]
   );
 
-  // 监听搜索查询变化，更新建议（优化逻辑：同时显示网站卡片和搜索建议）
+  // 统一执行 `/` 斜杠指令
+  const executeSlashCommand = useCallback(
+    (cmd: SlashCommandItem) => {
+      const clearAndClose = (blurInput = false) => {
+        setSearchQuery('');
+        setCommandSuggestions([]);
+        setAiSuggestions([]);
+        setWebsiteSuggestions([]);
+        setWorkspaceSuggestions([]);
+        setSuggestions([]);
+        setShowSuggestions(false);
+        setSelectedSuggestionIndex(-1);
+        if (blurInput) {
+          setIsFocused(false);
+          setIsHovered(false);
+          setIsSearchFocused(false);
+          inputRef.current?.blur();
+        }
+      };
+
+      switch (cmd.actionType) {
+        case 'open-todo':
+          setShowTodoModal(true);
+          clearAndClose(true);
+          break;
+        case 'add-todo':
+          if (cmd.payload) {
+            addTodoToStorage(cmd.payload);
+          }
+          clearAndClose(false);
+          break;
+        case 'open-workspace':
+          setIsWorkspaceOpen(true);
+          clearAndClose(true);
+          break;
+        case 'open-settings':
+          onOpenSettings?.();
+          clearAndClose(true);
+          break;
+        case 'toggle-theme': {
+          const nextPref = darkMode ? 'off' : 'on';
+          setDarkModePreference(nextPref);
+          showFeedback(nextPref === 'on' ? '已切换至深色模式' : '已切换至浅色模式');
+          clearAndClose(false);
+          break;
+        }
+        case 'set-theme': {
+          const pref = (cmd.payload || 'system') as 'system' | 'on' | 'off' | 'scheduled';
+          setDarkModePreference(pref);
+          const label = pref === 'on' ? '始终深色' : pref === 'off' ? '始终浅色' : '跟随系统';
+          showFeedback(`主题已切换：${label}`);
+          clearAndClose(false);
+          break;
+        }
+        case 'toggle-monet': {
+          const next = !monetColorEnabled;
+          setMonetColorEnabled(next);
+          showFeedback(next ? '已开启莫奈壁纸取色' : '已关闭莫奈壁纸取色');
+          clearAndClose(false);
+          break;
+        }
+        case 'set-atmosphere': {
+          const mode = (cmd.payload || 'auto') as
+            | 'auto'
+            | 'snow'
+            | 'leaf'
+            | 'cherry'
+            | 'firefly'
+            | 'off';
+          setAtmosphereMode(mode);
+          showFeedback(`氛围已切换：${ATMOSPHERE_FEEDBACK_LABELS[mode] || mode}`);
+          clearAndClose(false);
+          break;
+        }
+        case 'trigger-sync':
+          if (onTriggerSync) {
+            onTriggerSync();
+            showFeedback('已触发云端同步');
+          } else {
+            showFeedback('当前环境未启用云端同步');
+          }
+          clearAndClose(false);
+          break;
+        case 'tomato-rain':
+          triggerTomatoRain();
+          showFeedback('番茄雨来啦');
+          clearAndClose(true);
+          break;
+        case 'open-help':
+          openUrl('/help/');
+          clearAndClose(true);
+          break;
+        case 'open-developer':
+          openUrl('/me/');
+          clearAndClose(true);
+          break;
+        case 'fallback-search':
+          performSearchWithStats(cmd.payload || searchQuery);
+          clearAndClose(false);
+          break;
+      }
+    },
+    [
+      addTodoToStorage,
+      darkMode,
+      monetColorEnabled,
+      onOpenSettings,
+      onTriggerSync,
+      searchQuery,
+      setAtmosphereMode,
+      setDarkModePreference,
+      setIsSearchFocused,
+      setIsWorkspaceOpen,
+      setMonetColorEnabled,
+      showFeedback,
+    ]
+  );
+
+  const computeSlashCommands = useCallback(
+    (query: string) =>
+      resolveSlashCommands(
+        query,
+        {
+          darkMode,
+          darkModePreference,
+          monetColorEnabled,
+          atmosphereMode,
+          currentEngineName: currentEngine.name,
+        },
+        matchWithPinyin
+      ),
+    [darkMode, darkModePreference, monetColorEnabled, atmosphereMode, currentEngine.name, matchWithPinyin]
+  );
+
+  // 监听搜索查询变化：斜杠指令零防抖即时响应，普通查询走正常联想流程
   useEffect(() => {
-    // 彩蛋：番茄雨 (实时触发)
-    const queryLower = searchQuery.toLowerCase().trim();
-    if (['tomato', '番茄', '西红柿'].includes(queryLower)) {
-      console.log('Triggering tomato rain easter egg!');
-      triggerTomatoRain();
+    if (isSlashCommandQuery(searchQuery)) {
+      const cmds = computeSlashCommands(searchQuery);
+      setCommandSuggestions(cmds);
+      setAiSuggestions([]);
+      setWebsiteSuggestions([]);
+      setWorkspaceSuggestions([]);
+      setSuggestions([]);
+      setShowSuggestions(cmds.length > 0);
+      setSelectedSuggestionIndex(cmds.length > 0 ? 0 : -1);
+      return;
     }
+
+    setCommandSuggestions([]);
 
     const debounceTimer = setTimeout(() => {
       if (searchQuery.trim()) {
-        const queryLower = searchQuery.toLowerCase();
-
-        // 检测TODO相关输入（支持中英文）
-        if (queryLower === 'todo' || queryLower.startsWith('todo ') ||
-          queryLower === '待办' || queryLower === '待办事项' ||
-          queryLower.startsWith('待办 ') || queryLower.startsWith('待办事项 ') ||
-          queryLower.startsWith('todo:') || queryLower.startsWith('todo：') ||
-          queryLower.startsWith('待办:') || queryLower.startsWith('待办：') ||
-          queryLower.startsWith('待办事项:') || queryLower.startsWith('待办事项：')) {
-          // 生成TODO相关建议
-          const todoSuggestions = [];
-
-          if (queryLower === 'todo' || queryLower === '待办' || queryLower === '待办事项') {
-            todoSuggestions.push({
-              id: 'open-todo',
-              text: '打开 TODO 列表',
-              query: 'todo',
-              isTodoAction: true,
-              action: 'open'
-            });
-          } else if (queryLower === 'todo:' || queryLower === 'todo：' ||
-            queryLower === '待办:' || queryLower === '待办：' ||
-            queryLower === '待办事项:' || queryLower === '待办事项：') {
-            todoSuggestions.push({
-              id: 'todo-input-hint',
-              text: '继续输入来添加待办事项...',
-              query: searchQuery,
-              isTodoAction: true,
-              action: 'hint'
-            });
-          } else if (queryLower.startsWith('todo:') || queryLower.startsWith('todo：') ||
-            queryLower.startsWith('待办:') || queryLower.startsWith('待办：') ||
-            queryLower.startsWith('待办事项:') || queryLower.startsWith('待办事项：')) {
-            // 用户正在输入待办内容
-            let separator = ':';
-            let todoText = '';
-
-            if (searchQuery.includes('：')) {
-              separator = '：';
-            }
-
-            if (queryLower.startsWith('todo')) {
-              todoText = searchQuery.split(separator)[1]?.trim();
-            } else if (queryLower.startsWith('待办事项')) {
-              todoText = searchQuery.split(separator)[1]?.trim();
-            } else if (queryLower.startsWith('待办')) {
-              todoText = searchQuery.split(separator)[1]?.trim();
-            }
-
-            if (todoText) {
-              todoSuggestions.push({
-                id: 'todo-ready-to-add',
-                text: `添加待办：${todoText}`,
-                query: searchQuery,
-                isTodoAction: true,
-                action: 'add',
-                todoText: todoText
-              });
-            } else {
-              todoSuggestions.push({
-                id: 'todo-input-hint',
-                text: '继续输入来添加待办事项...',
-                query: searchQuery,
-                isTodoAction: true,
-                action: 'hint'
-              });
-            }
-          }
-
-          setSuggestions(todoSuggestions);
-          setAiSuggestions([]);
-          setWebsiteSuggestions([]);
-          setShowSuggestions(todoSuggestions.length > 0);
-          setSelectedSuggestionIndex(-1);
-          return;
-        }
-
-        // 检测工作空间相关输入（支持中英文）
-        if (queryLower === 'workspace' || queryLower === 'work' || queryLower === 'job' ||
-          queryLower === '工作空间' || queryLower === '工作' || queryLower === '办公') {
-          // 生成工作空间相关建议
-          const workspaceSuggestions = [{
-            id: 'open-workspace',
-            text: '打开工作空间',
-            query: searchQuery,
-            isWorkspaceAction: true,
-            action: 'open'
-          }];
-
-          setSuggestions(workspaceSuggestions);
-          setAiSuggestions([]);
-          setWebsiteSuggestions([]);
-          setShowSuggestions(workspaceSuggestions.length > 0);
-          setSelectedSuggestionIndex(-1);
-          return;
-        }
-
-        // 检测Settings相关输入（支持中英文）
-        if (queryLower === 'settings' || queryLower === 'setting' ||
-          queryLower === '设置' || queryLower === 'config' || queryLower === '配置') {
-          // 生成设置相关建议
-          const settingsSuggestions = [];
-
-          settingsSuggestions.push({
-            id: 'open-settings',
-            text: '打开设置页面',
-            query: queryLower,
-            isSettingsAction: true,
-            action: 'open'
-          });
-
-          setSuggestions(settingsSuggestions);
-          setAiSuggestions([]);
-          setWebsiteSuggestions([]);
-          setShowSuggestions(settingsSuggestions.length > 0);
-          setSelectedSuggestionIndex(-1);
-          return;
-        }
-
-        // 检测Help相关输入（支持中英文）
-        if (queryLower === 'help' || queryLower === '帮助' ||
-          queryLower === '帮助页面' || queryLower === '帮助界面' || queryLower === '指南') {
-          // 生成帮助相关建议
-          const helpSuggestions = [{
-            id: 'open-help',
-            text: '打开帮助页面',
-            query: queryLower,
-            isHelpAction: true,
-            action: 'open'
-          }];
-
-          setSuggestions(helpSuggestions);
-          setAiSuggestions([]);
-          setWebsiteSuggestions([]);
-          setShowSuggestions(helpSuggestions.length > 0);
-          setSelectedSuggestionIndex(-1);
-          return;
-        }
-
-        // 检测开发者/作者相关输入（支持中英文）
-        if (queryLower === 'author' || queryLower === 'developer' ||
-          queryLower === 'coder' || queryLower === '作者' ||
-          queryLower === '开发者' || queryLower === '开发' ||
-          queryLower === 'about me' || queryLower === 'me') {
-          // 生成开发者相关建议
-          const developerSuggestions = [{
-            id: 'open-developer',
-            text: '查看开发者信息',
-            query: queryLower,
-            isDeveloperAction: true,
-            action: 'open'
-          }];
-
-          setSuggestions(developerSuggestions);
-          setAiSuggestions([]);
-          setWebsiteSuggestions([]);
-          setShowSuggestions(developerSuggestions.length > 0);
-          setSelectedSuggestionIndex(-1);
-          return;
-        }
-
         // 同时搜索 AI 助手、网站、工作空间和生成搜索建议
         const matchedAi = searchAiTools(searchQuery);
         const matchedWebsites = searchWebsites(searchQuery);
@@ -1403,7 +1526,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     }, 300);
 
     return () => clearTimeout(debounceTimer);
-  }, [searchQuery, websites, workspaceItems, orderedIcons]);
+  }, [searchQuery, websites, workspaceItems, orderedIcons, computeSlashCommands]);
 
   const handleSearch = (
     e: React.FormEvent,
@@ -1433,6 +1556,20 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       setWebsiteSuggestions([]);
       setWorkspaceSuggestions([]);
       return;
+    }
+
+    // 指令模式：回车执行当前高亮或首条匹配指令
+    if (isSlashCommandQuery(searchQuery) && !suggestionQuery && !website && !isDirectVisit) {
+      const cmds =
+        commandSuggestions.length > 0 ? commandSuggestions : computeSlashCommands(searchQuery);
+      if (cmds.length > 0) {
+        const idx =
+          selectedSuggestionIndex >= 0 && selectedSuggestionIndex < cmds.length
+            ? selectedSuggestionIndex
+            : 0;
+        executeSlashCommand(cmds[idx]);
+        return;
+      }
     }
 
     // 处理选中的建议
@@ -1488,71 +1625,6 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           workspaceSuggestions.length;
         const selectedSuggestion = suggestions[suggestionIndex];
 
-        // 检查是否是TODO操作
-        if (selectedSuggestion?.isTodoAction) {
-          if (selectedSuggestion.action === 'open') {
-            setShowTodoModal(true);
-            setSearchQuery('');
-            setShowSuggestions(false);
-            setWebsiteSuggestions([]);
-            return;
-          } else if (selectedSuggestion.action === 'hint') {
-            // 提示状态，不执行任何操作，让用户继续输入
-            return;
-          } else if (selectedSuggestion.action === 'add' && (selectedSuggestion as any).todoText) {
-            // 添加待办事项
-            addTodoToStorage((selectedSuggestion as any).todoText);
-            setSearchQuery('');
-            setShowSuggestions(false);
-            setWebsiteSuggestions([]);
-            return;
-          }
-        }
-
-        // 检查是否是工作空间操作
-        if (selectedSuggestion?.isWorkspaceAction) {
-          if (selectedSuggestion.action === 'open') {
-            setIsWorkspaceOpen(true);
-            setSearchQuery('');
-            setShowSuggestions(false);
-            setWebsiteSuggestions([]);
-            return;
-          }
-        }
-
-        // 检查是否是Settings操作
-        if (selectedSuggestion?.isSettingsAction) {
-          if (selectedSuggestion.action === 'open' && onOpenSettings) {
-            onOpenSettings();
-            setSearchQuery('');
-            setShowSuggestions(false);
-            setWebsiteSuggestions([]);
-            return;
-          }
-        }
-
-        // 检查是否是Help操作
-        if ((selectedSuggestion as any)?.isHelpAction) {
-          if ((selectedSuggestion as any).action === 'open') {
-            openUrl('/help/');
-            setSearchQuery('');
-            setShowSuggestions(false);
-            setWebsiteSuggestions([]);
-            return;
-          }
-        }
-
-        // 检查是否是开发者操作
-        if ((selectedSuggestion as any)?.isDeveloperAction) {
-          if ((selectedSuggestion as any).action === 'open') {
-            openUrl('/me/');
-            setSearchQuery('');
-            setShowSuggestions(false);
-            setWebsiteSuggestions([]);
-            return;
-          }
-        }
-
         // 检查是否是直接访问建议
         if (selectedSuggestion?.isDirectVisit) {
           openUrl(selectedSuggestion.query);
@@ -1574,97 +1646,9 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       }
     }
 
-    // 默认搜索或直接访问
+    // 默认搜索或直接访问（不再拦截无前缀关键词，输入什么就搜什么）
     const queryToSearch = suggestionQuery || searchQuery;
     if (queryToSearch.trim()) {
-      const queryLower = queryToSearch.toLowerCase();
-
-      // 检测TODO相关输入（支持中英文）
-      if (queryLower === 'todo' || queryLower === '待办' || queryLower === '待办事项') {
-        // 打开TODO弹窗
-        setShowTodoModal(true);
-        setSearchQuery('');
-        setShowSuggestions(false);
-        setWebsiteSuggestions([]);
-        return;
-      }
-
-      // 检测TODO:xxx格式，直接添加TODO（支持中英文）
-      if (queryLower.startsWith('todo:') || queryLower.startsWith('todo：') ||
-        queryLower.startsWith('待办:') || queryLower.startsWith('待办：') ||
-        queryLower.startsWith('待办事项:') || queryLower.startsWith('待办事项：')) {
-        let separator = ':';
-        let todoText = '';
-
-        if (queryToSearch.includes('：')) {
-          separator = '：';
-        }
-
-        if (queryLower.startsWith('todo')) {
-          todoText = queryToSearch.split(separator)[1]?.trim();
-        } else if (queryLower.startsWith('待办事项')) {
-          todoText = queryToSearch.split(separator)[1]?.trim();
-        } else if (queryLower.startsWith('待办')) {
-          todoText = queryToSearch.split(separator)[1]?.trim();
-        }
-
-        if (todoText) {
-          addTodoToStorage(todoText);
-          setSearchQuery('');
-          setShowSuggestions(false);
-          setWebsiteSuggestions([]);
-          return;
-        }
-      }
-
-      // 检测工作空间相关输入（支持中英文）
-      if (queryLower === 'workspace' || queryLower === 'work' || queryLower === 'job' ||
-        queryLower === '工作空间' || queryLower === '工作' || queryLower === '办公') {
-        // 打开工作空间
-        setIsWorkspaceOpen(true);
-        setSearchQuery('');
-        setShowSuggestions(false);
-        setWebsiteSuggestions([]);
-        return;
-      }
-
-      // 检测Settings相关输入（支持中英文）
-      if (queryLower === 'settings' || queryLower === 'setting' ||
-        queryLower === '设置' || queryLower === 'config' || queryLower === '配置') {
-        // 打开设置页面
-        if (onOpenSettings) {
-          onOpenSettings();
-          setSearchQuery('');
-          setShowSuggestions(false);
-          setWebsiteSuggestions([]);
-          return;
-        }
-      }
-
-      // Detect Help related inputs (support Chinese and English)
-      if (queryLower === 'help' || queryLower === '帮助' ||
-        queryLower === '帮助页面' || queryLower === '帮助界面' || queryLower === '指南') {
-        // 打开帮助页面
-        openUrl('/help/');
-        setSearchQuery('');
-        setShowSuggestions(false);
-        setWebsiteSuggestions([]);
-        return;
-      }
-
-      // 检测开发者/作者相关输入（支持中英文）
-      if (queryLower === 'author' || queryLower === 'developer' ||
-        queryLower === 'coder' || queryLower === '作者' ||
-        queryLower === '开发者' || queryLower === '开发' ||
-        queryLower === 'about me' || queryLower === 'me') {
-        // 打开开发者页面
-        openUrl('/me/');
-        setSearchQuery('');
-        setShowSuggestions(false);
-        setWebsiteSuggestions([]);
-        return;
-      }
-
       // 检测是否为URL
       if (isValidURL(queryToSearch)) {
         // 直接访问URL
@@ -1673,16 +1657,6 @@ function SearchBarComponent(props: SearchBarProps = {}) {
         setShowSuggestions(false);
         setWebsiteSuggestions([]);
       } else {
-        // 彩蛋：番茄雨 (回车触发)
-        if (['tomato', '番茄', '西红柿'].includes(queryToSearch.toLowerCase().trim())) {
-          console.log('Triggering tomato rain easter egg (Enter key)!');
-          triggerTomatoRain();
-          setSearchQuery('');
-          setShowSuggestions(false);
-          setWebsiteSuggestions([]);
-          return;
-        }
-
         // 搜索引擎搜索
         performSearchWithStats(queryToSearch);
         setSearchQuery('');
@@ -1694,11 +1668,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
   // 处理键盘导航
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    const totalSuggestions =
-      aiSuggestions.length +
-      websiteSuggestions.length +
-      workspaceSuggestions.length +
-      suggestions.length;
+    const totalSuggestions = isCommandMode
+      ? commandSuggestions.length
+      : aiSuggestions.length +
+        websiteSuggestions.length +
+        workspaceSuggestions.length +
+        suggestions.length;
 
     switch (e.key) {
       case 'ArrowDown':
@@ -1711,10 +1686,11 @@ function SearchBarComponent(props: SearchBarProps = {}) {
         if (!showSuggestions) return;
         e.preventDefault();
         selectionSourceRef.current = 'keyboard';
-        setSelectedSuggestionIndex((prev) => (prev > -1 ? prev - 1 : -1));
+        setSelectedSuggestionIndex((prev) => (prev > (isCommandMode ? 0 : -1) ? prev - 1 : isCommandMode ? 0 : -1));
         break;
       case 'Escape':
         setShowSuggestions(false);
+        setCommandSuggestions([]);
         setAiSuggestions([]);
         setWebsiteSuggestions([]);
         setWorkspaceSuggestions([]);
@@ -1840,11 +1816,15 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                   data-snow-radius={searchBarBorderRadius}
                   className="relative acrylic-tinted w-full ml-3 transition-all duration-200"
                   style={{
-                    '--acrylic-tint-rgb': searchBarColor,
+                    '--acrylic-tint-rgb': effectiveSearchBarColor,
                     '--acrylic-tint-alpha': searchBarOpacity,
                     minWidth: '4rem',
                     maxWidth: '100%',
                     borderRadius: `${searchBarBorderRadius}px`,
+                    boxShadow:
+                      isFocused && monetColorEnabled && monetPalette
+                        ? '0 0 0 1px rgba(var(--monet-accent-rgb), 0.45), 0 8px 28px -8px rgba(var(--monet-accent-rgb), 0.35)'
+                        : undefined,
                   } as React.CSSProperties}
                 >
                   <input
@@ -1861,7 +1841,16 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                       setIsFocused(true);
                       setIsSearchFocused(true);
                       // 聚焦时如果有搜索内容，重新生成并显示建议
-                      if (searchQuery.trim()) {
+                      if (isSlashCommandQuery(searchQuery)) {
+                        const cmds = computeSlashCommands(searchQuery);
+                        setCommandSuggestions(cmds);
+                        setAiSuggestions([]);
+                        setWebsiteSuggestions([]);
+                        setWorkspaceSuggestions([]);
+                        setSuggestions([]);
+                        setShowSuggestions(cmds.length > 0);
+                        setSelectedSuggestionIndex(cmds.length > 0 ? 0 : -1);
+                      } else if (searchQuery.trim()) {
                         const matchedAi = searchAiTools(searchQuery);
                         const matchedWebsites = searchWebsites(searchQuery);
                         const matchedWorkspace = searchWorkspace(searchQuery);
@@ -1923,6 +1912,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                         setIsSearchFocused(false);
                         // 失去焦点时隐藏建议
                         setShowSuggestions(false);
+                        setCommandSuggestions([]);
                         setAiSuggestions([]);
                         setWebsiteSuggestions([]);
                         setWorkspaceSuggestions([]);
@@ -1930,7 +1920,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                         setIsHovered(false);
                       }, 150);
                     }}
-                    placeholder="🧸搜点啥捏..."
+                    placeholder={isMobile ? '🧸搜点啥捏...' : '🧸搜点啥捏... 输入 / 唤起指令'}
                     className="relative z-[3] bg-transparent border-0 pl-4 py-2 text-white placeholder-white/60 outline-none text-base transition-all duration-200 pr-12 w-full"
                     style={{
                       borderRadius: `${searchBarBorderRadius}px`,
@@ -1941,7 +1931,8 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                 {/* 搜索建议列表 - Win 11 柔光玻璃精简分层版 */}
                 <AnimatePresence>
                   {showSuggestions &&
-                    (aiSuggestions.length > 0 ||
+                    (commandSuggestions.length > 0 ||
+                      aiSuggestions.length > 0 ||
                       websiteSuggestions.length > 0 ||
                       workspaceSuggestions.length > 0 ||
                       suggestions.length > 0) && (
@@ -1963,6 +1954,147 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                         ref={suggestionsScrollRef}
                         className={`relative z-[3] overflow-y-auto ws-scroll p-1.5 space-y-1.5 ${isMobile ? 'max-h-72' : 'max-h-96'}`}
                       >
+                        {/* `/` 斜杠快捷指令菜单 */}
+                        {commandSuggestions.length > 0 && (
+                          <section>
+                            <div className="px-2.5 pt-1 pb-1 flex items-center justify-between select-none">
+                              <div className="flex items-center gap-1.5">
+                                <i
+                                  className={`fa-solid fa-terminal text-[11px] ${
+                                    darkMode ? 'text-amber-300' : 'text-amber-600'
+                                  }`}
+                                />
+                                <span
+                                  className={`text-[11px] font-semibold tracking-wider ${
+                                    darkMode ? 'text-slate-300' : 'text-slate-600'
+                                  }`}
+                                >
+                                  快捷指令
+                                </span>
+                              </div>
+                              <span
+                                className={`text-[10.5px] tabular-nums ${
+                                  darkMode ? 'text-slate-500' : 'text-slate-400'
+                                }`}
+                              >
+                                {commandSuggestions.length} 项
+                              </span>
+                            </div>
+
+                            <div className="space-y-0.5">
+                              {commandSuggestions.map((cmd, index) => {
+                                const isSelected = index === selectedSuggestionIndex;
+                                const accent = COMMAND_ACCENT_STYLES[cmd.accent];
+                                const keyword = searchQuery.trimStart().slice(1);
+
+                                return (
+                                  <div
+                                    key={cmd.id}
+                                    data-suggestion-index={index}
+                                    className={`rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
+                                      isSelected
+                                        ? darkMode
+                                          ? accent.rowDark
+                                          : accent.rowLight
+                                        : darkMode
+                                          ? 'hover:bg-white/[0.07]'
+                                          : 'hover:bg-slate-900/[0.045]'
+                                    }`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      executeSlashCommand(cmd);
+                                    }}
+                                    onMouseEnter={() => {
+                                      selectionSourceRef.current = 'pointer';
+                                      setSelectedSuggestionIndex(index);
+                                    }}
+                                    onMouseDown={(e) => e.preventDefault()}
+                                  >
+                                    <div className={`flex items-center ${isMobile ? 'gap-2' : 'gap-2.5'} min-w-0`}>
+                                      <div
+                                        className={`${isMobile ? 'w-7 h-7' : 'w-8 h-8'} rounded-lg border flex-shrink-0 flex items-center justify-center ${
+                                          darkMode ? accent.iconDark : accent.iconLight
+                                        }`}
+                                      >
+                                        <i className={`${cmd.icon} ${isMobile ? 'text-xs' : 'text-[13px]'}`} />
+                                      </div>
+
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          <span
+                                            className={`font-mono ${isMobile ? 'text-xs' : 'text-[13px]'} font-semibold truncate ${
+                                              darkMode ? 'text-slate-100' : 'text-slate-900'
+                                            }`}
+                                          >
+                                            {cmd.actionType === 'fallback-search'
+                                              ? cmd.label
+                                              : keyword
+                                                ? highlightMatch(cmd.command, `/${keyword}`)
+                                                : cmd.command}
+                                          </span>
+
+                                          {cmd.actionType !== 'fallback-search' && (
+                                            <span
+                                              className={`text-xs font-medium truncate ${
+                                                darkMode ? 'text-slate-300' : 'text-slate-600'
+                                              }`}
+                                            >
+                                              {cmd.label}
+                                            </span>
+                                          )}
+
+                                          {cmd.isActive && (
+                                            <span
+                                              className={`px-1.5 py-0.5 rounded-md border text-[10px] leading-none font-medium whitespace-nowrap flex-shrink-0 ${
+                                                darkMode ? accent.badgeDark : accent.badgeLight
+                                              }`}
+                                            >
+                                              当前
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        <div
+                                          className={`mt-0.5 truncate ${isMobile ? 'text-[10px]' : 'text-[11.5px]'} ${
+                                            darkMode ? 'text-slate-400' : 'text-slate-500'
+                                          }`}
+                                        >
+                                          {cmd.description}
+                                        </div>
+                                      </div>
+
+                                      {!isMobile && (
+                                        <div className="flex items-center gap-1 flex-shrink-0">
+                                          {cmd.autocompleteText &&
+                                            cmd.autocompleteText !== searchQuery &&
+                                            cmd.actionType !== 'fallback-search' && (
+                                              <span
+                                                className={`ws-kbd transition-opacity duration-150 ${
+                                                  isSelected ? 'opacity-80' : 'opacity-0'
+                                                }`}
+                                                aria-hidden="true"
+                                              >
+                                                Tab
+                                              </span>
+                                            )}
+                                          <span
+                                            className={`ws-kbd transition-opacity duration-150 ${
+                                              isSelected ? 'opacity-100' : 'opacity-0'
+                                            }`}
+                                            aria-hidden="true"
+                                          >
+                                            ↵
+                                          </span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </section>
+                        )}
+
                         {/* AI 直达联想（旗舰极光光学卡片） */}
                         {aiSuggestions.length > 0 && (
                           <section>
@@ -2388,73 +2520,23 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                   workspaceSuggestions.length;
                                 const isSelected = adjustedIndex === selectedSuggestionIndex;
                                 const isDirectVisit = (suggestion as any).isDirectVisit;
-                                const isTodoAction = (suggestion as any).isTodoAction;
-                                const isSettingsAction = (suggestion as any).isSettingsAction;
-                                const isHint = (suggestion as any).action === 'hint';
-                                const isAdd = (suggestion as any).action === 'add';
 
                                 return (
                                   <div
                                     key={suggestion.id}
                                     data-suggestion-index={adjustedIndex}
-                                    className={`rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} ${isHint ? 'cursor-default' : 'cursor-pointer'} transition-colors duration-150 select-none ${
+                                    className={`rounded-xl ${isMobile ? 'px-2 py-1.5' : 'px-2.5 py-2'} cursor-pointer transition-colors duration-150 select-none ${
                                       isSelected
                                         ? darkMode
                                           ? 'bg-emerald-400/[0.15] ring-1 ring-inset ring-emerald-400/25'
                                           : 'bg-emerald-500/[0.12] ring-1 ring-inset ring-emerald-500/20'
-                                        : isHint
-                                          ? darkMode
-                                            ? 'bg-white/[0.03]'
-                                            : 'bg-slate-900/[0.025]'
-                                          : darkMode
-                                            ? 'hover:bg-white/[0.07]'
-                                            : 'hover:bg-slate-900/[0.045]'
+                                        : darkMode
+                                          ? 'hover:bg-white/[0.07]'
+                                          : 'hover:bg-slate-900/[0.045]'
                                     }`}
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      if ((suggestion as any).isTodoAction) {
-                                        if ((suggestion as any).action === 'open') {
-                                          setShowTodoModal(true);
-                                          setSearchQuery('');
-                                          setShowSuggestions(false);
-                                          setWebsiteSuggestions([]);
-                                        } else if ((suggestion as any).action === 'hint') {
-                                          return;
-                                        } else if ((suggestion as any).action === 'add' && (suggestion as any).todoText) {
-                                          addTodoToStorage((suggestion as any).todoText);
-                                          setSearchQuery('');
-                                          setShowSuggestions(false);
-                                          setWebsiteSuggestions([]);
-                                        }
-                                      } else if ((suggestion as any).isWorkspaceAction) {
-                                        if ((suggestion as any).action === 'open') {
-                                          setIsWorkspaceOpen(true);
-                                          setSearchQuery('');
-                                          setShowSuggestions(false);
-                                          setWebsiteSuggestions([]);
-                                        }
-                                      } else if ((suggestion as any).isSettingsAction) {
-                                        if ((suggestion as any).action === 'open' && onOpenSettings) {
-                                          onOpenSettings();
-                                          setSearchQuery('');
-                                          setShowSuggestions(false);
-                                          setWebsiteSuggestions([]);
-                                        }
-                                      } else if ((suggestion as any).isHelpAction) {
-                                        if ((suggestion as any).action === 'open') {
-                                          openUrl('/help/');
-                                          setSearchQuery('');
-                                          setShowSuggestions(false);
-                                          setWebsiteSuggestions([]);
-                                        }
-                                      } else if ((suggestion as any).isDeveloperAction) {
-                                        if ((suggestion as any).action === 'open') {
-                                          openUrl('/me/');
-                                          setSearchQuery('');
-                                          setShowSuggestions(false);
-                                          setWebsiteSuggestions([]);
-                                        }
-                                      } else if (isDirectVisit) {
+                                      if (isDirectVisit) {
                                         handleSearch(e as any, suggestion.query, undefined, true);
                                       } else {
                                         setSearchQuery(suggestion.text);
@@ -2468,42 +2550,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                     onMouseDown={(e) => e.preventDefault()}
                                   >
                                     <div className="flex items-center gap-2.5 min-w-0 select-none">
-                                      {(suggestion as any).isTodoAction ? (
-                                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                                          <i className={`${isHint ? 'fa-solid fa-pencil-alt text-slate-400' : isAdd ? 'fa-solid fa-plus text-emerald-500' : 'fa-solid fa-check-square text-blue-500'} text-xs w-4 text-center select-none`}></i>
-                                          <span className={`${isHint ? (darkMode ? 'bg-white/10 text-slate-300' : 'bg-slate-900/5 text-slate-600') : isAdd ? (darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-700') : (darkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-500/15 text-blue-700')} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
-                                            {isHint ? '提示' : isAdd ? '添加' : 'TODO'}
-                                          </span>
-                                        </div>
-                                      ) : (suggestion as any).isWorkspaceAction ? (
-                                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                                          <i className="fa-solid fa-briefcase text-blue-500 text-xs w-4 text-center select-none"></i>
-                                          <span className={`${darkMode ? 'bg-blue-500/20 text-blue-300' : 'bg-blue-500/15 text-blue-700'} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
-                                            工作空间
-                                          </span>
-                                        </div>
-                                      ) : (suggestion as any).isSettingsAction ? (
-                                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                                          <i className="fa-solid fa-cogs text-purple-500 text-xs w-4 text-center select-none"></i>
-                                          <span className={`${darkMode ? 'bg-purple-500/20 text-purple-300' : 'bg-purple-500/15 text-purple-700'} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
-                                            设置
-                                          </span>
-                                        </div>
-                                      ) : (suggestion as any).isHelpAction ? (
-                                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                                          <i className="fa-solid fa-question-circle text-teal-500 text-xs w-4 text-center select-none"></i>
-                                          <span className={`${darkMode ? 'bg-teal-500/20 text-teal-300' : 'bg-teal-500/15 text-teal-700'} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
-                                            帮助
-                                          </span>
-                                        </div>
-                                      ) : (suggestion as any).isDeveloperAction ? (
-                                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                                          <i className="fa-solid fa-user-circle text-indigo-500 text-xs w-4 text-center select-none"></i>
-                                          <span className={`${darkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-500/15 text-indigo-700'} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
-                                            开发者
-                                          </span>
-                                        </div>
-                                      ) : isDirectVisit ? (
+                                      {isDirectVisit ? (
                                         <div className="flex items-center gap-1.5 flex-shrink-0">
                                           <i className="fa-solid fa-external-link-alt text-emerald-500 text-xs w-4 text-center select-none"></i>
                                           <span className={`${darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-700'} px-1.5 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap flex-shrink-0`}>
@@ -2515,23 +2562,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                       )}
 
                                       <div className="flex-1 min-w-0 select-none">
-                                        {isTodoAction ? (
-                                          <div className={`font-medium text-[13px] truncate ${isHint ? (darkMode ? 'text-slate-400 italic' : 'text-slate-600 italic') : isAdd ? (darkMode ? 'text-emerald-300' : 'text-emerald-700') : (darkMode ? 'text-blue-300' : 'text-blue-700')}`}>
-                                            {suggestion.text}
-                                          </div>
-                                        ) : isSettingsAction ? (
-                                          <div className={`font-medium text-[13px] truncate ${darkMode ? 'text-purple-300' : 'text-purple-700'}`}>
-                                            {suggestion.text}
-                                          </div>
-                                        ) : (suggestion as any).isHelpAction ? (
-                                          <div className={`font-medium text-[13px] truncate ${darkMode ? 'text-teal-300' : 'text-teal-700'}`}>
-                                            {suggestion.text}
-                                          </div>
-                                        ) : (suggestion as any).isDeveloperAction ? (
-                                          <div className={`font-medium text-[13px] truncate ${darkMode ? 'text-indigo-300' : 'text-indigo-700'}`}>
-                                            {suggestion.text}
-                                          </div>
-                                        ) : isDirectVisit ? (
+                                        {isDirectVisit ? (
                                           <div className="flex items-center gap-2 min-w-0">
                                             <span className={`font-medium text-[13px] flex-shrink-0 ${darkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
                                               直接访问
@@ -2548,20 +2579,14 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                       </div>
 
                                       {!isMobile && (
-                                        isHint ? (
-                                          <span className={`text-[10.5px] flex-shrink-0 ${darkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                                            继续输入
-                                          </span>
-                                        ) : (
-                                          <span
-                                            className={`ws-kbd flex-shrink-0 transition-opacity duration-150 ${
-                                              isSelected ? 'opacity-100' : 'opacity-0'
-                                            }`}
-                                            aria-hidden="true"
-                                          >
-                                            ↵
-                                          </span>
-                                        )
+                                        <span
+                                          className={`ws-kbd flex-shrink-0 transition-opacity duration-150 ${
+                                            isSelected ? 'opacity-100' : 'opacity-0'
+                                          }`}
+                                          aria-hidden="true"
+                                        >
+                                          ↵
+                                        </span>
                                       )}
                                     </div>
                                   </div>
@@ -2580,13 +2605,19 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                               : 'border-slate-900/[0.06] bg-white/25 text-slate-400'
                           }`}
                         >
-                          <span>↑↓ 切换 · Enter 打开 · Esc 关闭</span>
+                          <span>
+                            {isCommandMode
+                              ? '↑↓ 选择 · Tab 补全 · Enter 执行 · Esc 关闭'
+                              : '↑↓ 切换 · Enter 打开 · Esc 关闭'}
+                          </span>
                           <span className="tabular-nums">
                             共{' '}
-                            {aiSuggestions.length +
-                              websiteSuggestions.length +
-                              workspaceSuggestions.length +
-                              suggestions.length}{' '}
+                            {isCommandMode
+                              ? commandSuggestions.length
+                              : aiSuggestions.length +
+                                websiteSuggestions.length +
+                                workspaceSuggestions.length +
+                                suggestions.length}{' '}
                             项
                           </span>
                         </div>
@@ -2687,7 +2718,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                                 transform: 'translate(-50%, -50%)',
                                 width: 25,
                                 height: 25,
-                                '--acrylic-tint-rgb': searchBarColor,
+                                '--acrylic-tint-rgb': effectiveSearchBarColor,
                                 '--acrylic-tint-alpha': searchBarOpacity,
                                 zIndex: -1,
                                 pointerEvents: 'none',
@@ -2739,7 +2770,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
                     data-acrylic-specular
                     className="relative acrylic-tinted rounded-xl px-2 py-1"
                     style={{
-                      '--acrylic-tint-rgb': searchBarColor,
+                      '--acrylic-tint-rgb': effectiveSearchBarColor,
                       '--acrylic-tint-alpha': searchBarOpacity,
                       pointerEvents: 'auto',
                       marginLeft: 120,
@@ -2803,5 +2834,9 @@ function SearchBarComponent(props: SearchBarProps = {}) {
 
 export const SearchBar = memo(SearchBarComponent, (prevProps, nextProps) => {
   if (!prevProps || !nextProps) return false;
-  return prevProps.websites === nextProps.websites;
+  return (
+    prevProps.websites === nextProps.websites &&
+    prevProps.onOpenSettings === nextProps.onOpenSettings &&
+    prevProps.onTriggerSync === nextProps.onTriggerSync
+  );
 });

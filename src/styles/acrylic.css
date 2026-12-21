@@ -103,6 +103,51 @@ html.dark {
     inset 0 -1px 0 rgba(255, 255, 255, 0.10);
 }
 
+/* 莫奈壁纸动态取色：柔和染色玻璃与光晕 */
+html[data-monet="true"] {
+  --acrylic-fill: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.80) 0%,
+    rgba(var(--monet-tint-rgb, 248, 251, 255), 0.16) 54%,
+    rgba(var(--monet-accent-rgb, 59, 130, 246), 0.08) 100%
+  );
+  --acrylic-fill-elevated: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.90) 0%,
+    rgba(var(--monet-tint-rgb, 250, 252, 255), 0.14) 55%,
+    rgba(var(--monet-accent-rgb, 59, 130, 246), 0.09) 100%
+  );
+  --acrylic-sub-fill: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(var(--monet-accent-rgb, 59, 130, 246), 0.06) 100%
+  );
+  --acrylic-border: rgba(var(--monet-accent-rgb, 255, 255, 255), 0.24);
+  --acrylic-sub-border: rgba(var(--monet-accent-rgb, 255, 255, 255), 0.20);
+}
+
+html.dark[data-monet="true"] {
+  --acrylic-fill: linear-gradient(
+    150deg,
+    rgba(var(--monet-tint-rgb, 26, 34, 46), 0.72) 0%,
+    rgba(18, 24, 34, 0.74) 55%,
+    rgba(var(--monet-accent-rgb, 96, 165, 250), 0.10) 100%
+  );
+  --acrylic-fill-elevated: linear-gradient(
+    150deg,
+    rgba(var(--monet-tint-rgb, 32, 41, 55), 0.80) 0%,
+    rgba(22, 29, 40, 0.82) 55%,
+    rgba(var(--monet-accent-rgb, 96, 165, 250), 0.12) 100%
+  );
+  --acrylic-sub-fill: linear-gradient(
+    150deg,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.09) 0%,
+    rgba(255, 255, 255, 0.035) 100%
+  );
+  --acrylic-border: rgba(var(--monet-accent-rgb, 255, 255, 255), 0.22);
+  --acrylic-sub-border: rgba(var(--monet-accent-rgb, 255, 255, 255), 0.16);
+}
+
 /* ==========================================================================
    1. PRIMARY ACRYLIC SURFACE (Modals, Panels, Banners)
    ========================================================================== */
@@ -171,6 +216,26 @@ html.dark .acrylic-tinted[data-acrylic-specular]::after {
     transparent 74%
   );
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.20);
+}
+
+html[data-monet="true"] .acrylic-tinted[data-acrylic-specular]::after {
+  background: radial-gradient(
+    220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.46) 0%,
+    rgba(var(--monet-accent-rgb, 255, 255, 255), 0.18) 42%,
+    transparent 74%
+  );
+  box-shadow: inset 0 0 0 1px rgba(var(--monet-accent-rgb, 255, 255, 255), 0.28);
+}
+
+html.dark[data-monet="true"] .acrylic-tinted[data-acrylic-specular]::after {
+  background: radial-gradient(
+    220px circle at var(--acrylic-mx, 50%) var(--acrylic-my, 50%),
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(var(--monet-accent-rgb, 186, 230, 253), 0.16) 44%,
+    transparent 74%
+  );
+  box-shadow: inset 0 0 0 1px rgba(var(--monet-accent-rgb, 255, 255, 255), 0.24);
 }
 
 .acrylic-tinted[data-acrylic-specular][data-acrylic-lit="true"]::after {
@@ -243,8 +308,8 @@ html.dark .acrylic-subpanel {
 
 .acrylic-input:focus {
   background: rgba(255, 255, 255, 0.82);
-  border-color: rgba(59, 130, 246, 0.58);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
+  border-color: rgba(var(--monet-accent-rgb, 59, 130, 246), 0.62);
+  box-shadow: 0 0 0 3px rgba(var(--monet-accent-rgb, 59, 130, 246), 0.18);
 }
 
 html.dark .acrylic-input {
@@ -255,8 +320,8 @@ html.dark .acrylic-input {
 
 html.dark .acrylic-input:focus {
   background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(96, 165, 250, 0.65);
-  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.20);
+  border-color: rgba(var(--monet-accent-rgb, 96, 165, 250), 0.65);
+  box-shadow: 0 0 0 3px rgba(var(--monet-accent-rgb, 96, 165, 250), 0.20);
 }
 
 .acrylic-btn {
@@ -326,6 +391,22 @@ html.dark .acrylic-mica-bg {
     radial-gradient(circle at 18% 18%, rgba(56, 189, 248, 0.16) 0%, transparent 46%),
     radial-gradient(circle at 82% 24%, rgba(52, 211, 153, 0.12) 0%, transparent 44%),
     radial-gradient(circle at 55% 86%, rgba(129, 140, 248, 0.14) 0%, transparent 48%),
+    linear-gradient(135deg, #0b111b 0%, #101827 52%, #0c1320 100%);
+}
+
+html[data-monet="true"] .acrylic-mica-bg {
+  background:
+    radial-gradient(circle at 18% 18%, rgba(var(--monet-accent-rgb, 147, 197, 253), 0.26) 0%, transparent 46%),
+    radial-gradient(circle at 82% 24%, rgba(var(--monet-secondary-rgb, 167, 243, 208), 0.20) 0%, transparent 44%),
+    radial-gradient(circle at 55% 86%, rgba(var(--monet-tint-rgb, 196, 181, 253), 0.28) 0%, transparent 48%),
+    linear-gradient(135deg, #eef4fb 0%, #e7eef7 50%, #f1f5fb 100%);
+}
+
+html.dark[data-monet="true"] .acrylic-mica-bg {
+  background:
+    radial-gradient(circle at 18% 18%, rgba(var(--monet-accent-rgb, 56, 189, 248), 0.18) 0%, transparent 46%),
+    radial-gradient(circle at 82% 24%, rgba(var(--monet-secondary-rgb, 52, 211, 153), 0.13) 0%, transparent 44%),
+    radial-gradient(circle at 55% 86%, rgba(var(--monet-tint-rgb, 129, 140, 248), 0.22) 0%, transparent 48%),
     linear-gradient(135deg, #0b111b 0%, #101827 52%, #0c1320 100%);
 }
 

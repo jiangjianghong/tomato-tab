@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
 import { useTransparency } from '@/contexts/TransparencyContext';
 import { ColorPicker } from '@/components/ColorPicker';
-import { SettingsGroup, SettingsRow, SliderControl } from '../SettingsControls';
-import { LayersIcon, SearchIcon } from '../SettingsIcons';
+import { FluentToggle, SettingsGroup, SettingsRow, SliderControl } from '../SettingsControls';
+import { LayersIcon, PaletteIcon, SearchIcon } from '../SettingsIcons';
 
 interface AppearancePanelProps {
   highlightedSettingId?: string | null;
@@ -26,22 +26,51 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
     setCardOpacity,
     cardColor,
     setCardColor,
+    effectiveCardColor,
+    effectiveSearchBarColor,
+    monetColorEnabled,
+    setMonetColorEnabled,
+    monetPalette,
     darkMode,
   } = useTransparency();
+
+  const useMonet = monetColorEnabled && Boolean(monetPalette);
+
+  const handleManualSearchBarColor = (color: string) => {
+    if (monetColorEnabled) {
+      setMonetColorEnabled(false);
+    }
+    setSearchBarColor(color);
+  };
+
+  const handleManualCardColor = (color: string) => {
+    if (monetColorEnabled) {
+      setMonetColorEnabled(false);
+    }
+    setCardColor(color);
+  };
 
   const effectiveRadius =
     searchBarBorderRadius >= 50 ? '9999px' : `${Math.min(searchBarBorderRadius, 24)}px`;
 
   const searchPreviewStyle = {
-    '--acrylic-tint-rgb': searchBarColor,
+    '--acrylic-tint-rgb': effectiveSearchBarColor,
     '--acrylic-tint-alpha': searchBarOpacity,
     borderRadius: effectiveRadius,
   } as CSSProperties;
 
   const cardPreviewStyle = {
-    '--acrylic-tint-rgb': cardColor,
+    '--acrylic-tint-rgb': effectiveCardColor,
     '--acrylic-tint-alpha': cardOpacity,
   } as CSSProperties;
+
+  const stageBackground = useMonet && monetPalette
+    ? darkMode
+      ? `radial-gradient(circle at 18% 22%, rgba(${monetPalette.accentDarkRgb}, 0.36), transparent 52%), radial-gradient(circle at 82% 76%, rgba(${monetPalette.secondaryDarkRgb}, 0.32), transparent 54%), linear-gradient(135deg, #0f172a 0%, rgba(${monetPalette.tintDarkRgb}, 0.9) 55%, #0b1322 100%)`
+      : `radial-gradient(circle at 18% 22%, rgba(${monetPalette.accentLightRgb}, 0.32), transparent 54%), radial-gradient(circle at 84% 78%, rgba(${monetPalette.secondaryLightRgb}, 0.28), transparent 54%), linear-gradient(135deg, #eef4fb 0%, rgba(${monetPalette.tintLightRgb}, 0.72) 55%, #f1f5fb 100%)`
+    : darkMode
+      ? 'radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.35), transparent 50%), radial-gradient(circle at 82% 76%, rgba(129, 140, 248, 0.32), transparent 52%), linear-gradient(135deg, #0f172a 0%, #1e293b 52%, #0b1322 100%)'
+      : 'radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.48), transparent 52%), radial-gradient(circle at 84% 78%, rgba(167, 139, 250, 0.42), transparent 52%), linear-gradient(135deg, #cbdcf5 0%, #dbe7f8 50%, #e9e4f8 100%)';
 
   return (
     <div className="space-y-6">
@@ -61,9 +90,7 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
           <div
             className="absolute inset-0"
             style={{
-              background: darkMode
-                ? 'radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.35), transparent 50%), radial-gradient(circle at 82% 76%, rgba(129, 140, 248, 0.32), transparent 52%), linear-gradient(135deg, #0f172a 0%, #1e293b 52%, #0b1322 100%)'
-                : 'radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.48), transparent 52%), radial-gradient(circle at 84% 78%, rgba(167, 139, 250, 0.42), transparent 52%), linear-gradient(135deg, #cbdcf5 0%, #dbe7f8 50%, #e9e4f8 100%)',
+              background: stageBackground,
             }}
           />
 
@@ -103,6 +130,58 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
         </div>
       </section>
 
+      {/* 莫奈动态取色 */}
+      <SettingsGroup title="莫奈动态取色">
+        <SettingsRow
+          settingId="monetColorEnabled"
+          highlighted={highlightedSettingId === 'monetColorEnabled'}
+          icon={<PaletteIcon className="w-4 h-4" />}
+          title="跟随壁纸莫奈取色"
+          description={
+            monetColorEnabled
+              ? '自动提取当前壁纸主色，柔和渲染亚克力玻璃、控件与光晕'
+              : '开启后界面主题色将随每日壁纸自动呼吸变化'
+          }
+        >
+          <FluentToggle
+            checked={monetColorEnabled}
+            onChange={setMonetColorEnabled}
+            ariaLabel="跟随壁纸莫奈取色"
+          />
+        </SettingsRow>
+
+        {(monetColorEnabled || monetPalette) && (
+          <SettingsRow
+            title="当前壁纸调色板"
+            description={
+              monetPalette
+                ? `提取主色 ${monetPalette.sourceHex.toUpperCase()}`
+                : '等待壁纸加载完成后自动取色'
+            }
+          >
+            {monetPalette ? (
+              <div className="flex items-center gap-2">
+                {monetPalette.swatches.map((hex) => (
+                  <span
+                    key={hex}
+                    title={hex.toUpperCase()}
+                    className="w-6 h-6 rounded-full border border-black/10 dark:border-white/20 shadow-sm"
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  {monetPalette.sourceHex.toUpperCase()}
+                </span>
+              </div>
+            ) : (
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                暂未取到配色
+              </span>
+            )}
+          </SettingsRow>
+        )}
+      </SettingsGroup>
+
       {/* 搜索框外观 */}
       <SettingsGroup title="搜索框外观">
         <SliderControl
@@ -127,12 +206,15 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
           settingId="searchBarColor"
           highlighted={highlightedSettingId === 'searchBarColor'}
           title="染色色调"
+          description={
+            monetColorEnabled ? '当前由莫奈取色接管，点选色块将切换为手动配色' : undefined
+          }
           vertical
         >
           <ColorPicker
             label="选择玻璃基色"
             selectedColor={searchBarColor}
-            onChange={setSearchBarColor}
+            onChange={handleManualSearchBarColor}
           />
         </SettingsRow>
 
@@ -180,12 +262,15 @@ export default function AppearancePanel({ highlightedSettingId }: AppearancePane
           settingId="cardColor"
           highlighted={highlightedSettingId === 'cardColor'}
           title="卡片染色色调"
+          description={
+            monetColorEnabled ? '当前由莫奈取色接管，点选色块将切换为手动配色' : undefined
+          }
           vertical
         >
           <ColorPicker
             label="选择卡片基色"
             selectedColor={cardColor}
-            onChange={setCardColor}
+            onChange={handleManualCardColor}
           />
         </SettingsRow>
       </SettingsGroup>
