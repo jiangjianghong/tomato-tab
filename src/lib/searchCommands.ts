@@ -1,6 +1,7 @@
 export type SlashCommandActionType =
   | 'open-todo'
   | 'add-todo'
+  | 'open-focus'
   | 'open-workspace'
   | 'open-settings'
   | 'toggle-theme'
@@ -9,6 +10,7 @@ export type SlashCommandActionType =
   | 'set-atmosphere'
   | 'trigger-sync'
   | 'tomato-rain'
+  | 'toggle-cat'
   | 'open-help'
   | 'open-developer'
   | 'fallback-search';
@@ -90,6 +92,19 @@ function buildCoreCommands(ctx: SlashCommandContext): SlashCommandItem[] {
       accent: 'amber',
       actionType: 'open-todo',
       autocompleteText: '/todo ',
+    },
+    {
+      id: 'cmd-focus',
+      command: '/focus',
+      label: '番茄专注舱',
+      description: '进入禅意专注钟与四季白噪音声景，支持 /focus 45',
+      usage: '/focus [分钟数]',
+      aliases: ['pomodoro', 'pomo', 'zen', '专注', '番茄钟', '专注舱', '白噪音', '声景'],
+      category: '常用',
+      icon: 'fa-solid fa-hourglass-half',
+      accent: 'rose',
+      actionType: 'open-focus',
+      autocompleteText: '/focus ',
     },
     {
       id: 'cmd-workspace',
@@ -180,6 +195,18 @@ function buildCoreCommands(ctx: SlashCommandContext): SlashCommandItem[] {
       accent: 'rose',
       actionType: 'tomato-rain',
       autocompleteText: '/rain',
+    },
+    {
+      id: 'cmd-cat',
+      command: '/cat',
+      label: '召唤 / 摸摸小猫',
+      description: '召唤桌面小猫回来，或远程摸摸头逗它开心',
+      aliases: ['meow', 'kitty', '猫', '小猫', '猫咪', '召唤小猫'],
+      category: '彩蛋',
+      icon: 'fa-solid fa-cat',
+      accent: 'amber',
+      actionType: 'toggle-cat',
+      autocompleteText: '/cat',
     },
     {
       id: 'cmd-help',
@@ -418,6 +445,28 @@ export function resolveSlashCommands(
         actionType: 'open-todo',
         autocompleteText: '/todo ',
       },
+    ];
+  }
+
+  // 2.5 /focus <分钟数> 快速指定专注时长
+  const focusArgMatch = body.match(/^(?:focus|pomodoro|pomo|zen|专注|番茄钟|专注舱)(?:[\s:：]+)(\d{1,3})$/i);
+  if (focusArgMatch) {
+    const mins = Math.max(1, Math.min(120, parseInt(focusArgMatch[1], 10)));
+    return [
+      {
+        id: 'cmd-focus-custom',
+        command: `/focus ${mins}`,
+        label: `开始 ${mins} 分钟专注`,
+        description: '直接以指定时长开启禅意番茄专注舱',
+        aliases: [],
+        category: '常用',
+        icon: 'fa-solid fa-hourglass-start',
+        accent: 'rose',
+        actionType: 'open-focus',
+        payload: String(mins),
+        autocompleteText: `/focus ${mins}`,
+      },
+      coreCommands.find((c) => c.id === 'cmd-focus')!,
     ];
   }
 

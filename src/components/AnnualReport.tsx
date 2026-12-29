@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useInView } from 'framer-motion';
 import { useUserStats } from '@/hooks/useUserStats';
+import { getFocusStats } from '@/lib/focusStats';
 import TomatoIcon from '@/components/TomatoIcon';
 import { EASE_FLUENT, useCountUp } from '@/lib/motionPresets';
 
@@ -21,6 +22,7 @@ interface AnnualReportProps {
 export default function AnnualReport({ isOpen, onClose, websites }: AnnualReportProps) {
   const { stats, getDaysUsed } = useUserStats();
   const daysUsed = getDaysUsed();
+  const focusStats = useMemo(() => (isOpen ? getFocusStats() : null), [isOpen]);
 
   const topCard = useMemo<WebsiteLite | undefined>(() => {
     return [...websites]
@@ -148,6 +150,18 @@ export default function AnnualReport({ isOpen, onClose, websites }: AnnualReport
               subtitle="每一次都是一个小问题"
             />
           </ReportScreen>
+
+          {/* 屏 6.5：专注时光 */}
+          {focusStats && focusStats.totalMinutes > 0 && (
+            <ReportScreen>
+              <ReportNumberCard
+                title="沉浸专注了"
+                value={`${focusStats.totalMinutes}`}
+                unit="分钟"
+                subtitle={`共完成 ${focusStats.totalSessions} 轮番茄专注`}
+              />
+            </ReportScreen>
+          )}
 
           {/* 屏 7：结尾 */}
           <ReportScreen>

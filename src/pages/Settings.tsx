@@ -10,6 +10,11 @@ import ConfirmModal from '@/components/ConfirmModal';
 import { userStatsManager } from '@/hooks/useUserStats';
 import { useTransparency, WallpaperResolution } from '@/contexts/TransparencyContext';
 import { customWallpaperManager } from '@/lib/customWallpaperManager';
+import {
+  getDefaultOrigin,
+  setPendingWallpaperOrigin,
+  type TransitionOrigin,
+} from '@/lib/radialTransition';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useSyncStatus } from '@/contexts/SyncContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
@@ -249,27 +254,36 @@ function SettingsComponent({
     };
   }, []);
 
-  // 处理文件上传的通用逻辑
-  const processWallpaperFile = useCallback(async (file: File) => {
-    if (!file) return;
-    setUploadingWallpaper(true);
+  // 处理文件上传的通用逻辑（无刷新实时切换壁纸并触发径向光波）
+  const processWallpaperFile = useCallback(
+    async (file: File) => {
+      if (!file) return;
+      setUploadingWallpaper(true);
 
-    try {
-      const result = await customWallpaperManager.uploadWallpaper(file);
-      if (result.success && result.id) {
-        toast.success('壁纸上传成功，即将刷新...');
-        setTimeout(() => {
-          window.location.reload();
-        }, 500);
-      } else {
-        toast.error(result.error || '上传失败');
+      try {
+        setPendingWallpaperOrigin(getDefaultOrigin());
+        const result = await customWallpaperManager.uploadWallpaper(file);
+        if (result.success && result.id) {
+          if (wallpaperResolution !== 'custom') {
+            setWallpaperResolution('custom');
+          }
+          const info = await customWallpaperManager.getWallpaperInfo();
+          setCustomWallpaperInfo(info);
+          await loadWallpapers();
+          toast.success('壁纸上传并已应用');
+          setSyncMessage('壁纸已上传并切换');
+          setTimeout(() => setSyncMessage(''), 2600);
+        } else {
+          toast.error(result.error || '上传失败');
+        }
+      } catch {
+        toast.error('上传失败，请重试');
+      } finally {
         setUploadingWallpaper(false);
       }
-    } catch {
-      toast.error('上传失败，请重试');
-      setUploadingWallpaper(false);
-    }
-  }, []);
+    },
+    [wallpaperResolution, setWallpaperResolution, loadWallpapers]
+  );
 
   // 全局拖拽检测
   useEffect(() => {
@@ -394,13 +408,19 @@ function SettingsComponent({
     }
   };
 
-  const handleSelectWallpaper = async (id: string) => {
+  const handleSelectWallpaper = async (id: string, origin?: TransitionOrigin) => {
+    setPendingWallpaperOrigin(origin);
     const success = await customWallpaperManager.setCurrentWallpaper(id);
     if (success) {
-      setSyncMessage('壁纸已切换，页面即将刷新...');
-      setTimeout(() => {
-        window.location.reload();
-      }, 500);
+      if (wallpaperResolution !== 'custom') {
+        setWallpaperResolution('custom');
+      }
+      await loadWallpapers();
+      setShowPreviewModal(false);
+      setPreviewWallpaper(null);
+      toast.success('壁纸已切换');
+      setSyncMessage('壁纸已切换');
+      setTimeout(() => setSyncMessage(''), 2400);
     } else {
       setSyncMessage('❌ 切换失败，请重试');
       setTimeout(() => setSyncMessage(''), 3000);

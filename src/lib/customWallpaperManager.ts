@@ -23,6 +23,8 @@ export interface WallpaperData {
   fullImage: Blob; // 原图
 }
 
+export const CUSTOM_WALLPAPER_CHANGE_EVENT = 'tomato:custom-wallpaper-change';
+
 class CustomWallpaperManager {
   private static instance: CustomWallpaperManager;
   private readonly WALLPAPER_PREFIX = 'custom-wallpaper-';
@@ -393,6 +395,9 @@ class CustomWallpaperManager {
     try {
       localStorage.setItem(this.CURRENT_WALLPAPER_KEY, id);
       logger.wallpaper.info('设置当前壁纸', { id });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(CUSTOM_WALLPAPER_CHANGE_EVENT, { detail: { id } }));
+      }
       return true;
     } catch (error) {
       logger.wallpaper.error('设置当前壁纸失败', error);

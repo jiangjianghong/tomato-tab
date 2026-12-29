@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useMemo, useCallback, ReactNode } from 'react';
 import { WallpaperResolution, GlassQuality, ColorOption } from '@/types/settings';
 import { applyGlassBlur } from '@/lib/acrylicEngine';
+import { runThemeRadialTransition, type TransitionOrigin } from '@/lib/radialTransition';
 import type { MonetPalette } from '@/utils/imageColorAnalyzer';
 
 export type { WallpaperResolution, GlassQuality, ColorOption };
@@ -95,6 +96,10 @@ interface TransparencyContextType {
   setDarkOverlayEnabled: (enabled: boolean) => void;
   setDarkOverlayMode: (mode: 'off' | 'always' | 'smart') => void;
   setDarkModePreference: (preference: 'system' | 'on' | 'off' | 'scheduled') => void;
+  setDarkModePreferenceWithTransition: (
+    preference: 'system' | 'on' | 'off' | 'scheduled',
+    origin?: TransitionOrigin
+  ) => void;
   setDarkModeScheduleStart: (time: string) => void;
   setDarkModeScheduleEnd: (time: string) => void;
   setMonetColorEnabled: (enabled: boolean) => void;
@@ -599,8 +604,8 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     return searchBarColor;
   }, [monetColorEnabled, monetPalette, darkMode, searchBarColor]);
 
-  // 莫奈动态取色 CSS 变量注入
-  useEffect(() => {
+  // 莫奈动态取色 CSS 变量注入（使用 useLayoutEffect 确保 View Transitions 同步捕获）
+  useLayoutEffect(() => {
     const root = document.documentElement;
     if (monetColorEnabled && monetPalette) {
       const accentRgb = darkMode ? monetPalette.accentDarkRgb : monetPalette.accentLightRgb;
@@ -623,12 +628,36 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     }
   }, [monetColorEnabled, monetPalette, darkMode]);
 
-  // 夜间模式主题应用
-  useEffect(() => {
+  // 夜间模式主题应用（使用 useLayoutEffect 确保 flushSync + startViewTransition 立即生效）
+  useLayoutEffect(() => {
     const theme = darkMode ? 'dark' : 'light';
     document.documentElement.classList.remove('light', 'dark');
     document.documentElement.classList.add(theme);
   }, [darkMode]);
+
+  // 带径向光波扩散转场的主题切换（仅在实际明暗翻转时触发动画）
+  const setDarkModePreferenceWithTransition = useCallback(
+    (preference: 'system' | 'on' | 'off' | 'scheduled', origin?: TransitionOrigin) => {
+      const nextDark =
+        preference === 'on'
+          ? true
+          : preference === 'off'
+            ? false
+            : preference === 'scheduled'
+              ? isInScheduledTime(darkModeScheduleStart, darkModeScheduleEnd)
+              : systemPrefersDark;
+
+      if (nextDark === darkMode) {
+        setDarkModePreference(preference);
+        return;
+      }
+
+      runThemeRadialTransition(() => {
+        setDarkModePreference(preference);
+      }, origin);
+    },
+    [darkMode, darkModeScheduleStart, darkModeScheduleEnd, systemPrefersDark]
+  );
 
   const contextValue = React.useMemo(() => ({
     cardOpacity,
@@ -709,6 +738,7 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
     setDarkOverlayEnabled,
     setDarkOverlayMode,
     setDarkModePreference,
+    setDarkModePreferenceWithTransition,
     setDarkModeScheduleStart,
     setDarkModeScheduleEnd,
     setMonetColorEnabled,
@@ -719,7 +749,7 @@ export function TransparencyProvider({ children }: { children: ReactNode }) {
   }), [
     cardOpacity, searchBarOpacity, parallaxEnabled, wallpaperResolution, isSettingsOpen, isSearchFocused, cardColor, searchBarColor,
     autoSyncEnabled, autoSyncInterval, searchInNewTab, autoSortEnabled, timeComponentEnabled, showFullDate, showSeconds, showWeekday,
-    showYear, showMonth, showDay, dateDisplayMode, searchBarBorderRadius, animationStyle, workCountdownEnabled, lunchTime, offWorkTime, aiIconDisplayMode, aiIconOrder, atmosphereMode, atmosphereParticleCount, atmosphereWindEnabled, snowParallaxEnabled, darkOverlayEnabled, darkOverlayMode, darkMode, darkModePreference, darkModeScheduleStart, darkModeScheduleEnd, monetColorEnabled, monetPalette, effectiveCardColor, effectiveSearchBarColor, glassQuality, glassBlur, isSlowMotion
+    showYear, showMonth, showDay, dateDisplayMode, searchBarBorderRadius, animationStyle, workCountdownEnabled, lunchTime, offWorkTime, aiIconDisplayMode, aiIconOrder, atmosphereMode, atmosphereParticleCount, atmosphereWindEnabled, snowParallaxEnabled, darkOverlayEnabled, darkOverlayMode, darkMode, darkModePreference, darkModeScheduleStart, darkModeScheduleEnd, monetColorEnabled, monetPalette, effectiveCardColor, effectiveSearchBarColor, glassQuality, glassBlur, isSlowMotion, setDarkModePreferenceWithTransition
   ]);
 
   return (

@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import SmoothSlider from '@/components/SmoothSlider';
 import { useMotionPresets } from '@/lib/motionPresets';
@@ -161,7 +161,7 @@ export interface SegmentedOption<T extends string> {
 interface SegmentedControlProps<T extends string> {
   options: SegmentedOption<T>[];
   value: T;
-  onChange: (value: T) => void;
+  onChange: (value: T, event: MouseEvent<HTMLButtonElement>) => void;
   size?: 'sm' | 'md';
   fullWidth?: boolean;
 }
@@ -191,7 +191,7 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
-            onClick={() => onChange(opt.value)}
+            onClick={(e) => onChange(opt.value, e)}
             className={`relative ${fullWidth ? 'flex-1' : ''} inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors duration-150 select-none cursor-pointer whitespace-nowrap ${
               size === 'md' ? 'h-8 px-3 text-xs' : 'h-7 px-2.5 text-xs'
             } ${

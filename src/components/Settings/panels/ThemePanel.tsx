@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTransparency } from '@/contexts/TransparencyContext';
+import { getEventOrigin } from '@/lib/radialTransition';
 import { EASE_EXIT, EASE_FLUENT } from '@/lib/motionPresets';
 import { SegmentedControl, SettingsGroup, SettingsRow } from '../SettingsControls';
 import {
@@ -24,7 +25,7 @@ const DARK_MODE_OPTIONS = [
 export default function ThemePanel({ highlightedSettingId }: ThemePanelProps) {
   const {
     darkModePreference,
-    setDarkModePreference,
+    setDarkModePreferenceWithTransition,
     darkModeScheduleStart,
     setDarkModeScheduleStart,
     darkModeScheduleEnd,
@@ -61,7 +62,7 @@ export default function ThemePanel({ highlightedSettingId }: ThemePanelProps) {
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => setDarkModePreference(option.value)}
+                  onClick={(e) => setDarkModePreferenceWithTransition(option.value, getEventOrigin(e))}
                   className={`p-3 rounded-xl border text-left transition-all duration-150 cursor-pointer select-none ${
                     active
                       ? 'border-blue-500/75 bg-blue-500/12 dark:bg-blue-500/18 text-blue-700 dark:text-blue-300 shadow-sm'

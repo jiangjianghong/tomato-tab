@@ -745,6 +745,21 @@ html.dark .ai-badge-pill {
   color: #c7d2fe;
 }
 
+/* 主题切换 View Transitions 径向光波转场 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-vt-kind='theme']::view-transition-old(root) {
+  z-index: 1;
+}
+
+html[data-vt-kind='theme']::view-transition-new(root) {
+  z-index: 9999;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in-up,
   .ribbon-animated,

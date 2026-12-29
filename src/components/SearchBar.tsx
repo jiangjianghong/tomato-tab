@@ -25,6 +25,7 @@ import {
   SlashCommandAccent,
   SlashCommandItem,
 } from '@/lib/searchCommands';
+import { getElementCenterOrigin } from '@/lib/radialTransition';
 
 const TodoModal = lazy(() =>
   import('./TodoModal').then((m) => ({ default: m.TodoModal }))
@@ -336,6 +337,8 @@ interface SearchBarProps {
   websites?: WebsiteData[];
   onOpenSettings?: () => void;
   onTriggerSync?: () => void;
+  onOpenFocus?: (minutes?: number) => void;
+  onToggleCat?: () => void;
 }
 
 // 模块级拼音索引缓存：以原文为 key，跨组件重挂载复用，避免重复计算
@@ -361,7 +364,7 @@ function getPinyinIndex(text: string) {
 }
 
 function SearchBarComponent(props: SearchBarProps = {}) {
-  const { websites = [], onOpenSettings, onTriggerSync } = props;
+  const { websites = [], onOpenSettings, onTriggerSync, onOpenFocus, onToggleCat } = props;
   const inputRef = useRef<HTMLInputElement>(null);
   const engineButtonRef = useRef<HTMLButtonElement>(null);
   const [isFocused, setIsFocused] = useState(false);
@@ -374,7 +377,7 @@ function SearchBarComponent(props: SearchBarProps = {}) {
     atmosphereMode,
     setAtmosphereMode,
     darkModePreference,
-    setDarkModePreference,
+    setDarkModePreferenceWithTransition,
     setIsSearchFocused,
     searchInNewTab,
     isSettingsOpen,
@@ -700,8 +703,9 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           '.acrylic-backdrop:not([data-search-backdrop="true"]):not([data-workspace-backdrop="true"])'
         )
       );
-      if (isSettingsOpen || showTodoModal || hasBlockingModalBackdrop) {
-        return; // 有阻止性模态框打开时，不处理快捷键
+      const isFocusPodExpanded = Boolean(document.querySelector('[data-focus-pod="true"]'));
+      if (isSettingsOpen || showTodoModal || hasBlockingModalBackdrop || isFocusPodExpanded) {
+        return; // 有阻止性模态框或全屏专注舱打开时，不处理快捷键
       }
 
       // 处理Tab键：指令模式下优先补全指令，否则切换搜索引擎
@@ -1401,6 +1405,12 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           }
           clearAndClose(false);
           break;
+        case 'open-focus': {
+          const mins = cmd.payload ? parseInt(cmd.payload, 10) : undefined;
+          onOpenFocus?.(Number.isFinite(mins) ? mins : undefined);
+          clearAndClose(true);
+          break;
+        }
         case 'open-workspace':
           setIsWorkspaceOpen(true);
           clearAndClose(true);
@@ -1411,14 +1421,14 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           break;
         case 'toggle-theme': {
           const nextPref = darkMode ? 'off' : 'on';
-          setDarkModePreference(nextPref);
+          setDarkModePreferenceWithTransition(nextPref, getElementCenterOrigin(searchBarRef.current));
           showFeedback(nextPref === 'on' ? '已切换至深色模式' : '已切换至浅色模式');
           clearAndClose(false);
           break;
         }
         case 'set-theme': {
           const pref = (cmd.payload || 'system') as 'system' | 'on' | 'off' | 'scheduled';
-          setDarkModePreference(pref);
+          setDarkModePreferenceWithTransition(pref, getElementCenterOrigin(searchBarRef.current));
           const label = pref === 'on' ? '始终深色' : pref === 'off' ? '始终浅色' : '跟随系统';
           showFeedback(`主题已切换：${label}`);
           clearAndClose(false);
@@ -1458,6 +1468,10 @@ function SearchBarComponent(props: SearchBarProps = {}) {
           showFeedback('番茄雨来啦');
           clearAndClose(true);
           break;
+        case 'toggle-cat':
+          onToggleCat?.();
+          clearAndClose(true);
+          break;
         case 'open-help':
           openUrl('/help/');
           clearAndClose(true);
@@ -1476,11 +1490,13 @@ function SearchBarComponent(props: SearchBarProps = {}) {
       addTodoToStorage,
       darkMode,
       monetColorEnabled,
+      onOpenFocus,
       onOpenSettings,
+      onToggleCat,
       onTriggerSync,
       searchQuery,
       setAtmosphereMode,
-      setDarkModePreference,
+      setDarkModePreferenceWithTransition,
       setIsSearchFocused,
       setIsWorkspaceOpen,
       setMonetColorEnabled,

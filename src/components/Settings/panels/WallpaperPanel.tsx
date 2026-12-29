@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useTransparency, WallpaperResolution } from '@/contexts/TransparencyContext';
+import { getEventOrigin, setPendingWallpaperOrigin, type TransitionOrigin } from '@/lib/radialTransition';
 import {
   SegmentedControl,
   SettingsGroup,
@@ -47,7 +48,7 @@ interface WallpaperPanelProps {
   onDragLeave: (e: React.DragEvent) => void;
   onOpenGallery: () => void;
   onPreviewWallpaper: (wallpaper: WallpaperListItem) => void;
-  onSelectWallpaper: (id: string) => void;
+  onSelectWallpaper: (id: string, origin?: TransitionOrigin) => void;
   highlightedSettingId?: string | null;
 }
 
@@ -100,12 +101,12 @@ export default function WallpaperPanel({
         >
           <SegmentedControl
             value={sourceMode}
-            onChange={(mode) => {
-              if (mode === 'bing') {
-                setWallpaperResolution(lastBingResolution);
-              } else {
-                setWallpaperResolution('custom');
+            onChange={(mode, e) => {
+              const targetRes = mode === 'bing' ? lastBingResolution : 'custom';
+              if (targetRes !== wallpaperResolution) {
+                setPendingWallpaperOrigin(getEventOrigin(e));
               }
+              setWallpaperResolution(targetRes);
             }}
             options={[
               { value: 'bing', label: '每日必应' },
@@ -128,7 +129,12 @@ export default function WallpaperPanel({
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => setWallpaperResolution(option.value)}
+                  onClick={(e) => {
+                    if (!active) {
+                      setPendingWallpaperOrigin(getEventOrigin(e));
+                      setWallpaperResolution(option.value);
+                    }
+                  }}
                   className={`p-3.5 rounded-xl border text-left transition-all duration-150 cursor-pointer select-none ${
                     active
                       ? 'border-blue-500/75 bg-blue-500/12 dark:bg-blue-500/18 text-blue-700 dark:text-blue-300 shadow-sm'
@@ -282,7 +288,7 @@ export default function WallpaperPanel({
                       {!wp.isActive && (
                         <button
                           type="button"
-                          onClick={() => onSelectWallpaper(wp.metadata.id)}
+                          onClick={(e) => onSelectWallpaper(wp.metadata.id, getEventOrigin(e))}
                           className="w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shadow-sm cursor-pointer"
                           title="使用此壁纸"
                         >

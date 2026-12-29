@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import UserStatsDisplay from '@/components/UserStatsDisplay';
 import { useMotionPresets } from '@/lib/motionPresets';
+import { getEventOrigin, type TransitionOrigin } from '@/lib/radialTransition';
 import type { WebsiteData } from '@/lib/supabaseSync';
 import type { WallpaperListItem } from './panels/WallpaperPanel';
 import {
@@ -20,7 +21,7 @@ interface WallpaperGalleryModalProps {
   wallpapers: WallpaperListItem[];
   onClose: () => void;
   onPreview: (wallpaper: WallpaperListItem) => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, origin?: TransitionOrigin) => void;
   onDownload: (id: string) => void;
   onDelete: (id: string) => void;
 }
@@ -134,7 +135,7 @@ export function WallpaperGalleryModal({
                       {!wallpaper.isActive && (
                         <button
                           type="button"
-                          onClick={() => onSelect(wallpaper.metadata.id)}
+                          onClick={(e) => onSelect(wallpaper.metadata.id, getEventOrigin(e))}
                           className="w-9 h-9 bg-blue-600 hover:bg-blue-700 rounded-full flex items-center justify-center text-white shadow-md cursor-pointer"
                           title="使用此壁纸"
                         >
@@ -190,7 +191,7 @@ interface WallpaperPreviewModalProps {
     fullImageUrl: string;
   } | null;
   onClose: () => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, origin?: TransitionOrigin) => void;
   onDownload: (id: string) => void;
 }
 
@@ -275,7 +276,7 @@ export function WallpaperPreviewModal({
               <div className="flex items-center gap-2 flex-shrink-0">
                 <button
                   type="button"
-                  onClick={() => onSelect(previewWallpaper.metadata.id)}
+                  onClick={(e) => onSelect(previewWallpaper.metadata.id, getEventOrigin(e))}
                   className="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <CheckIcon className="w-3.5 h-3.5" />

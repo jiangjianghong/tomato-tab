@@ -17,7 +17,14 @@ import { faviconCache } from '@/lib/faviconCache';
 import { optimizedWallpaperService } from '@/lib/optimizedWallpaperService';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { logger } from '@/utils/logger';
-import { customWallpaperManager } from '@/lib/customWallpaperManager';
+import { customWallpaperManager, CUSTOM_WALLPAPER_CHANGE_EVENT } from '@/lib/customWallpaperManager';
+import {
+  animateWallpaperRadialReveal,
+  consumePendingWallpaperOrigin,
+  getDefaultOrigin,
+  type TransitionOrigin,
+} from '@/lib/radialTransition';
+import { toast } from 'sonner';
 import OfflineBanner from '@/components/OfflineBanner';
 import { getSeasonAtmosphere } from '@/utils/solarTerms';
 import {
@@ -34,6 +41,7 @@ const CherryBlossom = lazy(() => import('@/components/effects/CherryBlossom'));
 const FireflyEffect = lazy(() => import('@/components/effects/Firefly'));
 const CardEditModal = lazy(() => import('@/components/CardEditModal'));
 const AnnouncementCenter = lazy(() => import('@/components/AnnouncementCenter'));
+const ZenFocusPod = lazy(() => import('@/components/ZenFocusPod'));
 
 // 暴露给控制台调试用
 if (typeof window !== 'undefined') {
@@ -61,6 +69,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     isSlowMotion,
     setIsSlowMotion,
     setMonetPalette,
+    setIsSearchFocused,
   } = useTransparency();
   const { isWorkspaceOpen, setIsWorkspaceOpen } = useWorkspace();
   const { isMobile, getGridClasses, getSearchBarLayout } = useResponsiveLayout();
@@ -84,8 +93,10 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
   const [bgType, setBgType] = useState<'image' | 'video'>('image'); // 壁纸类型
   const [wallpaperLoaded, setWallpaperLoaded] = useState(false); // 壁纸加载状态
   const [prevBgLayer, setPrevBgLayer] = useState<{ url: string; type: 'image' | 'video' } | null>(null);
+  const [customWallpaperRev, setCustomWallpaperRev] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null); // 视频壁纸引用
   const prevBgTimerRef = useRef<number | null>(null);
+  const waveRevealRef = useRef<{ active: boolean; origin?: TransitionOrigin }>({ active: false });
   const bgStateRef = useRef<{ url: string; type: 'image' | 'video'; loaded: boolean }>({
     url: '',
     type: 'image',
@@ -101,17 +112,33 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     const cur = bgStateRef.current;
     if (cur.loaded && cur.url && cur.url !== nextUrl) {
       setPrevBgLayer({ url: cur.url, type: cur.type });
+      const origin = consumePendingWallpaperOrigin() ?? getDefaultOrigin();
+      waveRevealRef.current = { active: true, origin };
+    } else {
+      waveRevealRef.current = { active: false };
     }
   }, []);
 
-  const scheduleClearPrevWallpaper = useCallback(() => {
+  const scheduleClearPrevWallpaper = useCallback((delayMs?: number) => {
     if (prevBgTimerRef.current !== null) {
       window.clearTimeout(prevBgTimerRef.current);
     }
+    const resolvedDelay = delayMs ?? (waveRevealRef.current.active ? 860 : 560);
     prevBgTimerRef.current = window.setTimeout(() => {
       setPrevBgLayer(null);
       prevBgTimerRef.current = null;
-    }, 560);
+    }, resolvedDelay);
+  }, []);
+
+  // 监听自定义壁纸切换/上传事件（无需整页刷新，实时触发径向光波转场）
+  useEffect(() => {
+    const handleCustomWallpaperChange = () => {
+      setCustomWallpaperRev((prev) => prev + 1);
+    };
+    window.addEventListener(CUSTOM_WALLPAPER_CHANGE_EVENT, handleCustomWallpaperChange);
+    return () => {
+      window.removeEventListener(CUSTOM_WALLPAPER_CHANGE_EVENT, handleCustomWallpaperChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -142,6 +169,15 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
   const [showSettings, setShowSettings] = useState(false);
   const [showAddCardModal, setShowAddCardModal] = useState(false);
   const [isAnnouncementOpen, setIsAnnouncementOpen] = useState(false); // 公告弹窗状态
+  // 禅意番茄专注舱状态
+  const [focusOpen, setFocusOpen] = useState(false);
+  const [focusMinimized, setFocusMinimized] = useState(false);
+  const [focusInitialMinutes, setFocusInitialMinutes] = useState<number | null>(null);
+  const [focusEverOpened, setFocusEverOpened] = useState(false);
+  const isFocusExpanded = focusOpen && !focusMinimized;
+  // 桌面小猫显隐与远程互动信号
+  const [catHidden, setCatHidden] = useState(false);
+  const [catPetSignal, setCatPetSignal] = useState(0);
   const bgDivRef = useRef<HTMLDivElement>(null); // 图片壁纸引用（视差直写 transform 用）
   const [isFavoriting, setIsFavoriting] = useState(false);
   const [isFavorited, setIsFavorited] = useState(false);
@@ -215,12 +251,14 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
   // 阻止空白区域右键菜单
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
-      // 检查是否点击在卡片上（卡片内部会处理自己的右键菜单）
+      // 检查是否点击在卡片或小猫上（内部会处理自己的右键菜单）
       const target = e.target as HTMLElement;
-      const isOnCard = target.closest('[data-website-card]');
+      const isAllowed =
+        Boolean(target.closest('[data-website-card]')) ||
+        Boolean(target.closest('[data-cat-interactive]'));
 
-      // 如果不是在卡片上，阻止默认右键菜单
-      if (!isOnCard) {
+      // 如果不在白名单元素上，阻止默认右键菜单
+      if (!isAllowed) {
         e.preventDefault();
       }
     };
@@ -245,8 +283,8 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         target.closest('[role="button"]') ||
         target.closest('[data-interactive]');
 
-      // 只有点击在空白区域时才触发慢放
-      if (!isInteractiveElement) {
+      // 只有点击在空白区域且未处于全屏专注舱时才触发慢放
+      if (!isInteractiveElement && !isFocusExpanded) {
         setIsSlowMotion(true);
       }
     };
@@ -268,7 +306,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       document.removeEventListener('mouseup', handleMouseUp);
       document.removeEventListener('mouseleave', handleMouseLeave);
     };
-  }, [setIsSlowMotion]);
+  }, [setIsSlowMotion, isFocusExpanded]);
 
   // 在输入框/可选区域外按住鼠标拖动时，禁止框选延展进搜索框或其他输入控件
   useEffect(() => {
@@ -586,7 +624,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
       cancelled = true;
       unsubscribe();
     };
-  }, [wallpaperResolution, setMonetPalette, preservePrevWallpaperForCrossfade, scheduleClearPrevWallpaper]); // 分辨率变化时重新加载
+  }, [wallpaperResolution, customWallpaperRev, setMonetPalette, preservePrevWallpaperForCrossfade, scheduleClearPrevWallpaper]); // 分辨率或自定义壁纸变化时重新加载
 
   // 智能遮罩模式切换时重新检测颜色（跳过刚刚在 img.onload 中已分析过的相同壁纸）
   useEffect(() => {
@@ -661,9 +699,30 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     setWebsites((prev) => prev.filter((card) => card.id !== id));
   }, [setWebsites]);
 
-  // 打开新增卡片弹窗 / 设置弹窗（稳定引用，避免内联函数击穿子组件 memo）
+  // 打开新增卡片弹窗 / 设置弹窗 / 专注舱 / 小猫互动（稳定引用，避免内联函数击穿子组件 memo）
   const handleAddCard = useCallback(() => setShowAddCardModal(true), []);
   const handleOpenSettings = useCallback(() => setShowSettings(true), []);
+  const handleOpenFocus = useCallback((minutes?: number) => {
+    setIsSearchFocused(false);
+    setFocusInitialMinutes(typeof minutes === 'number' && Number.isFinite(minutes) ? minutes : null);
+    setFocusEverOpened(true);
+    setFocusOpen(true);
+    setFocusMinimized(false);
+  }, [setIsSearchFocused]);
+  const handleToggleCat = useCallback(() => {
+    if (catHidden) {
+      setCatHidden(false);
+      setCatPetSignal((n) => n + 1);
+      toast.success('小猫出来啦~');
+    } else {
+      setCatPetSignal((n) => n + 1);
+      toast.success('摸摸小猫 🐾');
+    }
+  }, [catHidden]);
+  const handleHideCat = useCallback(() => {
+    setCatHidden(true);
+    toast('小猫回窝休息啦，输入 /cat 可随时召唤');
+  }, []);
 
   // 页面空闲时仅对尚未本地缓存的自动图标做一次轻量补全（避免与视口懒加载重复抢并发）
   useEffect(() => {
@@ -695,7 +754,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
   const isOverlayActive =
     showSettings || isSettingsOpen || isWorkspaceOpen || isAnnouncementOpen || showAddCardModal;
   const parallaxActive =
-    parallaxEnabled && !isOverlayActive && !isSearchFocused && !isMobile;
+    parallaxEnabled && !isOverlayActive && !isSearchFocused && !isFocusExpanded && !isMobile;
 
   const initialOffsetY = !isOnline ? 60 : 0;
   const currentTransformRef = useRef({ x: 0, y: initialOffsetY, scale: 1 });
@@ -766,10 +825,22 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     parallaxRafRef.current = requestAnimationFrame(step);
   }, [applyWallpaperTransform]);
 
-  // 壁纸类型或源切换挂载时，立即同步当前 transform，避免首帧闪烁
+  // 壁纸类型或源切换挂载时，立即同步当前 transform，并在切图时触发实景径向光波扩散
   useLayoutEffect(() => {
     applyWallpaperTransform();
   }, [bgType, bgImage, applyWallpaperTransform]);
+
+  useLayoutEffect(() => {
+    if (!wallpaperLoaded || !waveRevealRef.current.active) return;
+    const el = videoRef.current ?? bgDivRef.current;
+    if (!el) return;
+    const origin = waveRevealRef.current.origin;
+    waveRevealRef.current = { active: false };
+    const duration = animateWallpaperRadialReveal(el, origin);
+    if (duration > 0) {
+      scheduleClearPrevWallpaper(duration + 80);
+    }
+  }, [wallpaperLoaded, bgType, bgImage, scheduleClearPrevWallpaper]);
 
   // 组件卸载时取消未完成的插值帧
   useEffect(() => {
@@ -786,7 +857,11 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     const offsetY = !isOnline ? 60 : 0;
 
     if (!parallaxActive) {
-      targetTransformRef.current = { x: 0, y: offsetY, scale: 1 };
+      targetTransformRef.current = {
+        x: 0,
+        y: offsetY,
+        scale: isFocusExpanded ? 1.06 : 1,
+      };
       startParallaxLoop();
       return;
     }
@@ -817,7 +892,7 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
     };
-  }, [parallaxActive, isOnline, startParallaxLoop]);
+  }, [parallaxActive, isOnline, isFocusExpanded, startParallaxLoop]);
 
   // 仅保留一份稳定的空闲图标预缓存逻辑（已在上方合并）
 
@@ -904,8 +979,8 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
           }}
           style={{
             opacity: wallpaperLoaded ? 1 : 0,
-            transition: 'opacity 0.52s ease-out',
-            willChange: parallaxActive ? 'transform' : 'auto',
+            transition: waveRevealRef.current.active ? 'none' : 'opacity 0.52s ease-out',
+            willChange: parallaxActive || wallpaperLoaded ? 'transform' : 'auto',
           }}
         />
       ) : (
@@ -919,8 +994,8 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
             backgroundPosition: isMobile ? 'center center' : 'center top',
             backgroundRepeat: 'no-repeat',
             opacity: wallpaperLoaded ? 1 : 0,
-            transition: 'opacity 0.52s ease-out',
-            willChange: parallaxActive ? 'transform' : 'auto',
+            transition: waveRevealRef.current.active ? 'none' : 'opacity 0.52s ease-out',
+            willChange: parallaxActive || wallpaperLoaded ? 'transform' : 'auto',
           }}
         />
       )}
@@ -1023,7 +1098,15 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
 
 
 
-      <div className={classes.container}>
+      <motion.div
+        className={classes.container}
+        animate={{
+          opacity: isFocusExpanded ? 0 : 1,
+          scale: isFocusExpanded ? 0.97 : 1,
+        }}
+        transition={{ duration: 0.28, ease: EASE_FLUENT }}
+        style={{ pointerEvents: isFocusExpanded ? 'none' : 'auto' }}
+      >
         {/* SEO 导航 - 视觉上隐藏但对搜索引擎可见 */}
         <nav className="sr-only">
           <ul>
@@ -1052,11 +1135,13 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
             页面设计美观实用，包含多个有趣的彩蛋功能，为用户提供优质的书签管理体验。
           </p>
           {/* 时间组件始终渲染，通过透明度控制显示，避免影响布局 */}
-          <TimeDisplay />
+          <TimeDisplay onOpenFocus={handleOpenFocus} />
           <SearchBar
             websites={websites}
             onOpenSettings={handleOpenSettings}
             onTriggerSync={triggerSync}
+            onOpenFocus={handleOpenFocus}
+            onToggleCat={handleToggleCat}
           />
         </div>
 
@@ -1243,7 +1328,16 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         <PoemDisplay />
 
         {/* 动画猫 - 仅在非移动端显示 */}
-        {!isMobile && <AnimatedCat isPaused={isOverlayActive} isDimmed={isSearchFocused} />}
+        {!isMobile && (
+          <AnimatedCat
+            isPaused={isOverlayActive}
+            isDimmed={isSearchFocused || isFocusExpanded}
+            atmosphereKind={resolvedAtmosphere}
+            isHidden={catHidden}
+            onHide={handleHideCat}
+            petSignal={catPetSignal}
+          />
+        )}
 
         {/* 工作空间模态框 */}
         <LazyWorkspaceModal isOpen={isWorkspaceOpen} onClose={() => setIsWorkspaceOpen(false)} />
@@ -1278,7 +1372,29 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
             )}
           </AnimatePresence>
         </Suspense>
-      </div>
+      </motion.div>
+
+      {/* 禅意番茄专注舱（首次打开后按需懒加载挂载，位于前景淡出层之外） */}
+      {focusEverOpened && (
+        <Suspense fallback={null}>
+          <ZenFocusPod
+            isOpen={focusOpen}
+            isMinimized={focusMinimized}
+            initialFocusMinutes={focusInitialMinutes}
+            resolvedAtmosphere={resolvedAtmosphere}
+            onClose={() => {
+              setFocusOpen(false);
+              setFocusMinimized(false);
+              setFocusInitialMinutes(null);
+            }}
+            onMinimize={() => setFocusMinimized(true)}
+            onExpand={() => {
+              setIsSearchFocused(false);
+              setFocusMinimized(false);
+            }}
+          />
+        </Suspense>
+      )}
     </>
   );
 }
