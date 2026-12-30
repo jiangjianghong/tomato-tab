@@ -4,7 +4,6 @@ import { WebsiteCard } from '@/components/WebsiteCard';
 import { SearchBar } from '@/components/SearchBar';
 import { TimeDisplay } from '@/components/TimeDisplay';
 import { PoemDisplay } from '@/components/PoemDisplay';
-import { AnimatedCat } from '@/components/AnimatedCat';
 // 拖拽逻辑已迁移到 WebsiteCard
 import { motion, AnimatePresence } from 'framer-motion';
 import { EASE_FLUENT } from '@/lib/motionPresets';
@@ -42,6 +41,9 @@ const FireflyEffect = lazy(() => import('@/components/effects/Firefly'));
 const CardEditModal = lazy(() => import('@/components/CardEditModal'));
 const AnnouncementCenter = lazy(() => import('@/components/AnnouncementCenter'));
 const ZenFocusPod = lazy(() => import('@/components/ZenFocusPod'));
+const AnimatedCat = lazy(() =>
+  import('@/components/AnimatedCat').then((m) => ({ default: m.AnimatedCat }))
+);
 
 // 暴露给控制台调试用
 if (typeof window !== 'undefined') {
@@ -1327,16 +1329,18 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         {/* 诗句显示 - 页面下方 */}
         <PoemDisplay />
 
-        {/* 动画猫 - 仅在非移动端显示 */}
+        {/* 动画猫 - 仅在非移动端按需异步加载 */}
         {!isMobile && (
-          <AnimatedCat
-            isPaused={isOverlayActive}
-            isDimmed={isSearchFocused || isFocusExpanded}
-            atmosphereKind={resolvedAtmosphere}
-            isHidden={catHidden}
-            onHide={handleHideCat}
-            petSignal={catPetSignal}
-          />
+          <Suspense fallback={null}>
+            <AnimatedCat
+              isPaused={isOverlayActive}
+              isDimmed={isSearchFocused || isFocusExpanded}
+              atmosphereKind={resolvedAtmosphere}
+              isHidden={catHidden}
+              onHide={handleHideCat}
+              petSignal={catPetSignal}
+            />
+          </Suspense>
         )}
 
         {/* 工作空间模态框 */}

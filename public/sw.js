@@ -4,8 +4,9 @@ const SW_VERSION = 'v1b08abd';
 const CACHE_NAME = `tomato-tab-${SW_VERSION}-offline`;
 const STATIC_CACHE_NAME = `static-${SW_VERSION}`;
 const DYNAMIC_CACHE_NAME = `dynamic-${SW_VERSION}`;
-// 壁纸缓存与 SW 版本解耦，避免每次版本发布误删已缓存壁纸
+// 壁纸与桌面小猫缓存与 SW 版本解耦，避免每次版本发布误删已缓存资源
 const WALLPAPER_CACHE_NAME = 'tomato-tab-wallpaper-v1';
+const CAT_CACHE_NAME = 'tomato-tab-cat-v1';
 
 // 使用自定义域名，始终返回空字符串作为 base path
 const getBasePath = () => {
@@ -151,7 +152,13 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
           // 保留当前版本的缓存
-          const currentCaches = [STATIC_CACHE_NAME, DYNAMIC_CACHE_NAME, WALLPAPER_CACHE_NAME, CACHE_NAME];
+          const currentCaches = [
+            STATIC_CACHE_NAME,
+            DYNAMIC_CACHE_NAME,
+            WALLPAPER_CACHE_NAME,
+            CAT_CACHE_NAME,
+            CACHE_NAME
+          ];
           // 清理旧版本缓存（包括旧的 jiang-ai-web 和新的 tomato-tab）
           if (!currentCaches.includes(cacheName) &&
             (cacheName.startsWith('jiang-ai-web') || cacheName.startsWith('tomato-tab') ||
@@ -202,6 +209,27 @@ self.addEventListener('fetch', (event) => {
 
   // 只处理同源请求（非壁纸）
   if (!url.startsWith(self.location.origin)) {
+    return;
+  }
+
+  // 桌面小猫资源使用独立长缓存桶（纯 Cache-First、运行时按需写入，避免 install 抢占带宽及发版重复拉取）
+  if (url.startsWith(`${self.location.origin}${basePath}/cat/`)) {
+    event.respondWith((async () => {
+      const catCache = await caches.open(CAT_CACHE_NAME);
+      const cached = await catCache.match(event.request);
+      if (cached && cached.status === 200 && (cached.headers.get('content-type') || '').startsWith('image/')) {
+        return cached;
+      }
+      try {
+        const response = await fetch(event.request);
+        if (response && response.status === 200 && (response.headers.get('content-type') || '').startsWith('image/')) {
+          catCache.put(event.request, response.clone());
+        }
+        return response;
+      } catch {
+        return cached || new Response('', { status: 503, statusText: 'Service Unavailable' });
+      }
+    })());
     return;
   }
 

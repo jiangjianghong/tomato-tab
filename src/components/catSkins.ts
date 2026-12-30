@@ -1,0 +1,142 @@
+/**
+ * 可扩展的桌面小猫混合渲染皮肤配置表（2D 骨骼拆层 + 精简无损精灵图）
+ * - 当前内置三花猫（calico）：统一地面基线（bottomPad = 0.05），总资源约 1.29 MB
+ * - 7 层 2D 骨骼（2× 超采样 320×320，共 ~128 KB）：驱动 idle / walk（60fps 真实四足侧序步态）
+ * - sit:  7×4 精简无损精灵图（26 帧连续抬头仰望，F0..F25）
+ * - run:  5×3 精简无损精灵图（15 帧四足腾跃奔跑）
+ * - sleep / happy: 1×1 端坐闭眼微笑
+ */
+
+export type CatSizeKey = 'sm' | 'md' | 'lg';
+
+export type CatClipKey = 'sit' | 'run' | 'sleep';
+
+export const CAT_CLIP_KEYS: readonly CatClipKey[] = ['sit', 'run', 'sleep'];
+
+export type CatRigPartKey =
+  | 'farBackLeg'
+  | 'farFrontLeg'
+  | 'tail'
+  | 'body'
+  | 'nearBackLeg'
+  | 'nearFrontLeg'
+  | 'blinkEyes';
+
+export const CAT_RIG_PART_ORDER: readonly CatRigPartKey[] = [
+  'farBackLeg',
+  'farFrontLeg',
+  'tail',
+  'body',
+  'nearBackLeg',
+  'nearFrontLeg',
+  'blinkEyes',
+];
+
+export interface CatClipConfig {
+  path: string; // 相对 public/ 的路径
+  cols: number;
+  rows: number;
+  frames: number;
+  legSpans?: number[]; // 每帧四足跨度（px），驱动奔跑腾空弧线与落地压缩
+  pushOffSeqIdx?: number; // 蓄力蹬地帧下标（用于触发微尘与蓄力压扁）
+}
+
+export interface CatRigConfig {
+  layers: Record<CatRigPartKey, string>; // 相对 public/ 的路径
+  pivotsPct: Record<Exclude<CatRigPartKey, 'blinkEyes'>, { x: number; y: number }>;
+}
+
+export interface CatSkinConfig {
+  id: string;
+  name: string;
+  bottomPadRatio: number; // 透明底边留白比例，确保猫爪严丝合缝贴地
+  clips: Record<CatClipKey, CatClipConfig>;
+  rig: CatRigConfig;
+}
+
+// 统一 320×320 坐标系（scale = 1.75, refCx = 83.5, refBotY = 165.8 -> targetCx = 160, targetBotY = 304）
+const rigPivot = (sx: number, sy: number) => ({
+  x: Number((((13.875 + sx * 1.75) / 320) * 100).toFixed(2)),
+  y: Number((((13.85 + sy * 1.75) / 320) * 100).toFixed(2)),
+});
+
+export const CAT_SKINS: CatSkinConfig[] = [
+  {
+    id: 'calico',
+    name: '三花猫',
+    bottomPadRatio: 8 / 160, // 0.05
+    clips: {
+      sit: {
+        path: 'cat/calico_sit.png',
+        cols: 7,
+        rows: 4,
+        frames: 26,
+      },
+      run: {
+        path: 'cat/calico_run.png',
+        cols: 5,
+        rows: 3,
+        frames: 15,
+        legSpans: [147, 143, 141, 127, 122, 115, 104, 91, 83, 77, 112, 128, 136, 141, 146],
+        pushOffSeqIdx: 9, // 原 F18 蜷缩蓄力蹬地帧
+      },
+      sleep: {
+        path: 'cat/calico_sleep.png',
+        cols: 1,
+        rows: 1,
+        frames: 1,
+      },
+    },
+    rig: {
+      layers: {
+        farBackLeg: 'cat/rig/far_back_leg.png',
+        farFrontLeg: 'cat/rig/far_front_leg.png',
+        tail: 'cat/rig/tail.png',
+        body: 'cat/rig/body.png',
+        nearBackLeg: 'cat/rig/near_back_leg.png',
+        nearFrontLeg: 'cat/rig/near_front_leg.png',
+        blinkEyes: 'cat/rig/blink_eyes.png',
+      },
+      pivotsPct: {
+        farBackLeg: rigPivot(104, 128),
+        farFrontLeg: rigPivot(53, 128),
+        tail: rigPivot(129, 101),
+        body: { x: 50, y: 56.25 },
+        nearBackLeg: rigPivot(129, 128),
+        nearFrontLeg: rigPivot(74, 128),
+      },
+    },
+  },
+];
+
+export const DEFAULT_CAT_SKIN_ID = 'calico';
+
+export const CAT_SIZE_OPTIONS: Array<{ key: CatSizeKey; label: string; px: number }> = [
+  { key: 'sm', label: '小巧', px: 96 },
+  { key: 'md', label: '标准', px: 120 },
+  { key: 'lg', label: '大只', px: 148 },
+];
+
+export function getCatSkinById(id: string | null | undefined): CatSkinConfig {
+  return CAT_SKINS.find((skin) => skin.id === id) ?? CAT_SKINS[0];
+}
+
+export function getCatSizePx(sizeKey: CatSizeKey): number {
+  return CAT_SIZE_OPTIONS.find((opt) => opt.key === sizeKey)?.px ?? 120;
+}
+
+/**
+ * 计算 CSS background-position 百分比（搭配 background-size: (cols*100)% (rows*100)%）
+ */
+export function getClipFramePosition(
+  frameIndex: number,
+  cols: number,
+  rows: number
+): string {
+  const safeIdx = Math.max(0, frameIndex);
+  const col = safeIdx % cols;
+  const row = Math.floor(safeIdx / cols);
+  const xPct = cols > 1 ? (col / (cols - 1)) * 100 : 0;
+  const yPct = rows > 1 ? (row / (rows - 1)) * 100 : 0;
+  return `${xPct.toFixed(4)}% ${yPct.toFixed(4)}%`;
+}
