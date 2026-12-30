@@ -54,11 +54,14 @@ export interface CatSkinConfig {
   rig: CatRigConfig;
 }
 
-// 统一 320×320 坐标系（scale = 1.75, refCx = 83.5, refBotY = 165.8 -> targetCx = 160, targetBotY = 304）
-const rigPivot = (sx: number, sy: number) => ({
-  x: Number((((13.875 + sx * 1.75) / 320) * 100).toFixed(2)),
-  y: Number((((13.85 + sy * 1.75) / 320) * 100).toFixed(2)),
+// 统一 320×320 坐标系（scale = 1.75 -> targetCx = 160, targetBotY = 304）
+const makeRigPivot = (refCx: number, refBotY: number) => (sx: number, sy: number) => ({
+  x: Number((((160 - refCx * 1.75 + sx * 1.75) / 320) * 100).toFixed(2)),
+  y: Number((((304 - refBotY * 1.75 + sy * 1.75) / 320) * 100).toFixed(2)),
 });
+
+const calicoPivot = makeRigPivot(83.5, 165.8);
+const ragdollPivot = makeRigPivot(86.4, 162.5);
 
 export const CAT_SKINS: CatSkinConfig[] = [
   {
@@ -98,12 +101,58 @@ export const CAT_SKINS: CatSkinConfig[] = [
         blinkEyes: 'cat/rig/blink_eyes.png',
       },
       pivotsPct: {
-        farBackLeg: rigPivot(104, 128),
-        farFrontLeg: rigPivot(53, 128),
-        tail: rigPivot(129, 101),
+        farBackLeg: calicoPivot(104, 128),
+        farFrontLeg: calicoPivot(53, 128),
+        tail: calicoPivot(129, 101),
         body: { x: 50, y: 56.25 },
-        nearBackLeg: rigPivot(129, 128),
-        nearFrontLeg: rigPivot(74, 128),
+        nearBackLeg: calicoPivot(129, 128),
+        nearFrontLeg: calicoPivot(74, 128),
+      },
+    },
+  },
+  {
+    id: 'ragdoll',
+    name: '布偶猫',
+    bottomPadRatio: 8 / 160, // 0.05
+    clips: {
+      sit: {
+        path: 'cat/ragdoll/ragdoll_sit.png',
+        cols: 5,
+        rows: 5,
+        frames: 25,
+      },
+      run: {
+        path: 'cat/ragdoll/ragdoll_run.png',
+        cols: 5,
+        rows: 3,
+        frames: 15,
+        legSpans: [143, 140, 138, 126, 121, 97, 84, 83, 78, 83, 98, 124, 133, 137, 145],
+        pushOffSeqIdx: 8, // 原 F14 蜷缩蓄力蹬地帧
+      },
+      sleep: {
+        path: 'cat/ragdoll/ragdoll_sleep.png',
+        cols: 1,
+        rows: 1,
+        frames: 1,
+      },
+    },
+    rig: {
+      layers: {
+        farBackLeg: 'cat/ragdoll/rig/far_back_leg.png',
+        farFrontLeg: 'cat/ragdoll/rig/far_front_leg.png',
+        tail: 'cat/ragdoll/rig/tail.png',
+        body: 'cat/ragdoll/rig/body.png',
+        nearBackLeg: 'cat/ragdoll/rig/near_back_leg.png',
+        nearFrontLeg: 'cat/ragdoll/rig/near_front_leg.png',
+        blinkEyes: 'cat/ragdoll/rig/blink_eyes.png',
+      },
+      pivotsPct: {
+        farBackLeg: ragdollPivot(96, 128),
+        farFrontLeg: ragdollPivot(52, 128),
+        tail: ragdollPivot(122, 96),
+        body: { x: 50, y: 56.25 },
+        nearBackLeg: ragdollPivot(125, 127),
+        nearFrontLeg: ragdollPivot(72, 127),
       },
     },
   },

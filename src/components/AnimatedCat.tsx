@@ -1368,7 +1368,7 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const menuW = 204;
-    const menuH = 312;
+    const menuH = CAT_SKINS.length > 1 ? 372 : 312;
     const x = clamp(e.clientX - menuW / 2, 12, vw - menuW - 12);
     const y = clamp(e.clientY - menuH - 16, 12, vh - menuH - 16);
     setMenuPos({ x, y });
