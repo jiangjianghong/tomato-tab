@@ -62,6 +62,8 @@ const makeRigPivot = (refCx: number, refBotY: number) => (sx: number, sy: number
 
 const calicoPivot = makeRigPivot(83.5, 165.8);
 const ragdollPivot = makeRigPivot(86.4, 162.5);
+const siamesePivot = makeRigPivot(86.0, 164.3);
+const blackPivot = makeRigPivot(86.2, 162.9);
 
 export const CAT_SKINS: CatSkinConfig[] = [
   {
@@ -153,6 +155,98 @@ export const CAT_SKINS: CatSkinConfig[] = [
         body: { x: 50, y: 56.25 },
         nearBackLeg: ragdollPivot(125, 127),
         nearFrontLeg: ragdollPivot(72, 127),
+      },
+    },
+  },
+  {
+    id: 'siamese',
+    name: '暹罗猫',
+    bottomPadRatio: 8 / 160, // 0.05
+    clips: {
+      sit: {
+        path: 'cat/siamese/siamese_sit.png',
+        cols: 5,
+        rows: 5,
+        frames: 25,
+      },
+      run: {
+        path: 'cat/siamese/siamese_run.png',
+        cols: 5,
+        rows: 3,
+        frames: 15,
+        legSpans: [147, 147, 144, 131, 112, 101, 89, 85, 84, 84, 108, 124, 136, 145, 148],
+        pushOffSeqIdx: 8, // 原 F15 蜷缩蓄力蹬地帧
+      },
+      sleep: {
+        path: 'cat/siamese/siamese_sleep.png',
+        cols: 1,
+        rows: 1,
+        frames: 1,
+      },
+    },
+    rig: {
+      layers: {
+        farBackLeg: 'cat/siamese/rig/far_back_leg.png',
+        farFrontLeg: 'cat/siamese/rig/far_front_leg.png',
+        tail: 'cat/siamese/rig/tail.png',
+        body: 'cat/siamese/rig/body.png',
+        nearBackLeg: 'cat/siamese/rig/near_back_leg.png',
+        nearFrontLeg: 'cat/siamese/rig/near_front_leg.png',
+        blinkEyes: 'cat/siamese/rig/blink_eyes.png',
+      },
+      pivotsPct: {
+        farBackLeg: siamesePivot(99, 128),
+        farFrontLeg: siamesePivot(53, 128),
+        tail: siamesePivot(123, 89),
+        body: { x: 50, y: 56.25 },
+        nearBackLeg: siamesePivot(128, 127),
+        nearFrontLeg: siamesePivot(72, 127),
+      },
+    },
+  },
+  {
+    id: 'black',
+    name: '煤球',
+    bottomPadRatio: 8 / 160, // 0.05
+    clips: {
+      sit: {
+        path: 'cat/black/black_sit.png',
+        cols: 5,
+        rows: 4,
+        frames: 20,
+      },
+      run: {
+        path: 'cat/black/black_run.png',
+        cols: 5,
+        rows: 3,
+        frames: 15,
+        legSpans: [147, 138, 144, 141, 132, 121, 95, 78, 74, 84, 120, 133, 137, 142, 147],
+        pushOffSeqIdx: 8, // 原 F15 蜷缩蓄力蹬地帧
+      },
+      sleep: {
+        path: 'cat/black/black_sleep.png',
+        cols: 1,
+        rows: 1,
+        frames: 1,
+      },
+    },
+    rig: {
+      layers: {
+        farBackLeg: 'cat/black/rig/far_back_leg.png',
+        farFrontLeg: 'cat/black/rig/far_front_leg.png',
+        tail: 'cat/black/rig/tail.png',
+        body: 'cat/black/rig/body.png',
+        nearBackLeg: 'cat/black/rig/near_back_leg.png',
+        nearFrontLeg: 'cat/black/rig/near_front_leg.png',
+        blinkEyes: 'cat/black/rig/blink_eyes.png',
+      },
+      pivotsPct: {
+        farBackLeg: blackPivot(101, 128),
+        farFrontLeg: blackPivot(55, 128),
+        tail: blackPivot(124, 90),
+        body: { x: 50, y: 56.25 },
+        nearBackLeg: blackPivot(128, 127),
+        nearFrontLeg: blackPivot(75, 127),
       },
     },
   },
