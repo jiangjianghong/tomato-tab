@@ -5,6 +5,7 @@ AddType application/json .json
 AddType text/html .html
 AddType application/xml .xml
 AddType text/xml .xml
+AddType image/webp .webp
 
 # 启用Gzip压缩
 <IfModule mod_deflate.c>
@@ -29,6 +30,7 @@ AddType text/xml .xml
     ExpiresByType image/jpeg "access plus 1 month"
     ExpiresByType image/gif "access plus 1 month"
     ExpiresByType image/svg+xml "access plus 1 month"
+    ExpiresByType image/webp "access plus 1 month"
 </IfModule>
 
 # SPA 路由重定向 - 排除静态文件和验证文件
@@ -45,7 +47,7 @@ AddType text/xml .xml
     RewriteCond %{REQUEST_URI} !^/BingSiteAuth\.xml$
     
     # 不重定向静态资源
-    RewriteCond %{REQUEST_URI} !\.(?:css|js|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$
+    RewriteCond %{REQUEST_URI} !\.(?:css|js|png|jpg|jpeg|gif|webp|ico|svg|woff|woff2|ttf|eot)$
     
     # 重定向到 index.html
     RewriteRule . /index.html [L]

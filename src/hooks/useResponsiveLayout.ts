@@ -54,14 +54,35 @@ const DEFAULT_LAYOUT: ResponsiveLayoutConfig = {
   },
 };
 
+function detectDeviceType(width: number): 'mobile' | 'tablet' | 'desktop' | 'wide' {
+  if (width < DEFAULT_BREAKPOINTS.tablet) {
+    return 'mobile';
+  }
+  if (width < DEFAULT_BREAKPOINTS.desktop) {
+    return 'tablet';
+  }
+  if (width < DEFAULT_BREAKPOINTS.wide) {
+    return 'desktop';
+  }
+  return 'wide';
+}
+
+function detectOrientation(width: number, height: number): 'portrait' | 'landscape' {
+  return width > height ? 'landscape' : 'portrait';
+}
+
 export function useResponsiveLayout(customConfig?: Partial<ResponsiveLayoutConfig>) {
-  const [screenSize, setScreenSize] = useState({
+  const [screenSize, setScreenSize] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 1024,
     height: typeof window !== 'undefined' ? window.innerHeight : 768,
-  });
+  }));
 
-  const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('landscape');
-  const [deviceType, setDeviceType] = useState<'mobile' | 'tablet' | 'desktop' | 'wide'>('desktop');
+  const [orientation, setOrientation] = useState<'portrait' | 'landscape'>(() =>
+    typeof window !== 'undefined' ? detectOrientation(window.innerWidth, window.innerHeight) : 'landscape'
+  );
+  const [deviceType, setDeviceType] = useState<'mobile' | 'tablet' | 'desktop' | 'wide'>(() =>
+    typeof window !== 'undefined' ? detectDeviceType(window.innerWidth) : 'desktop'
+  );
 
   const config = { ...DEFAULT_LAYOUT, ...customConfig };
 
@@ -70,21 +91,9 @@ export function useResponsiveLayout(customConfig?: Partial<ResponsiveLayoutConfi
       const width = window.innerWidth;
       const height = window.innerHeight;
 
-      setScreenSize({ width, height });
-      setOrientation(width > height ? 'landscape' : 'portrait');
-
-      // 设备类型检测
-      if (width < DEFAULT_BREAKPOINTS.mobile) {
-        setDeviceType('mobile');
-      } else if (width < DEFAULT_BREAKPOINTS.tablet) {
-        setDeviceType('mobile');
-      } else if (width < DEFAULT_BREAKPOINTS.desktop) {
-        setDeviceType('tablet');
-      } else if (width < DEFAULT_BREAKPOINTS.wide) {
-        setDeviceType('desktop');
-      } else {
-        setDeviceType('wide');
-      }
+      setScreenSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+      setOrientation(detectOrientation(width, height));
+      setDeviceType(detectDeviceType(width));
     };
 
     updateLayout();

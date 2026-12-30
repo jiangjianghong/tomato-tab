@@ -1,11 +1,13 @@
 /**
- * 可扩展的桌面小猫混合渲染皮肤配置表（2D 骨骼拆层 + 精简无损精灵图）
- * - 当前内置三花猫（calico）：统一地面基线（bottomPad = 0.05），总资源约 1.29 MB
- * - 7 层 2D 骨骼（2× 超采样 320×320，共 ~128 KB）：驱动 idle / walk（60fps 真实四足侧序步态）
- * - sit:  7×4 精简无损精灵图（26 帧连续抬头仰望，F0..F25）
- * - run:  5×3 精简无损精灵图（15 帧四足腾跃奔跑）
+ * 可扩展的桌面小猫混合渲染皮肤配置表（2D 骨骼拆层 + 透明 WebP 精灵图）
+ * - 全部资源采用 WebP：7 层 2D 骨骼无损 WebP（像素级零接缝色差），精灵图高画质 WebP（q=92）
+ * - 7 层 2D 骨骼（2× 超采样 320×320）：驱动 idle / walk（60fps 真实四足侧序步态）
+ * - sit:  7×4 / 5×5 / 5×4 精灵图（连续抬头仰望）
+ * - run:  5×3 精灵图（15 帧四足腾跃奔跑，运行时按需触发加载）
  * - sleep / happy: 1×1 端坐闭眼微笑
  */
+
+export const CAT_ASSET_VERSION = '2';
 
 export type CatSizeKey = 'sm' | 'md' | 'lg';
 
@@ -72,13 +74,13 @@ export const CAT_SKINS: CatSkinConfig[] = [
     bottomPadRatio: 8 / 160, // 0.05
     clips: {
       sit: {
-        path: 'cat/calico_sit.png',
+        path: 'cat/calico_sit.webp',
         cols: 7,
         rows: 4,
         frames: 26,
       },
       run: {
-        path: 'cat/calico_run.png',
+        path: 'cat/calico_run.webp',
         cols: 5,
         rows: 3,
         frames: 15,
@@ -86,7 +88,7 @@ export const CAT_SKINS: CatSkinConfig[] = [
         pushOffSeqIdx: 9, // 原 F18 蜷缩蓄力蹬地帧
       },
       sleep: {
-        path: 'cat/calico_sleep.png',
+        path: 'cat/calico_sleep.webp',
         cols: 1,
         rows: 1,
         frames: 1,
@@ -94,13 +96,13 @@ export const CAT_SKINS: CatSkinConfig[] = [
     },
     rig: {
       layers: {
-        farBackLeg: 'cat/rig/far_back_leg.png',
-        farFrontLeg: 'cat/rig/far_front_leg.png',
-        tail: 'cat/rig/tail.png',
-        body: 'cat/rig/body.png',
-        nearBackLeg: 'cat/rig/near_back_leg.png',
-        nearFrontLeg: 'cat/rig/near_front_leg.png',
-        blinkEyes: 'cat/rig/blink_eyes.png',
+        farBackLeg: 'cat/rig/far_back_leg.webp',
+        farFrontLeg: 'cat/rig/far_front_leg.webp',
+        tail: 'cat/rig/tail.webp',
+        body: 'cat/rig/body.webp',
+        nearBackLeg: 'cat/rig/near_back_leg.webp',
+        nearFrontLeg: 'cat/rig/near_front_leg.webp',
+        blinkEyes: 'cat/rig/blink_eyes.webp',
       },
       pivotsPct: {
         farBackLeg: calicoPivot(104, 128),
@@ -118,13 +120,13 @@ export const CAT_SKINS: CatSkinConfig[] = [
     bottomPadRatio: 8 / 160, // 0.05
     clips: {
       sit: {
-        path: 'cat/ragdoll/ragdoll_sit.png',
+        path: 'cat/ragdoll/ragdoll_sit.webp',
         cols: 5,
         rows: 5,
         frames: 25,
       },
       run: {
-        path: 'cat/ragdoll/ragdoll_run.png',
+        path: 'cat/ragdoll/ragdoll_run.webp',
         cols: 5,
         rows: 3,
         frames: 15,
@@ -132,7 +134,7 @@ export const CAT_SKINS: CatSkinConfig[] = [
         pushOffSeqIdx: 8, // 原 F14 蜷缩蓄力蹬地帧
       },
       sleep: {
-        path: 'cat/ragdoll/ragdoll_sleep.png',
+        path: 'cat/ragdoll/ragdoll_sleep.webp',
         cols: 1,
         rows: 1,
         frames: 1,
@@ -140,13 +142,13 @@ export const CAT_SKINS: CatSkinConfig[] = [
     },
     rig: {
       layers: {
-        farBackLeg: 'cat/ragdoll/rig/far_back_leg.png',
-        farFrontLeg: 'cat/ragdoll/rig/far_front_leg.png',
-        tail: 'cat/ragdoll/rig/tail.png',
-        body: 'cat/ragdoll/rig/body.png',
-        nearBackLeg: 'cat/ragdoll/rig/near_back_leg.png',
-        nearFrontLeg: 'cat/ragdoll/rig/near_front_leg.png',
-        blinkEyes: 'cat/ragdoll/rig/blink_eyes.png',
+        farBackLeg: 'cat/ragdoll/rig/far_back_leg.webp',
+        farFrontLeg: 'cat/ragdoll/rig/far_front_leg.webp',
+        tail: 'cat/ragdoll/rig/tail.webp',
+        body: 'cat/ragdoll/rig/body.webp',
+        nearBackLeg: 'cat/ragdoll/rig/near_back_leg.webp',
+        nearFrontLeg: 'cat/ragdoll/rig/near_front_leg.webp',
+        blinkEyes: 'cat/ragdoll/rig/blink_eyes.webp',
       },
       pivotsPct: {
         farBackLeg: ragdollPivot(96, 128),
@@ -164,13 +166,13 @@ export const CAT_SKINS: CatSkinConfig[] = [
     bottomPadRatio: 8 / 160, // 0.05
     clips: {
       sit: {
-        path: 'cat/siamese/siamese_sit.png',
+        path: 'cat/siamese/siamese_sit.webp',
         cols: 5,
         rows: 5,
         frames: 25,
       },
       run: {
-        path: 'cat/siamese/siamese_run.png',
+        path: 'cat/siamese/siamese_run.webp',
         cols: 5,
         rows: 3,
         frames: 15,
@@ -178,7 +180,7 @@ export const CAT_SKINS: CatSkinConfig[] = [
         pushOffSeqIdx: 8, // 原 F15 蜷缩蓄力蹬地帧
       },
       sleep: {
-        path: 'cat/siamese/siamese_sleep.png',
+        path: 'cat/siamese/siamese_sleep.webp',
         cols: 1,
         rows: 1,
         frames: 1,
@@ -186,13 +188,13 @@ export const CAT_SKINS: CatSkinConfig[] = [
     },
     rig: {
       layers: {
-        farBackLeg: 'cat/siamese/rig/far_back_leg.png',
-        farFrontLeg: 'cat/siamese/rig/far_front_leg.png',
-        tail: 'cat/siamese/rig/tail.png',
-        body: 'cat/siamese/rig/body.png',
-        nearBackLeg: 'cat/siamese/rig/near_back_leg.png',
-        nearFrontLeg: 'cat/siamese/rig/near_front_leg.png',
-        blinkEyes: 'cat/siamese/rig/blink_eyes.png',
+        farBackLeg: 'cat/siamese/rig/far_back_leg.webp',
+        farFrontLeg: 'cat/siamese/rig/far_front_leg.webp',
+        tail: 'cat/siamese/rig/tail.webp',
+        body: 'cat/siamese/rig/body.webp',
+        nearBackLeg: 'cat/siamese/rig/near_back_leg.webp',
+        nearFrontLeg: 'cat/siamese/rig/near_front_leg.webp',
+        blinkEyes: 'cat/siamese/rig/blink_eyes.webp',
       },
       pivotsPct: {
         farBackLeg: siamesePivot(99, 128),
@@ -210,13 +212,13 @@ export const CAT_SKINS: CatSkinConfig[] = [
     bottomPadRatio: 8 / 160, // 0.05
     clips: {
       sit: {
-        path: 'cat/black/black_sit.png',
+        path: 'cat/black/black_sit.webp',
         cols: 5,
         rows: 4,
         frames: 20,
       },
       run: {
-        path: 'cat/black/black_run.png',
+        path: 'cat/black/black_run.webp',
         cols: 5,
         rows: 3,
         frames: 15,
@@ -224,7 +226,7 @@ export const CAT_SKINS: CatSkinConfig[] = [
         pushOffSeqIdx: 8, // 原 F15 蜷缩蓄力蹬地帧
       },
       sleep: {
-        path: 'cat/black/black_sleep.png',
+        path: 'cat/black/black_sleep.webp',
         cols: 1,
         rows: 1,
         frames: 1,
@@ -232,13 +234,13 @@ export const CAT_SKINS: CatSkinConfig[] = [
     },
     rig: {
       layers: {
-        farBackLeg: 'cat/black/rig/far_back_leg.png',
-        farFrontLeg: 'cat/black/rig/far_front_leg.png',
-        tail: 'cat/black/rig/tail.png',
-        body: 'cat/black/rig/body.png',
-        nearBackLeg: 'cat/black/rig/near_back_leg.png',
-        nearFrontLeg: 'cat/black/rig/near_front_leg.png',
-        blinkEyes: 'cat/black/rig/blink_eyes.png',
+        farBackLeg: 'cat/black/rig/far_back_leg.webp',
+        farFrontLeg: 'cat/black/rig/far_front_leg.webp',
+        tail: 'cat/black/rig/tail.webp',
+        body: 'cat/black/rig/body.webp',
+        nearBackLeg: 'cat/black/rig/near_back_leg.webp',
+        nearFrontLeg: 'cat/black/rig/near_front_leg.webp',
+        blinkEyes: 'cat/black/rig/blink_eyes.webp',
       },
       pivotsPct: {
         farBackLeg: blackPivot(101, 128),

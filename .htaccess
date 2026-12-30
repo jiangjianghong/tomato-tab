@@ -3,6 +3,7 @@ AddType application/javascript .js
 AddType text/css .css
 AddType application/json .json
 AddType text/html .html
+AddType image/webp .webp
 
 # 启用Gzip压缩
 <IfModule mod_deflate.c>
@@ -27,4 +28,5 @@ AddType text/html .html
     ExpiresByType image/jpeg "access plus 1 month"
     ExpiresByType image/gif "access plus 1 month"
     ExpiresByType image/svg+xml "access plus 1 month"
+    ExpiresByType image/webp "access plus 1 month"
 </IfModule>

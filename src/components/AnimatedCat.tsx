@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, memo, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  CAT_ASSET_VERSION,
   CAT_CLIP_KEYS,
   CAT_RIG_PART_ORDER,
   CAT_SIZE_OPTIONS,
@@ -13,6 +14,7 @@ import {
   type CatRigPartKey,
   type CatSizeKey,
 } from './catSkins';
+import { CACHE_NAMES } from '@/lib/swConfig';
 import './AnimatedCat.css';
 
 export type CatState = 'walk' | 'run' | 'idle' | 'sit' | 'happy' | 'sleep';
@@ -143,6 +145,40 @@ function pickRandom<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+function scheduleIdleTask(
+  fn: () => void,
+  timeoutMs: number
+): { kind: 'idle' | 'timer'; id: number } {
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof win.requestIdleCallback === 'function') {
+    return { kind: 'idle', id: win.requestIdleCallback(fn, { timeout: timeoutMs }) };
+  }
+  return { kind: 'timer', id: window.setTimeout(fn, Math.min(350, timeoutMs)) };
+}
+
+// 首次访问时 SW 尚未接管页面，利用浏览器刚落盘的 HTTP 缓存零流量回填至 Cache Storage
+function backfillCatCache(url: string): void {
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+  if (navigator.serviceWorker?.controller) return;
+  scheduleIdleTask(() => {
+    void (async () => {
+      try {
+        const cache = await window.caches.open(CACHE_NAMES.CAT);
+        const existing = await cache.match(url);
+        if (existing) return;
+        const res = await fetch(url, { cache: 'force-cache', credentials: 'same-origin' });
+        if (res && res.status === 200 && (res.headers.get('content-type') || '').startsWith('image/')) {
+          await cache.put(url, res);
+        }
+      } catch {
+        // ignore
+      }
+    })();
+  }, 1500);
+}
+
 /**
  * 真实猫科侧序四拍步态单腿曲线（Lateral Sequence Walk: LH → LF → RH → RF）
  * - 使用 phase - offset（保证 u = 0 为抬脚瞬间），strictly swing = 0.25, stance = 0.75
@@ -208,7 +244,7 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     const base = import.meta.env.BASE_URL;
     return CAT_CLIP_KEYS.reduce(
       (acc, key) => {
-        acc[key] = `${base}${skin.clips[key].path.replace(/^\//, '')}`;
+        acc[key] = `${base}${skin.clips[key].path.replace(/^\//, '')}?v=${CAT_ASSET_VERSION}`;
         return acc;
       },
       {} as Record<CatClipKey, string>
@@ -219,7 +255,7 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     const base = import.meta.env.BASE_URL;
     return CAT_RIG_PART_ORDER.reduce(
       (acc, key) => {
-        acc[key] = `${base}${skin.rig.layers[key].replace(/^\//, '')}`;
+        acc[key] = `${base}${skin.rig.layers[key].replace(/^\//, '')}?v=${CAT_ASSET_VERSION}`;
         return acc;
       },
       {} as Record<CatRigPartKey, string>
@@ -247,10 +283,12 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
   const dustIdRef = useRef(0);
   const treatIdRef = useRef(0);
   const petComboRef = useRef({ count: 0, lastTs: 0 });
-  const lastPetSignalRef = useRef(petSignal);
+  const lastPetSignalRef = useRef(0);
   const lastModeRef = useRef<'rig' | CatClipKey | null>(null);
   const lastFrameKeyRef = useRef<string>('');
   const loadedClipsRef = useRef<Partial<Record<CatClipKey, boolean>>>({});
+  const loadingClipsRef = useRef<Partial<Record<CatClipKey, Promise<boolean>>>>({});
+  const decodedImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const clipUrlsRef = useRef(clipUrls);
 
   // 物理与混合动画状态机 Refs（零逐帧 React 重渲染）
@@ -319,9 +357,19 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     skinRef.current = skin;
     clipUrlsRef.current = clipUrls;
     loadedClipsRef.current = {};
+    loadingClipsRef.current = {};
+    decodedImagesRef.current.clear();
     lastModeRef.current = null;
     lastFrameKeyRef.current = '';
   }, [skin, clipUrls]);
+
+  useEffect(() => {
+    const decodedImages = decodedImagesRef.current;
+    return () => {
+      decodedImages.clear();
+      loadingClipsRef.current = {};
+    };
+  }, []);
 
   useEffect(() => {
     sizePxRef.current = sizePx;
@@ -343,8 +391,71 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     }
   }, [sizeKey]);
 
-  // 分阶段闲时预加载：先加载 ~128KB 的 7 层骨骼保证首屏零阻塞、秒入场；再在后台顺序预热 sit / run / sleep 精灵图
+  // 加载并保活已解码位图，避免离场卸载 DOM 期间被 GC 回收重复解码
+  const loadSkinImage = useCallback((url: string, targetSkinId: string): Promise<boolean> => {
+    if (decodedImagesRef.current.has(url)) {
+      return Promise.resolve(true);
+    }
+    const shouldBackfill =
+      typeof navigator !== 'undefined' && !navigator.serviceWorker?.controller;
+    return new Promise<boolean>((resolve) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        const finish = () => {
+          if (skinRef.current.id === targetSkinId) {
+            decodedImagesRef.current.set(url, img);
+          }
+          if (shouldBackfill) {
+            backfillCatCache(url);
+          }
+          resolve(true);
+        };
+        if (typeof img.decode === 'function') {
+          img.decode().catch(() => undefined).finally(finish);
+        } else {
+          finish();
+        }
+      };
+      img.onerror = () => resolve(false);
+      img.src = url;
+    });
+  }, []);
+
+  // 去重按需加载指定精灵图（完成后自动挂载 backgroundImage）
+  const ensureClipLoaded = useCallback(
+    (clipKey: CatClipKey): Promise<boolean> => {
+      if (loadedClipsRef.current[clipKey]) {
+        return Promise.resolve(true);
+      }
+      const existing = loadingClipsRef.current[clipKey];
+      if (existing) {
+        return existing;
+      }
+      const targetSkinId = skinRef.current.id;
+      const url = clipUrlsRef.current[clipKey];
+      const task = loadSkinImage(url, targetSkinId).then((ok) => {
+        if (skinRef.current.id === targetSkinId) {
+          delete loadingClipsRef.current[clipKey];
+          if (ok) {
+            loadedClipsRef.current[clipKey] = true;
+            const el = layerRefs.current[clipKey];
+            if (el && !el.style.backgroundImage) {
+              el.style.backgroundImage = `url("${url}")`;
+            }
+          }
+        }
+        return ok;
+      });
+      loadingClipsRef.current[clipKey] = task;
+      return task;
+    },
+    [loadSkinImage]
+  );
+
+  // 三阶段按需加载：1) 7 层无损 WebP 骨骼即时入场 2) 空闲预热高频 sleep/sit 3) 低频 run 延后至触发时下载
   useEffect(() => {
+    if (isHidden) return;
     let cancelled = false;
     let idleHandle: number | null = null;
     let fallbackTimer: number | null = null;
@@ -352,54 +463,21 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     let bgTimer: number | null = null;
     const currentSkinId = skin.id;
 
-    const loadAndDecode = (url: string) =>
-      new Promise<boolean>((resolve) => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.onload = () => {
-          if (typeof img.decode === 'function') {
-            img.decode().catch(() => undefined).finally(() => resolve(true));
-          } else {
-            resolve(true);
-          }
-        };
-        img.onerror = () => resolve(false);
-        img.src = url;
-      });
-
-    const scheduleIdle = (fn: () => void, timeoutMs: number): { kind: 'idle' | 'timer'; id: number } => {
-      const win = window as Window & {
-        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      };
-      if (typeof win.requestIdleCallback === 'function') {
-        return { kind: 'idle', id: win.requestIdleCallback(fn, { timeout: timeoutMs }) };
-      }
-      return { kind: 'timer', id: window.setTimeout(fn, Math.min(350, timeoutMs)) };
-    };
-
     const startWarmupClips = async () => {
-      // 按体积与高频优先级顺序后台预热：sleep (23KB) -> sit (694KB) -> run (477KB)
-      const order: CatClipKey[] = ['sleep', 'sit', 'run'];
+      const order: CatClipKey[] = ['sleep', 'sit'];
       for (const clipKey of order) {
         if (cancelled) return;
-        const ok = await loadAndDecode(clipUrls[clipKey]);
-        if (!cancelled && ok) {
-          loadedClipsRef.current[clipKey] = true;
-          const el = layerRefs.current[clipKey];
-          if (el && !el.style.backgroundImage) {
-            el.style.backgroundImage = `url("${clipUrls[clipKey]}")`;
-          }
-        }
+        await ensureClipLoaded(clipKey);
       }
     };
 
     const startLoading = () => {
       if (cancelled) return;
       const rigUrlsList = CAT_RIG_PART_ORDER.map((key) => rigUrls[key]);
-      Promise.all(rigUrlsList.map(loadAndDecode)).then((results) => {
+      Promise.all(rigUrlsList.map((url) => loadSkinImage(url, currentSkinId))).then((results) => {
         if (cancelled || !results.every(Boolean)) return;
         setLoadedSkinId(currentSkinId);
-        const bg = scheduleIdle(() => {
+        const bg = scheduleIdleTask(() => {
           void startWarmupClips();
         }, 1200);
         if (bg.kind === 'idle') bgIdleHandle = bg.id;
@@ -407,7 +485,7 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
       });
     };
 
-    const init = scheduleIdle(startLoading, 900);
+    const init = scheduleIdleTask(startLoading, 600);
     if (init.kind === 'idle') idleHandle = init.id;
     else fallbackTimer = init.id;
 
@@ -427,7 +505,7 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
         window.clearTimeout(bgTimer);
       }
     };
-  }, [skin.id, clipUrls, rigUrls]);
+  }, [isHidden, skin.id, rigUrls, loadSkinImage, ensureClipLoaded]);
 
   // 随机从左侧或右侧屏幕外悠闲散步入场
   const enterFromEdge = useCallback(() => {
@@ -460,18 +538,21 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     setDelayDone(true);
   }, []);
 
-  // 2.5s 后首次散步入场
+  // 距页面打开约 2.5s 后首次散步入场（自动扣除错峰挂载已耗时，避免双重延迟）
   useEffect(() => {
+    if (isHidden) return;
+    const elapsed = typeof performance !== 'undefined' ? performance.now() : 0;
+    const remainMs = Math.max(350, Math.round(2500 - elapsed));
     const timer = window.setTimeout(() => {
       enterFromEdge();
-    }, 2500);
+    }, remainMs);
     return () => {
       window.clearTimeout(timer);
       if (awayTimerRef.current !== null) {
         window.clearTimeout(awayTimerRef.current);
       }
     };
-  }, [enterFromEdge]);
+  }, [isHidden, enterFromEdge]);
 
   const scheduleReturn = useCallback(() => {
     if (awayTimerRef.current !== null) {
@@ -491,6 +572,9 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
   const setSimState = useCallback((next: CatState) => {
     const sim = simRef.current;
     if (sim.state !== next) {
+      if (next === 'run') {
+        void ensureClipLoaded('run');
+      }
       sim.state = next;
       sim.framePhase = 0;
       sim.sitIdx = 0;
@@ -506,7 +590,7 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
       }
       setCatState(next);
     }
-  }, []);
+  }, [ensureClipLoaded]);
 
   const showBubble = useCallback((text: string, durationMs = 2600) => {
     if (bubbleTimerRef.current !== null) {
@@ -605,8 +689,9 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     return () => window.clearTimeout(timer);
   }, [petSignal, delayDone, isAway, isHidden, enterFromEdge, triggerHappy, showBubble]);
 
-  // 监听全局鼠标位置
+  // 监听全局鼠标位置（仅在可见时绑定）
   useEffect(() => {
+    if (!isVisible) return;
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
       const sim = simRef.current;
@@ -617,7 +702,7 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     };
     window.addEventListener('pointermove', onMove, { passive: true });
     return () => window.removeEventListener('pointermove', onMove);
-  }, []);
+  }, [isVisible]);
 
   // 关闭右键菜单
   useEffect(() => {
@@ -667,8 +752,9 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     };
 
     const applyClipFrame = (clipKey: CatClipKey, frameIndex: number) => {
-      // 若该精灵图仍在后台闲时预热中，暂回退保持骨骼帧展示，绝不闪白
+      // 若该精灵图尚未加载解码完成，触发按需加载并暂回退保持骨骼帧展示，绝不闪白
       if (!loadedClipsRef.current[clipKey]) {
+        void ensureClipLoaded(clipKey);
         applyRigPose({
           mode: simRef.current.state === 'run' ? 'walk' : 'idle',
           walkPhase: simRef.current.framePhase,
@@ -1296,7 +1382,7 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [isVisible, setSimState, spawnFx, spawnDust, showBubble, triggerHappy, scheduleReturn]);
+  }, [isVisible, setSimState, spawnFx, spawnDust, showBubble, triggerHappy, scheduleReturn, ensureClipLoaded]);
 
   // 单击摸摸头（3 秒内连点 ≥ 3 次触发撒娇彩蛋）
   const handleCatClick = useCallback(
@@ -1361,10 +1447,11 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     simRef.current.lastStrokeY = 0;
   }, []);
 
-  // 右键打开迷你互动菜单
+  // 右键打开迷你互动菜单（顺带按需预热奔跑精灵图）
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    void ensureClipLoaded('run');
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const menuW = 204;
@@ -1372,11 +1459,12 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     const x = clamp(e.clientX - menuW / 2, 12, vw - menuW - 12);
     const y = clamp(e.clientY - menuH - 16, 12, vh - menuH - 16);
     setMenuPos({ x, y });
-  }, []);
+  }, [ensureClipLoaded]);
 
   // 投喂小鱼干：落在前方地面，小猫立刻奔跑过来接住
   const handleFeedFish = useCallback(() => {
     setMenuPos(null);
+    void ensureClipLoaded('run');
     const sim = simRef.current;
     const vw = window.innerWidth;
     const minX = Math.max(88, vw * 0.1);
@@ -1396,12 +1484,15 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
     sim.treatX = dropX;
     sim.treatActive = true;
     showBubble('咦！有小鱼干！', 1600);
-  }, [showBubble]);
+  }, [showBubble, ensureClipLoaded]);
 
   // 右键点播动作
   const handleQuickAction = useCallback(
     (action: 'walk' | 'run' | 'sit' | 'sleep') => {
       setMenuPos(null);
+      if (action === 'run') {
+        void ensureClipLoaded('run');
+      }
       const sim = simRef.current;
       const vw = window.innerWidth;
       const minX = Math.max(88, vw * 0.1);
@@ -1443,7 +1534,7 @@ export const AnimatedCat = memo(function AnimatedCatComponent({
         showBubble('冲鸭~');
       }
     },
-    [setSimState, showBubble]
+    [setSimState, showBubble, ensureClipLoaded]
   );
 
   const handleOpenAbout = useCallback(() => {

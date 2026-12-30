@@ -41,6 +41,8 @@ const FireflyEffect = lazy(() => import('@/components/effects/Firefly'));
 const CardEditModal = lazy(() => import('@/components/CardEditModal'));
 const AnnouncementCenter = lazy(() => import('@/components/AnnouncementCenter'));
 const ZenFocusPod = lazy(() => import('@/components/ZenFocusPod'));
+const CAT_HIDDEN_STORAGE_KEY = 'tomato-cat-hidden';
+
 const AnimatedCat = lazy(() =>
   import('@/components/AnimatedCat').then((m) => ({ default: m.AnimatedCat }))
 );
@@ -177,8 +179,16 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
   const [focusInitialMinutes, setFocusInitialMinutes] = useState<number | null>(null);
   const [focusEverOpened, setFocusEverOpened] = useState(false);
   const isFocusExpanded = focusOpen && !focusMinimized;
-  // 桌面小猫显隐与远程互动信号
-  const [catHidden, setCatHidden] = useState(false);
+  // 桌面小猫显隐（持久化）与错峰按需挂载状态
+  const [catHidden, setCatHidden] = useState(() => {
+    try {
+      return window.localStorage.getItem(CAT_HIDDEN_STORAGE_KEY) === '1';
+    } catch {
+      // ignore
+      return false;
+    }
+  });
+  const [catMountReady, setCatMountReady] = useState(false);
   const [catPetSignal, setCatPetSignal] = useState(0);
   const bgDivRef = useRef<HTMLDivElement>(null); // 图片壁纸引用（视差直写 transform 用）
   const [isFavoriting, setIsFavoriting] = useState(false);
@@ -711,18 +721,55 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
     setFocusOpen(true);
     setFocusMinimized(false);
   }, [setIsSearchFocused]);
+  // 桌面小猫错峰挂载：等待壁纸就绪后再空闲加载，避开首屏带宽竞争（慢网 2.2s 兜底）
+  useEffect(() => {
+    if (isMobile || catHidden || catMountReady) return;
+    let idleId: number | null = null;
+    const delayMs = wallpaperLoaded ? 350 : 2200;
+    const timer = window.setTimeout(() => {
+      const win = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      };
+      if (typeof win.requestIdleCallback === 'function') {
+        idleId = win.requestIdleCallback(() => setCatMountReady(true), { timeout: 600 });
+      } else {
+        setCatMountReady(true);
+      }
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+      const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+      if (idleId !== null && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+    };
+  }, [isMobile, catHidden, catMountReady, wallpaperLoaded]);
+
   const handleToggleCat = useCallback(() => {
     if (catHidden) {
       setCatHidden(false);
+      try {
+        window.localStorage.removeItem(CAT_HIDDEN_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      setCatMountReady(true);
       setCatPetSignal((n) => n + 1);
       toast.success('小猫出来啦~');
     } else {
+      setCatMountReady(true);
       setCatPetSignal((n) => n + 1);
       toast.success('摸摸小猫 🐾');
     }
   }, [catHidden]);
   const handleHideCat = useCallback(() => {
     setCatHidden(true);
+    try {
+      window.localStorage.setItem(CAT_HIDDEN_STORAGE_KEY, '1');
+    } catch {
+      // ignore
+    }
     toast('小猫回窝休息啦，输入 /cat 可随时召唤');
   }, []);
 
@@ -1329,8 +1376,8 @@ export default function Home({ websites, setWebsites, dataInitialized = true }: 
         {/* 诗句显示 - 页面下方 */}
         <PoemDisplay />
 
-        {/* 动画猫 - 仅在非移动端按需异步加载 */}
-        {!isMobile && (
+        {/* 动画猫 - 仅在非移动端、未隐藏且首屏壁纸让出带宽后按需异步加载 */}
+        {!isMobile && !catHidden && catMountReady && (
           <Suspense fallback={null}>
             <AnimatedCat
               isPaused={isOverlayActive}

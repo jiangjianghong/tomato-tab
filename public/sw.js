@@ -6,7 +6,7 @@ const STATIC_CACHE_NAME = `static-${SW_VERSION}`;
 const DYNAMIC_CACHE_NAME = `dynamic-${SW_VERSION}`;
 // 壁纸与桌面小猫缓存与 SW 版本解耦，避免每次版本发布误删已缓存资源
 const WALLPAPER_CACHE_NAME = 'tomato-tab-wallpaper-v1';
-const CAT_CACHE_NAME = 'tomato-tab-cat-v1';
+const CAT_CACHE_NAME = 'tomato-tab-cat-v2';
 
 // 使用自定义域名，始终返回空字符串作为 base path
 const getBasePath = () => {
@@ -223,7 +223,21 @@ self.addEventListener('fetch', (event) => {
       try {
         const response = await fetch(event.request);
         if (response && response.status === 200 && (response.headers.get('content-type') || '').startsWith('image/')) {
-          catCache.put(event.request, response.clone());
+          const responseToCache = response.clone();
+          const parsedUrl = new URL(event.request.url);
+          const pathnameUrl = `${parsedUrl.origin}${parsedUrl.pathname}`;
+          const cacheTask = (async () => {
+            await catCache.put(event.request, responseToCache);
+            const oldKeys = await catCache.keys(pathnameUrl, { ignoreSearch: true });
+            await Promise.all(
+              oldKeys
+                .filter((req) => req.url !== event.request.url)
+                .map((req) => catCache.delete(req))
+            );
+          })().catch(() => {
+            // 忽略缓存清理异常
+          });
+          event.waitUntil(cacheTask);
         }
         return response;
       } catch {
@@ -471,6 +485,13 @@ self.addEventListener('message', event => {
     event.waitUntil(
       caches.delete(WALLPAPER_CACHE_NAME)
         .then(() => console.log('[SW] 壁纸缓存已清除'))
+    );
+  }
+
+  if (event.data && event.data.type === 'CLEAR_CAT_CACHE') {
+    event.waitUntil(
+      caches.delete(CAT_CACHE_NAME)
+        .then(() => console.log('[SW] 桌面小猫缓存已清除'))
     );
   }
 });
